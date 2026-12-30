@@ -36,6 +36,8 @@ Important reminders default to follow-up DMs after five and fifteen minutes if s
 
 ## Verify a release
 
+[![Signed build](https://github.com/Kav-K/Bellmark/actions/workflows/release.yml/badge.svg?branch=main&event=push)](https://github.com/Kav-K/Bellmark/actions/workflows/release.yml) [![Live check](https://github.com/Kav-K/Bellmark/actions/workflows/live.yml/badge.svg?branch=main)](https://github.com/Kav-K/Bellmark/actions/workflows/live.yml)
+
 [Builds](https://github.com/Kav-K/Bellmark/actions/workflows/release.yml) · [Releases](https://github.com/Kav-K/Bellmark/releases) · [Live checks](https://github.com/Kav-K/Bellmark/actions/workflows/live.yml)
 
 The public [verification instructions](VERIFY.md) cover GitHub-signed build provenance, independent rebuilds, exact public file comparisons and what these checks cannot establish. The [running version](https://remind.kaveenk.com/build.json) comes from the active processes. A successful build alone is not a deployment.

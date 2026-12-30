@@ -235,35 +235,77 @@ on('remove-phone',()=>notice('Remove this phone?','This turns off texts and call
 }))
 let queuedDraft=null,setupNext=false
 function typedTime(){return $('date-wrap').hidden?$('phrase').value.trim():$('date').value&&$('time').value?$('date').value+'T'+$('time').value:''}
+function pickInstant(due){
+  const date=parts(due)
+  $('date').value=date.day
+  const seconds=new Date(due).getUTCSeconds()
+  $('time').step=seconds?'1':'60'
+  $('time').value=date.time+(seconds?':'+pad(seconds):'')
+}
 function preview(){
-  const n=++previewID
+  const n=++previewID,form=working,when=typedTime(),rule=form.rule
   clearTimeout(previewTimer);visible('form-error',false)
-  const when=typedTime()
+  $('repeat').value=rule
   txt('preview',when?'Checking time…':'Enter a date or choose a shortcut.')
-  if(!when)return
-  previewTimer=setTimeout(async()=>{
+  let pending
+  async function resolve(){
+    if(!when)return null
     try{
-      const m=working?.nap&&working.original
-      const t=await api('preview',{when,rule:$('repeat').value,...m&&{snooze:{id:m.id,version:m.version}}})
-      if(previewID!==n)return
+      const m=form.nap&&form.original
+      const t=await api('preview',{when,rule,...m&&{snooze:{id:m.id,version:m.version}}})
+      if(n!==previewID||form!==working)return null
+      $('repeat').value=t.rule
       const repeat=Array.from($('repeat').options).find(o=>o.value===t.rule)?.text
       txt('preview',t.label+(t.rule==='once'?'':' · '+repeat)+(t.ambiguous?' · First occurrence before the clocks change':''))
-    }catch(e){if(previewID===n)txt('preview',e.message)}
-  },350)
+      return t
+    }catch(e){if(previewID===n)txt('preview',e.message);return null}
+  }
+  // Flush the debounce on a fast click or submit. A slow response must not
+  // update another phrase or a new dialog. Reuse the same request throughout.
+  form.read=()=>{
+    if(n!==previewID||form!==working)return null
+    clearTimeout(previewTimer)
+    return pending??=resolve()
+  }
+  if(when)previewTimer=setTimeout(form.read,350)
 }
 function mode(date){
   visible('phrase-wrap',!date);visible('date-wrap',date)
   $('phrase').required=!date;$('date').required=$('time').required=date
-  for(const b of $('presets').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.time===(date?'date':$('phrase').value.trim())))
+  const buttons=Array.from($('presets').querySelectorAll('button'))
+  const phrase=$('phrase').value.trim()
+  const preset=date?'date':buttons.some(b=>b.dataset.time===phrase)?phrase:'type'
+  for(const b of buttons)b.setAttribute('aria-pressed',String(b.dataset.time===preset))
   preview()
 }
-for(const b of $('presets').querySelectorAll('button'))b.onclick=()=>{
-  if(b.dataset.time==='type'){mode(false);$('phrase').focus();$('phrase').select();return}
-  if(b.dataset.time!=='date')$('phrase').value=b.dataset.time
-  mode(b.dataset.time==='date')
+for(const b of $('presets').querySelectorAll('button'))b.onclick=async()=>{
+  const choice=b.dataset.time
+  if(choice==='type'){
+    if(!$('date-wrap').hidden)$('phrase').value=typedTime().replace('T',' ')
+    mode(false);$('phrase').focus();$('phrase').select();return
+  }
+  if(choice==='date'){
+    if(!$('date-wrap').hidden)return
+    const read=working.read,t=await read()
+    if(read!==working?.read)return
+    if(t){pickInstant(t.due);working.rule=t.rule}
+    mode(true);return
+  }
+  $('phrase').value=choice
+  mode(false)
 }
 $('phrase').oninput=()=>mode(false)
-for(const n of ['date','time','repeat'])$(n).oninput=preview
+for(const n of ['date','time'])$(n).oninput=preview
+$('repeat').onchange=async()=>{
+  const form=working,read=form.read,choice=$('repeat').value,change=++form.change
+  const t=await read()
+  if(read!==working?.read||change!==form.change)return
+  // When the text itself repeats, anchor a manual override to that first
+  // date. Otherwise even an explicit "Once" would silently repeat.
+  form.rule=choice
+  if(t?.fromPhrase&&t.rule!==choice){pickInstant(t.due);mode(true)}
+  else preview()
+}
 $('important').onchange=()=>{$('escalate').checked=$('important').checked}
 function openForm(payload={}){
   if(!data.preferences.zone){
@@ -274,7 +316,7 @@ function openForm(payload={}){
   const jump=draft?.jump||item?.jump
   const editing=!!(item||draft?.edit)
   const original=item||data.items.find(x=>x.id===draft?.nap?.id)
-  working={token,item,nap,original}
+  working={token,item,nap,original,rule:nap?'once':info.rule||'once',change:0}
   txt('compose-title',nap?'Snooze reminder':editing?'Reschedule':'New reminder')
   txt('save',nap?'Snooze':editing?'Save changes':'Set reminder')
   visible('source',!!jump);$('source').href=jump||'/app'
@@ -283,7 +325,8 @@ function openForm(payload={}){
   const date=parts(item?.due>Date.now()+MIN_MS?item.due:Date.now()+3600000)
   $('date').value=(!item&&!draft&&chosen)||date.day;$('time').value=!item&&chosen&&chosen!==parts(Date.now()).day?'09:00':date.time
   $('phrase').value=nap?'10m':(info.when&&info.when!=='picker'?info.when:'1h')
-  $('repeat').value=nap?'once':info.rule||'once'
+  $('time').step='60'
+  if(item?.due>Date.now()+MIN_MS&&!nap)pickInstant(item.due)
   $('important').checked=!!info.important
   $('escalate').checked=info.escalate??!!info.important
   const n=Math.min(data.preferences.follow,data.limits.repeats)
@@ -292,7 +335,7 @@ function openForm(payload={}){
   visible('per-phone',data.phone?.verified&&(data.phone.sms||data.phone.calls))
   $('use-phone').checked=info.phone!==false
   visible('form-error',false)
-  mode(!nap&&!!(item||chosen||draft)||!!(draft&&nap))
+  mode(!!(item&&!nap||chosen&&!nap||draft&&(!info.when||info.when==='picker')))
   $('compose').showModal();$('compose').scrollTop=0
   if(!nap&&!editing)$('note').focus({preventScroll:true})
 }
@@ -304,8 +347,11 @@ $('compose').onclose=()=>{
 }
 const once=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
 submit('form',async()=>{
-  const {item,nap,token}=working
-  const input=nap?{when:typedTime()}:{when:typedTime(),rule:$('repeat').value,note:$('note').value.trim(),important:$('important').checked,escalate:$('escalate').checked,phone:$('use-phone').checked}
+  const {item,nap,token,read,change}=working
+  const resolved=await read()
+  if(read!==working?.read||change!==working.change)return
+  if(!resolved){preview();throw Error('Confirm a valid time before saving.')}
+  const input=nap?{when:typedTime()}:{when:typedTime(),rule:resolved.rule,note:$('note').value.trim(),important:$('important').checked,escalate:$('escalate').checked,phone:$('use-phone').checked}
   if(!input.when)throw Error('Choose a time.')
   const result=item?await api('change',{id:item.id,version:item.version,action:nap?'snooze':'edit',...input}):
     await api('create',{draft:token,input,once:once()})

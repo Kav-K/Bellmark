@@ -1,17 +1,19 @@
 name: Verify live deployment
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
   attestations: read
 concurrency:
   group: verify-live
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   compare:
     if: github.repository == 'Kav-K/Bellmark' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 7
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,6 +28,23 @@ jobs:
           git diff --exit-code
           python3 -B tools/build.py
           mv dist "$RUNNER_TEMP/rebuilt"
+      - name: Wait for the operator to install this commit
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          for attempt in {1..50}; do
+            nonce=$(openssl rand -hex 16)
+            if curl --proto '=https' -fsS --max-time 6 --max-filesize 16384 \
+              "https://remind.kaveenk.com/build.json?challenge=$nonce" |
+              jq -e --arg sha "$GITHUB_SHA" --arg nonce "$nonce" \
+                '.checked == true and .gateway == true and .commit == $sha and .phoneCommit == $sha and .challenge == $nonce' >/dev/null; then
+              echo "Observed the new release. Running independent checks."
+              exit 0
+            fi
+            sleep 12
+          done
+          echo "Could not confirm deployment. Verify the rollout and rerun this check."
+          exit 1
       - name: Fetch the signed release for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}

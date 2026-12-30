@@ -184,7 +184,9 @@ dialog>.stack{padding:21px 18px}dialog{border-radius:18px}.chips{row-gap:8px}
 .receipt dd{margin:6px 0 19px;font:normal .865rem/1.52 ui-monospace,monospace}
 .receipt dl{border-top:1px solid var(--line);padding-top:20px;margin:20px 0}
 .receipt .fine{font-size:.83rem;line-height:1.45;max-width:55ch;margin-top:10px}
-.receipt #result{font-weight:630;color:var(--green)}
+.receipt #result,.receipt #observation{font-weight:600}
+.receipt #observation:empty,.receipt #result:empty,.receipt .proof-links:has(>a[hidden]:only-child){display:none}
+.receipt #result.pass,.receipt #observation.pass{color:var(--green)}
 .receipt .proof-links{display:block;margin:13px 0 0}
 .find-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin:0 0 18px}
 .find-row input,.find-row select{width:100%;min-width:0;min-height:42px;border:1px solid var(--line);background:#fffefa;border-radius:10px;padding:9px 12px}

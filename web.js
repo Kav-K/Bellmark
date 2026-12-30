@@ -4,7 +4,7 @@ const {isIP}=require('node:net')
 const {APP,ORIGIN,MIN,HOUR,DAY,Problem,check,dict,id,hash,same,vault,validId,validSnow,sourceUrl,notice}=require('./util')
 const {revocation}=require('./events')
 const {proof}=require('./runtime')
-const {parseWhen,snoozeTime}=require('./time')
+const {previewTime,snoozeTime}=require('./time')
 const {rpc,read,json}=require('./rpc')
 const COOKIE='__Host-bellmark',FLOW='__Host-bellmark_flow',CALLBACK=ORIGIN+'/discord/callback'
 const tokenish=s=>typeof s==='string'&&/^[\w-]{43}$/.test(s)
@@ -208,7 +208,7 @@ function site({p,gw,tel,owner,config=admin(p,gw,tel),key,fetchImpl=fetch,sendTes
         const row=p.read(uid,body.snooze.id,body.snooze.version)
         return json(res,200,snoozeTime(body.when,p.member(uid).zone||row.zone,row.due,p.clock()))
       }
-      return json(res,200,parseWhen(body.when,p.member(uid).zone,body.rule,p.clock()))
+      return json(res,200,previewTime(body.when,p.member(uid).zone,body.rule,p.clock()))
     }
     if(r==='/api/draft'){
       const d=p.readDraft(uid,body.token)

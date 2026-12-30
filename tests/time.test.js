@@ -1,6 +1,6 @@
 'use strict'
 const {test}=require('node:test'),assert=require('node:assert/strict')
-const {parseWhen,zone,DT,nextAfter,delayMinutes}=require('../time')
+const {parseWhen,previewTime,zone,DT,nextAfter,delayMinutes}=require('../time')
 const start=Date.parse('2026-12-30T15:30:00Z'),z='America/Toronto'
 const at=(phrase,zone=z,origin=start,rule='once')=>parseWhen(phrase,zone,rule,origin)
 const iso=(...a)=>new Date(at(...a).due).toISOString().slice(0,16)
@@ -53,4 +53,22 @@ test('weekday, fortnight and daylight transition schedules preserve the clock',(
   assert.equal(at('every weekday at 9am').rule,'weekdays')
   assert.equal(at('every other friday at 4pm').rule,'biweekly')
   assert.throws(()=>at('every friday at 4pm',z,start,'daily'))
+})
+
+test('a typed repeat overrides the picker and the returned schedule can be saved as displayed',()=>{
+  for(const [phrase,selected,expected] of [
+    ['every weekday at 9am','once','weekdays'],['every other Friday at 4pm','daily','biweekly'],
+    ['every month on the 31st at 3pm','weekly','monthly'],['every hour','once','hourly']
+  ]){
+    const seen=previewTime(phrase,z,selected,start)
+    assert.ok(seen.fromPhrase)
+    assert.equal(seen.rule,expected)
+    assert.equal(at(phrase,z,start,seen.rule).due,seen.due)
+    const once=previewTime(DT(seen.due,z).toFormat("yyyy-MM-dd'T'HH:mm:ss"),z,'once',start)
+    assert.equal(once.rule,'once')
+    assert.equal(once.due,seen.due)
+    assert.equal(once.fromPhrase,false)
+  }
+  assert.equal(previewTime('tomorrow at 9am',z,'weekly',start).rule,'weekly')
+  assert.equal(previewTime('tomorrow at 9am',z,'once',start).rule,'once')
 })

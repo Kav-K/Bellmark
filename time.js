@@ -83,6 +83,12 @@ function localSchedule(value,z,ms){
   if(dt.ts<=ms&&!c.isCertain('day')&&!c.isCertain('weekday')&&!c.isCertain('month')&&c.isCertain('hour')&&!/today|tonight/i.test(value))dt=dt.plus({days:1})
   return dt
 }
+// A typed cadence is the explicit choice in the calendar. Keep the parser
+// authoritative instead of teaching the browser a second scheduling grammar.
+function previewTime(value,z,preferred,now){
+  const typed=recurrenceInput(text(value,110),'once').rule
+  return {...parseWhen(value,z,typed==='once'?preferred:typed,now),fromPhrase:typed!=='once'}
+}
 function parseWhen(value,z,selected='once',now=Date.now()){
   const input=text(value,110)
   const {expr,rule}=recurrenceInput(input,selected)
@@ -112,7 +118,7 @@ function parseWhen(value,z,selected='once',now=Date.now()){
     while(rule==='weekdays'?dt.weekday>5:dt.weekday<6)dt=dt.plus({days:1})
   }
   const due=bounds(dt.ts,now)
-  return {due,rule,zone:z,anchor:due,label:dt.setLocale('en').toFormat('ccc, LLL d, yyyy · h:mm a ZZZZ'),ambiguous:dt.getPossibleOffsets().length>1}
+  return {due,rule,zone:z,anchor:due,label:dt.setLocale('en').toFormat(dt.second&&Math.abs(due-now)<2*MIN?'ccc, LLL d, yyyy · h:mm:ss a ZZZZ':'ccc, LLL d, yyyy · h:mm a ZZZZ'),ambiguous:dt.getPossibleOffsets().length>1}
 }
 // Anchor each occurrence at the initial wall time. Never accumulate DST,
 // month-end clipping or a snooze into the recurring schedule.
@@ -143,4 +149,4 @@ function snoozeTime(value,z,due,now){
   bounds(result.due,now)
   return result
 }
-module.exports={snoozeTime,parseWhen,zone,zones,DT,bounds,options,nextAfter,delayMinutes}
+module.exports={snoozeTime,parseWhen,previewTime,zone,zones,DT,bounds,options,nextAfter,delayMinutes}
