@@ -9,16 +9,24 @@ const chrono = require('chrono-node')
 function parseOneLine(note) {
   // Preserve the entire repeat instruction even if chrono recognizes only
   // the clock at the end. A failed parse becomes an editable private draft.
+  // A parser can recognize only “noon” in “two days at noon”. Keep the
+  // complete suffix so a partial match cannot send a reminder days early.
+  const fullSchedule = note.match(
+    /^(.+?)\s+((?:(?:on )?(?:the )?(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth) of (?:each|every) month\b.*|(?:in )?(?:\d+|a|one|two|three|four|five|six|seven|eight|nine|ten) (?:days?|weeks?)(?: from now)? (?:at )?(?:noon|midnight|\d{1,2}(?::\d{2})?\s*(?:am|pm)?)|(?:at )?quarter past (?:noon|midnight))(?:,?\s+please)?[.!]?)$/i,
+  )
+  if (fullSchedule)
+    return { note: fullSchedule[1].replace(/[,;:]+$/, '').trim(), when: fullSchedule[2] }
   const tailRule = note.match(
-    /^(.+?)\s+((?:every\s+(?:other\s+)?(?:two\s+weeks|day|weekday|weekend|week|month|year|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?|weekly|daily|monthly|hourly|weekdays|weekends|biweekly|yearly)\b.*)$/i,
+    /^(.+?)\s+((?:(?:every|each)\s+(?:other\s+)?(?:two\s+weeks|morning|afternoon|evening|night|day|weekday|weekend|week|month|year|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?|weekly|daily|monthly|hourly|weekdays|weekends|biweekly|yearly)\b.*)$/i,
   )
   if (tailRule) return { note: tailRule[1].replace(/[,;:]+$/, '').trim(), when: tailRule[2] }
   const short = note.match(/^(.+?)\s+((?:in\s+)?(?:\d+(?:\.\d+)?\s*[dhwms]\s*){1,3})$/i)
   if (short) return { note: short[1].replace(/[,;:]+$/, '').trim(), when: short[2] }
-  const matches = chrono.parse(note)
+  const sentence = note.replace(/,?\s+please[.!]?$/i, '')
+  const matches = chrono.parse(sentence)
   if (!matches.length) return { note }
   const c = matches.at(-1)
-  if (c.index < 1 || c.index + c.text.length < note.length - 1 || c.end) return { note }
+  if (c.index < 1 || c.index + c.text.length < sentence.length - 1 || c.end) return { note }
   const before = note.slice(0, c.index).trim()
   const repeat = before.match(/\bevery(?: other)?$/i)
   const tail = repeat ? repeat[0] + ' ' + c.text : c.text

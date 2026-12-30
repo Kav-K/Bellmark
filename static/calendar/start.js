@@ -43,12 +43,30 @@ start().catch((e) => {
   if (!data) login('Unable to open your session. Please sign in again.')
   flash(e.message, true)
 })
-function updateIfIdle() {
-  if (data && !document.hidden && view === 'list' && !document.querySelector('dialog[open]'))
-    refresh().catch(() => {})
+let syncing = false
+async function updateIfIdle() {
+  if (
+    syncing ||
+    !data ||
+    document.hidden ||
+    view !== 'list' ||
+    document.querySelector('dialog[open]') ||
+    Date.now() - lastSynced < 1500
+  )
+    return
+  syncing = true
+  try {
+    await refresh()
+  } catch {
+    /* The next visibility change or refresh will retry. */
+  } finally {
+    syncing = false
+  }
 }
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()
 })
 document.addEventListener('visibilitychange', updateIfIdle)
+window.addEventListener('focus', updateIfIdle)
+window.addEventListener('online', updateIfIdle)
 setInterval(updateIfIdle, 45000)

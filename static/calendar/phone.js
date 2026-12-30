@@ -29,7 +29,9 @@ function callPlan(at, allowed = true) {
   if (!allowed) return 'Discord only for this reminder.'
   if (!limits?.phone || !limits.call) return 'Calling is paused. Your Discord reminder is still on.'
   if (phone?.unavailable) return 'Call status is unavailable. Check Settings.'
-  if (!phone?.verified || !phone.calls)
+  if (phone?.verified && !phone.calls)
+    return 'Discord only. Enable important calls in Settings to use your verified number.'
+  if (!phone?.verified)
     return 'Discord only. To get calls, verify your number and enable important calls in Settings.'
   if (!at) return 'A call follows your saved delay if you haven’t marked this done.'
   if (at >= phone.until)

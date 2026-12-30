@@ -121,8 +121,38 @@ function bounds(ms, now) {
 }
 const DT = (ms, z) => DateTime.fromMillis(ms, { zone: z })
 const WEEK = '(monday|tuesday|wednesday|thursday|friday|saturday|sunday)'
+// Canonicalize only complete scheduling phrases. The reminder note is never rewritten.
+function normalizePhrase(value) {
+  const phrase = value
+    .trim()
+    .replace(/[.!]$/, '')
+    .replace(/,?\s+please$/i, '')
+    .trim()
+    .replace(/^each\s+/i, 'every ')
+  const ordinal = phrase.match(
+    /^(?:on )?(?:the )?(\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth) of (?:each|every) month\b(.*)$/i,
+  )
+  if (ordinal) {
+    const spelled = ['first', 'second', 'third', 'fourth', 'fifth'].indexOf(
+      ordinal[1].toLowerCase(),
+    )
+    const day = spelled < 0 ? ordinal[1] : spelled + 1
+    return 'every month on the ' + day + ordinal[2]
+  }
+  const daily = phrase.match(/^every (morning|afternoon|evening|night)(?: at (.+))?$/i)
+  if (daily) {
+    const part = daily[1].toLowerCase()
+    const guess = { morning: '9am', afternoon: '3pm', evening: '6pm', night: '9pm' }[part]
+    const time = daily[2] || guess
+    // “Every evening at 7” must not silently become a morning alert.
+    if (/^(?:[1-9]|1[0-2])(?::\d\d)?$/.test(time))
+      return 'every day at ' + time + (part === 'morning' ? 'am' : 'pm')
+    return 'every day at ' + time
+  }
+  return phrase
+}
 function recurrenceInput(value, selected) {
-  let expr = value.replace(/[.!]$/, '').trim(),
+  let expr = normalizePhrase(value),
     rule = selected || 'once'
   check(Object.hasOwn(options, rule), 'Choose a supported repeat schedule.')
   const r = expr.match(
@@ -312,6 +342,8 @@ function parseWhen(value, z, selected = 'once', now = Date.now()) {
     rule,
     zone: z,
     anchor: due,
+    // Only pure delays move with the clock while the editor is open.
+    ...(delay !== null && due === now + Math.round(delay * MIN) ? { delayMs: due - now } : {}),
     label: dt
       .setLocale('en')
       .toFormat(
@@ -365,7 +397,8 @@ function nextAfter(row, after) {
   throw Error('Bad recurrence')
 }
 function snoozeTime(value, z, due, now) {
-  const relative = delayMinutes(text(value, 110)) !== null || /^in\s/i.test(value)
+  value = normalizePhrase(text(value, 110))
+  const relative = delayMinutes(value) !== null || /^in\s/i.test(value)
   const result = parseWhen(value, z, 'once', relative ? Math.max(due, now) : now)
   check(result.rule === 'once', 'Snooze moves only one occurrence.')
   check(result.due > due, 'Choose a later time to snooze, or use Reschedule to move it earlier.')

@@ -297,7 +297,11 @@ test('call preview explains quiet hours, expiry, opt-in and test-call allowance'
   assert.match(plan('2027-01-09T23:00Z'), /^Call at/)
   assert.match(plan('2027-03-01T00:00Z'), /expires/)
   run('data.phone.calls=false')
-  assert.match(plan('2027-01-04T14:00Z'), /verify/)
+  assert.match(plan('2027-01-04T14:00Z'), /Enable important calls/)
+  assert.doesNotMatch(plan('2027-01-04T14:00Z'), /verify your number/)
+  run('data.phone.verified=false')
+  assert.match(plan('2027-01-04T14:00Z'), /verify your number/)
+  run('data.phone.verified=true')
   run(
     "data.phone.calls=true; data.phone.recent=[{at:Date.now(),kind:'call',sample:true}];updateCallSlot()",
   )
@@ -306,4 +310,42 @@ test('call preview explains quiet hours, expiry, opt-in and test-call allowance'
   run('data.phone.recent[0].at -= 2*phoneHour; data.limits.call=2; updateCallSlot()')
   assert.equal(get('test-call').disabled, false)
   assert.equal(get('call-slot').hidden, true)
+})
+
+test('returning from Settings reloads Discord changes without overwriting a draft', async () => {
+  const { run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={};let reloads=0; navigate=next=>{view=next};refresh=async()=>{reloads++};view='settings';document.querySelector=()=>null",
+  )
+  await run('updateIfIdle()')
+  assert.equal(run('reloads'), 0)
+  await run('leaveSettings()')
+  assert.equal(run('view'), 'list')
+  assert.equal(run('reloads'), 1)
+  run('document.querySelector=()=>({open:true})')
+  await run('updateIfIdle()')
+  assert.equal(run('reloads'), 1)
+  run('document.querySelector=()=>null')
+  await run('Promise.all([updateIfIdle(),updateIfIdle()])')
+  assert.equal(run('reloads'), 2)
+})
+
+test('a delay preview moves with the clock without fetching, then stops for calendar dates', async () => {
+  const { get, run, input, deliver, pending } = editor()
+  const p = input('in 90 seconds')
+  deliver(0)
+  await p
+  const now = Date.parse('2026-12-30T10:04:10Z')
+  run('tickPreview(' + now + ')')
+  assert.match(get('preview').textContent, /If saved now.*5:05:40 AM EST/)
+  run('tickPreview(' + (now + 90000) + ')')
+  assert.equal(run('working.previewDue'), now + 180000)
+  assert.equal(pending.length, 1)
+  const absolute = input('tomorrow at 9am')
+  deliver(1)
+  await absolute
+  const label = get('preview').textContent
+  run('tickPreview(' + now + ')')
+  assert.equal(get('preview').textContent, label)
+  assert.match(label, /9:00 AM EST/)
 })

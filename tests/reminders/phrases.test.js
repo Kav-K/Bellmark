@@ -29,3 +29,26 @@ test('one-line reminders retain the entire schedule and future snoozes never mov
   assert.throws(() => snoozeTime('2026-12-30T10:55', z, due, now))
   assert.throws(() => snoozeTime('every Friday', z, due, now))
 })
+
+test('a complete phrase keeps the date, ordinal or cadence when only the trailing clock matches', () => {
+  const now = Date.parse('2026-12-30T10:30:00Z')
+  for (const [phrase, expected, rule] of [
+    ['2 days at noon', '2027-01-01T17:00Z', 'once'],
+    ['in a week at 6pm', '2027-01-06T23:00Z', 'once'],
+    ['quarter past noon', '2026-12-30T17:15Z', 'once'],
+    ['each Friday at 4pm', '2027-01-01T21:00Z', 'weekly'],
+    ['the first of every month at 3pm', '2027-01-01T20:00Z', 'monthly'],
+    ['on the 31st of each month at 1pm', '2026-12-31T18:00Z', 'monthly'],
+    ['every morning at 8am', '2026-12-30T13:00Z', 'daily'],
+    ['each evening at 7', '2026-12-31T00:00Z', 'daily'],
+    ['in 45 minutes please', '2026-12-30T11:15Z', 'once'],
+  ]) {
+    const { note, when } = parseOneLine('Check the report ' + phrase)
+    assert.equal(note, 'Check the report', phrase)
+    const parsed = parseWhen(when, 'America/Toronto', 'once', now)
+    assert.equal(parsed.rule, rule, phrase)
+    assert.equal(parsed.due, Date.parse(expected), phrase)
+    assert.equal(parseWhen(phrase, 'America/Toronto', 'once', now).due, parsed.due)
+  }
+  assert.deepEqual(parseOneLine('Check the report please'), { note: 'Check the report please' })
+})

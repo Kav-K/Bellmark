@@ -39,6 +39,7 @@ let data = null,
   previewTimer,
   previewID = 0,
   loadID = 0,
+  lastSynced = 0,
   view = 'list'
 const tz = () => data?.preferences?.zone || local
 const pad = (n) => String(n).padStart(2, '0')

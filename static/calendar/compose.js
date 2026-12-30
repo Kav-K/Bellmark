@@ -30,12 +30,39 @@ function pickInstant(due) {
   $('time').step = seconds ? '1' : '60'
   $('time').value = date.time + (seconds ? ':' + pad(seconds) : '')
 }
+// Keep relative previews current without polling the API. Snoozing a future
+// reminder counts from its original due time until that time has passed.
+function tickPreview(now = Date.now()) {
+  const f = working
+  if (!f?.delayMs) return
+  const anchor = (f.nap && f.original?.due) || 0
+  const due = Math.max(anchor, now) + f.delayMs
+  f.previewDue = due
+  const clock = format(due, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(f.delayMs < 120000 ? { second: '2-digit' } : {}),
+    timeZoneName: 'short',
+  })
+  txt(
+    'preview',
+    (anchor > now ? 'From the scheduled time' : 'If saved now') + ' · ' + clock + f.suffix,
+  )
+  showPhoneOption()
+}
+setInterval(() => {
+  if (!document.hidden && working?.delayMs) tickPreview()
+}, 1000)
 function preview() {
   const n = ++previewID,
     form = working,
     when = typedTime(),
     rule = form.rule
   form.previewDue = null
+  form.delayMs = null
   showPhoneOption()
   clearTimeout(previewTimer)
   visible('form-error', false)
@@ -56,12 +83,12 @@ function preview() {
       showPhoneOption()
       $('repeat').value = t.rule
       const repeat = Array.from($('repeat').options).find((o) => o.value === t.rule)?.text
-      txt(
-        'preview',
-        t.label +
-          (t.rule === 'once' ? '' : ' · ' + repeat) +
-          (t.ambiguous ? ' · First occurrence before the clocks change' : ''),
-      )
+      form.suffix =
+        (t.rule === 'once' ? '' : ' · ' + repeat) +
+        (t.ambiguous ? ' · First occurrence before the clocks change' : '')
+      form.delayMs = t.delayMs
+      if (form.delayMs) tickPreview()
+      else txt('preview', t.label + form.suffix)
       return t
     } catch (e) {
       if (previewID === n) txt('preview', e.message)
@@ -104,7 +131,8 @@ for (const b of $('presets').querySelectorAll('button'))
         t = await read()
       if (read !== working?.read) return
       if (t) {
-        pickInstant(t.due)
+        tickPreview()
+        pickInstant(working.previewDue ?? t.due)
         working.rule = t.rule
       }
       mode(true)
@@ -126,7 +154,8 @@ $('repeat').onchange = async () => {
   // date. Otherwise even an explicit "Once" would silently repeat.
   form.rule = choice
   if (t?.fromPhrase && t.rule !== choice) {
-    pickInstant(t.due)
+    tickPreview()
+    pickInstant(working.previewDue ?? t.due)
     mode(true)
   } else preview()
 }

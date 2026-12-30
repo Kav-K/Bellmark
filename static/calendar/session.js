@@ -40,7 +40,14 @@ function navigate(mode, push = true) {
   if (settings) drawPrefs()
 }
 on('prefs-btn', () => navigate('settings'))
-on('back', () => navigate('list'))
+// Settings deliberately suppresses background refresh to preserve unsaved inputs.
+function leaveSettings() {
+  navigate('list')
+  return refresh().catch(() => {
+    if (data) flash('Couldn’t refresh your reminders. Use Refresh to try again.', true)
+  })
+}
+on('back', leaveSettings)
 on('time-zone-link', () => navigate('settings'))
 on('signout', (e) =>
   run(e.currentTarget, async () => {
@@ -106,6 +113,7 @@ async function refresh(full = false) {
     $('connection').append(' ', a)
   }
   if (full) drawPrefs()
+  lastSynced = Date.now()
   visible('onboard', view === 'list' && !data.preferences.zone)
   draw()
 }

@@ -154,9 +154,9 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
     )
   if (reminder.important && reminder.phone && limits.phone && limits.call && reminder.callAt)
     lines.push(
-      'If you opted in and haven’t marked this done, the call is set for ' +
+      'With a verified number and calls enabled, I can call at ' +
         when(reminder.callAt) +
-        '. Quiet hours and call limits apply.',
+        ' if it’s still unacknowledged. Quiet hours and call limits apply.',
     )
   else if (reminder.important) lines.push('Discord only. Calls are off for this reminder.')
   if (!preferences.enabled) lines.push('**Delivery paused.** Resume it in /setup.')
