@@ -90,6 +90,7 @@ function messenger(p,rest,key){
 function gateway(p,token,key){
   const rest=api(token),m=messenger(p,rest,key)
   const ws=new WebSocketManager({rest,token,intents:0,shardCount:1})
+  let eventKey=null
   let up=false,readyAt=null,lastAck=null,started=Date.now(),stopped=false
   const live=()=>{up=true;readyAt=lastAck=Date.now()}
   ws.on('ready',({data})=>{if(data.user.id===APP){live();p.inc('gateway_ready')}})
@@ -111,7 +112,13 @@ function gateway(p,token,key){
       p.run('UPDATE members SET dmState=? WHERE uid=?',state,uid);p.inc('test_'+state)
       return {result:state,...address&&{jump:'https://discord.com/channels/@me/'+address.channel+'/'+address.message}}
     },
-    start:()=>ws.connect(),stop:()=>{stopped=true;return ws.destroy()},
+    eventKey:()=>eventKey,
+    start:async()=>{
+      const application=await rest.get('/applications/@me')
+      check(application.id===APP)
+      eventKey=require('./events').publicKey(application.verify_key)
+      return ws.connect()
+    },stop:()=>{stopped=true;return ws.destroy()},
     stalled:()=>!stopped&&Date.now()-(lastAck||started)>5*MIN}
 }
 function scheduler(p,gw,phone){

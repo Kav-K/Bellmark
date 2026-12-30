@@ -56,6 +56,7 @@ function planner(file,key,clock=Date.now) {
    'CREATE TABLE IF NOT EXISTS counts(day INTEGER,name TEXT,n INTEGER,PRIMARY KEY(day,name))',
    'CREATE TABLE IF NOT EXISTS handled(tag TEXT PRIMARY KEY,expire INTEGER NOT NULL)',
    'CREATE TABLE IF NOT EXISTS erase_phone(uid TEXT PRIMARY KEY,requested INTEGER)',
+   'CREATE TABLE IF NOT EXISTS grants(uid TEXT PRIMARY KEY REFERENCES members(uid) ON DELETE CASCADE,at INTEGER NOT NULL)',
    'CREATE TABLE IF NOT EXISTS policy(k INTEGER PRIMARY KEY,rev INTEGER,config TEXT,changed INTEGER,via TEXT)',
    'CREATE TABLE IF NOT EXISTS revisions(rev INTEGER PRIMARY KEY,via TEXT,at INTEGER,touched TEXT)'
   ].join(';'))
@@ -63,12 +64,13 @@ function planner(file,key,clock=Date.now) {
   const uidFor=discordId=>{check(validSnow(discordId),'Discord account required.',401);return v.tag('member',discordId)}
   const phoneRef=uid=>v.tag('phone',uid)
   const get=uid=>one('SELECT * FROM members WHERE uid=?',uid)
-  function enter(discordId,installed=false){
+  function enter(discordId,installed=false,granted=false){
     const uid=uidFor(discordId),now=clock()
     check(!one('SELECT 1 FROM erase_phone WHERE uid=?',uid),'Removal is in progress. Try again shortly.',409)
     const old=get(uid)
     if(!old)run('INSERT INTO members(uid,identity,installed,created,seen) VALUES(?,?,?,?,?)',uid,v.seal('identity/'+uid,discordId),+installed,now,now)
     else if(installed&&!old.installed||now-old.seen>HOUR)run('UPDATE members SET seen=?,installed=max(?,installed) WHERE uid=?',now,+installed,uid)
+    if(granted)run('INSERT INTO grants VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET at=excluded.at',uid,now)
     return uid
   }
   function who(uid){
@@ -239,11 +241,20 @@ function planner(file,key,clock=Date.now) {
       tx(()=>{write(r);inc('advanced')})
     }
   }
-  function purge(uid){
+  function erase(uid){
+    run('INSERT OR REPLACE INTO erase_phone VALUES(?,?)',uid,clock())
+    run('DELETE FROM members WHERE uid=?',uid)
+    inc('deletedAccounts')
+  }
+  function purge(uid){return tx(()=>erase(uid))}
+  function revokeGrant(uid,at){
     return tx(()=>{
-      run('INSERT OR REPLACE INTO erase_phone VALUES(?,?)',uid,clock())
-      run('DELETE FROM members WHERE uid=?',uid)
-      inc('deletedAccounts')
+      if(!claim('revoked/'+uid+'/'+at))return false
+      const m=get(uid)
+      if(!m||at<(one('SELECT at FROM grants WHERE uid=?',uid)?.at??m.created))return false
+      erase(uid)
+      inc('discord_revoked')
+      return true
     })
   }
   function clear(){
@@ -315,6 +326,6 @@ function planner(file,key,clock=Date.now) {
       overdue:one("SELECT count(*) n FROM queue WHERE state='waiting' AND ready<?",now-MIN).n,
       history:all('SELECT rev,via,at,touched FROM revisions ORDER BY rev DESC LIMIT 5').map(r=>({...r,touched:JSON.parse(r.touched)}))}
   }
-  return {db,one,all,run,tx,clock,uidFor,phoneRef,enter,who,member,preferences,policy,setLimits,claim,hit,inc,draft,readDraft,read,details,project,list,create,change,advance,purge,clear,claimJob,current,finish,summary}
+  return {db,one,all,run,tx,clock,uidFor,phoneRef,enter,who,member,preferences,policy,setLimits,claim,hit,inc,draft,readDraft,read,details,project,list,create,change,advance,purge,revokeGrant,clear,claimJob,current,finish,summary}
 }
 module.exports={database,planner,LIMITS,defaults,validateLimits}

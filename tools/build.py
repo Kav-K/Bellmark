@@ -10,7 +10,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = """
-LICENSE billing.js brand.png discord.js gateway.js intake.js owner.js package.json
+LICENSE billing.js brand.png discord.js events.js gateway.js intake.js owner.js package.json
 package-lock.json phone.js phone-service.js planner.js publish.js rpc.js runtime.js
 server.js time.js util.js web.js
 """.split()

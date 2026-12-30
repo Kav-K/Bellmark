@@ -5,10 +5,23 @@ import json
 from pathlib import Path
 import secrets
 import subprocess
+import time
 import urllib.request
 from verify import REPO,read_payload,verify_signature,require,digest
 
 ORIGIN='https://remind.kaveenk.com'
+# The zone adds a public crawler policy before Bellmark's robots file.
+# Match its exact bytes by hash. Never blanket-strip vendor scripts or HTML.
+ROBOTS_PREFIX_SHA256='3073d1e371afb3271c7666148766fedc5145f7d8440f7114062db79b7bd58add'
+def verify_response(route,live,source):
+    if live==source:
+        return None
+    if route=='/robots.txt' and source and live.endswith(source):
+        prefix=live[:-len(source)]
+        if digest(prefix)==ROBOTS_PREFIX_SHA256:
+            return digest(prefix)
+    raise ValueError('Live byte mismatch for '+route)
+
 PAGES={'/':'index.html','/app':'calendar.html','/privacy':'privacy.html','/terms':'terms.html','/verify':'verify.html'}
 FILES=('site.css','bell.svg','site.js','verify.js','calendar.js','font.woff2','display.woff2','robots.txt','DM-Sans-OFL.txt','Fraunces-OFL.txt')
 PAGES.update({'/'+n:n for n in FILES})
@@ -19,7 +32,7 @@ def get(route):
     req=urllib.request.Request(ORIGIN+route,headers={'Accept-Encoding':'identity','User-Agent':'Bellmark-Release-Check/1.0','Cache-Control':'no-cache'})
     with urllib.request.build_opener(NoRedirect()).open(req,timeout=16) as r:
         require(r.status==200 and not r.headers.get('cf-mitigated'),'Not an application response')
-        require(not r.headers.get('Set-Cookie','').startswith('__Host-'),'Unexpected session')
+        require(not any(s.lstrip().lower().startswith('__host-') for s in r.headers.get_all('Set-Cookie',[])),'Unexpected session')
         response=r.read(2**20)
         require(len(response)<2**20,'Unexpected response size')
         return response
@@ -43,18 +56,24 @@ def main():
                 and result['gateway'] is True and result['phoneCommit']==args.commit,'No fresh measurement')
         require(all(result[k]==v for k,v in receipt.items()),'Live release and attested archive differ')
         require(result['files']==len(files)-1,'File count mismatch')
+        for name in ('webAndBotCheckedAt','phoneCheckedAt'):
+            age=time.time()*1000-result[name]
+            require(-30000<=age<7*60000,'Stale measurement for '+name)
         return result
     head()
     measure()
     seen={}
+    edge={}
     for route,name in PAGES.items():
         live=get(route)
-        require(live==files['static/'+name],'Live byte mismatch for '+route)
+        prefix=verify_response(route,live,files['static/'+name])
+        if prefix:
+            edge[route]={'managedPrefixSHA256':prefix,'appSHA256':digest(files['static/'+name])}
         seen[route]=digest(live)
         print('Match',route,seen[route])
     observation=measure()
     head()
-    report={'origin':ORIGIN,'expected':receipt,'measurement':observation,'publicBytes':seen}
+    report={'origin':ORIGIN,'expected':receipt,'measurement':observation,'publicBytes':seen,'edge':edge}
     (args.folder/'live-report.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n')
     print('PASS: GitHub main, signed archive, running services report, and',len(seen),'public files agree.')
     print('The process measurements are service reports. This is not hardware-backed remote attestation.')

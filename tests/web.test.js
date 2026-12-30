@@ -99,3 +99,20 @@ test('both owner surfaces read the same policy and exclude all reminder, identit
   assert.equal((await a.readState()).limits.active,3)
   assert.equal(p.policy().via,'remind')
 })
+
+test('an account purge during a slow calendar read prevents a late private response',async t=>{
+  const {p,login,req,uid,tel}=await rig(t)
+  const h=await login(),another=await login()
+  p.create(uid,{note:'never return after removal',when:'3h'})
+  let ready,resume
+  const started=new Promise(r=>{ready=r})
+  tel.profile=()=>new Promise(r=>{resume=r;ready()})
+  const calendar=req('/api/me','GET',undefined,h)
+  await started
+  try{
+    assert.equal((await req('/api/delete','POST',{confirm:true},another)).code,200)
+  }finally{resume({verified:true,last:'0123'})}
+  const result=await calendar
+  assert.equal(result.code,401)
+  assert.doesNotMatch(result.body,/never return|0123|csrf|items/)
+})

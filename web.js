@@ -2,6 +2,7 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path')
 const {isIP}=require('node:net')
 const {APP,ORIGIN,MIN,HOUR,DAY,Problem,check,dict,id,hash,same,vault,validId,validSnow,sourceUrl,notice}=require('./util')
+const {revocation}=require('./events')
 const {proof}=require('./runtime')
 const {parseWhen,snoozeTime}=require('./time')
 const {rpc,read,json}=require('./rpc')
@@ -70,7 +71,7 @@ function authenticator({planner:p,fetchImpl=fetch,clock=p.clock}){
       const out=await fetchImpl('https://discord.com/api/v10/users/@me',{...opts(),headers:{Authorization:'Bearer '+creds.access_token}})
       check(out.ok,'Discord account unavailable.')
       const u=await out.json();check(validSnow(u.id)&&!u.bot,'Personal accounts only.')
-      const uid=p.enter(u.id,flow.install&&scopes.includes('applications.commands'))
+      const uid=p.enter(u.id,flow.install&&scopes.includes('applications.commands'),true)
       expire()
       if(sessions.size>=5000)sessions.delete(sessions.keys().next().value)
       const token=id(32)
@@ -141,6 +142,10 @@ function site({p,gw,tel,owner,config=admin(p,gw,tel),key,fetchImpl=fetch,sendTes
   }
   async function action(req,res,url){
     const r=url.pathname,method=req.method
+    if(r==='/discord/events'){
+      rate(req,'discord-events',100)
+      return revocation(req,res,p,auth,gw.eventKey?.())
+    }
     if(r==='/build.json'){
       check(method==='GET'||method==='HEAD','Use GET.',405)
       const challenge=url.searchParams.get('challenge')
@@ -170,10 +175,17 @@ function site({p,gw,tel,owner,config=admin(p,gw,tel),key,fetchImpl=fetch,sendTes
       return json(res,200,await config.edit(await read(req),'remind'))
     }
     const s=auth.session(req)
+    // Do not return private data from an in-flight request after a different
+    // session (or Discord itself) has revoked access while awaiting I/O.
+    function privateResult(value){
+      check(s&&auth.session(req)===s,'Sign in again.',401)
+      return json(res,200,value)
+    }
     if(r==='/api/me'&&method==='GET'){
       if(!s)return json(res,200,{authenticated:false})
-      const data=state(s);data.phone=await phoneProfile(s)
-      return json(res,200,data)
+      const phone=await phoneProfile(s)
+      check(auth.session(req)===s,'Sign in again.',401)
+      return json(res,200,{...state(s),phone})
     }
     check(s,'Sign in with Discord.',401)
     check(method==='POST','Method not supported.',405)
@@ -219,15 +231,15 @@ function site({p,gw,tel,owner,config=admin(p,gw,tel),key,fetchImpl=fetch,sendTes
       check(p.member(uid).installed,'Add Bellmark to your account and use /setup first.',409)
       check(p.hit(uid,'testdm',2,HOUR)&&p.hit(uid,'testday',4),'You’ve already tested DMs recently.',429)
       const sent=await sendTest(uid)
-      return json(res,200,typeof sent==='string'?{result:sent}:sent)
+      return privateResult(typeof sent==='string'?{result:sent}:sent)
     }
     if(r.startsWith('/api/phone/')){
       rate(req,'phone',15)
       const ref=p.phoneRef(uid),u=p.member(uid),limits=p.policy().limits
-      if(r==='/api/phone/remove')return json(res,200,await tel.remove(ref))
+      if(r==='/api/phone/remove')return privateResult(await tel.remove(ref))
       if(r==='/api/phone/choices'){
         dict(body,['sms','calls','urgent','confirm'])
-        return json(res,200,await tel.consent({...body,zone:u.zone,ref}))
+        return privateResult(await tel.consent({...body,zone:u.zone,ref}))
       }
       check(u.installed&&u.zone,'Install Bellmark and save your time zone before phone setup.')
       check(limits.phone&&limits.verify,'Phone setup is currently paused.',503)
@@ -237,12 +249,12 @@ function site({p,gw,tel,owner,config=admin(p,gw,tel),key,fetchImpl=fetch,sendTes
         dict(body,['number','confirm']);rate(req,'phone-code',4)
         check(p.hit(uid,'request_phone',5,HOUR),'Please wait before requesting another code.',429)
         const result=await tel.request({ref,number:body.number,ip:network(req),confirm:body.confirm,limits})
-        return json(res,200,result)
+        return privateResult(result)
       }
       if(r==='/api/phone/verify'){
         dict(body,['code'])
         check(p.hit(uid,'check_phone',12,HOUR),'Please try again later.',429)
-        return json(res,200,await tel.verify({ref,code:body.code,zone:u.zone}))
+        return privateResult(await tel.verify({ref,code:body.code,zone:u.zone}))
       }
     }
     throw new Problem('Unknown action.',404)

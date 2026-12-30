@@ -32,7 +32,7 @@ Important reminders default to follow-up DMs after five and fifteen minutes if s
 - Discord can include the selected message in an interaction. [The intake boundary](intake.js) passes on the link identifiers and skips the resolved content, author and files. [A test](tests/privacy.test.js) throws if any of those properties are accessed.
 - Your own note and the link are encrypted in the [scheduler](planner.js). The service reads them for your calendar and delivery. This is server-side encryption. Anyone with full control of the server could change the software.
 - [Phone delivery](phone.js) runs separately, using an opaque account reference. The phone process receives neither your note nor your Discord ID. [Cost reporting](billing.js) uses provider receipts and usage totals. The [owner UI](static/limits.js) receives aggregate counts and policy settings.
-- You can clear your account under **Settings**. Read the [retention details](static/privacy.html) before sharing sensitive material. Discord, the host and the delivery provider have their own trust boundaries.
+- You can clear your account under **Settings**. A verified [Discord revocation event](events.js) also cancels jobs, closes web sessions and schedules removal of phone enrollment. Read the [retention details](static/privacy.html) before sharing sensitive material. Discord, the host and the delivery provider have their own trust boundaries.
 
 ## Verify a release
 

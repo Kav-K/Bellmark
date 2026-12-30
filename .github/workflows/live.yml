@@ -16,15 +16,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Rebuild the public commit in a clean, read-only job
+        run: |
+          npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+          git diff --exit-code
+          python3 -B tools/build.py
+          mv dist "$RUNNER_TEMP/rebuilt"
       - name: Fetch the signed release for this exact commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download "build-$GITHUB_SHA" --dir dist --pattern 'bellmark.tar' --pattern 'release.json' --pattern 'bellmark.sigstore.json'
+      - name: Compare the rebuilt archive and file list with the release
+        run: |
+          cmp "$RUNNER_TEMP/rebuilt/bellmark.tar" dist/bellmark.tar
+          cmp "$RUNNER_TEMP/rebuilt/release.json" dist/release.json
       - name: Check the attested archive, main, both live measurements and public responses
         run: |
           python3 -B tools/check-live.py "$GITHUB_SHA"
           echo "### Public verification of $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          echo "GitHub's signed provenance, main, two fresh service reports and the deployed public file bytes agree." >> "$GITHUB_STEP_SUMMARY"
+          echo "The independent rebuild, GitHub's signed provenance, main, two fresh service reports and the deployed public file bytes agree." >> "$GITHUB_STEP_SUMMARY"
           echo "This check cannot attest the underlying server or every private request." >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
           cat dist/live-report.json >> "$GITHUB_STEP_SUMMARY"

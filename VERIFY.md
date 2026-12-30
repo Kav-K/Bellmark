@@ -8,7 +8,7 @@ There are three separate questions you can check.
 
 ## Without installing anything
 
-Open [the live check](https://remind.kaveenk.com/verify) and choose **Compare with GitHub**. The page compares GitHub’s `main` commit and both release asset digests with the live report. It only contacts GitHub when requested. This is a convenience comparison. For independent evidence, open the [workflow runs on GitHub](https://github.com/Kav-K/Bellmark/actions/workflows/live.yml), check the commit and date, and run the verification below. A previous green run describes that observation only.
+Open [the live check](https://remind.kaveenk.com/verify) and choose **Compare with GitHub**. The page compares GitHub’s `main` commit and both release asset digests with the live report. It only contacts GitHub when requested. This is a convenience comparison. For independent evidence, open the [workflow runs on GitHub](https://github.com/Kav-K/Bellmark/actions/workflows/live.yml), check the commit and date, and run the verification below. The verification job builds the exact commit again on a clean hosted runner with read-only permissions. It compares the entire archive and file list with the published release before checking provenance and the live site. A green run describes that observation only.
 
 In Discord, run `/version`. Compare its commit and archive hash to GitHub and [the raw service report](https://remind.kaveenk.com/build.json). This helps detect a bot connected to a different build.
 
@@ -34,7 +34,7 @@ python3 -B tools/check-live.py "$commit"
 
 The offline bundle contains the signed provenance. The CLI may fetch public trust-root updates. The verifier checks the exact repository, workflow, branch, Git commit, GitHub OIDC issuer and hosted runner. It compares the standalone file list with the one inside the signed archive. It rejects unlisted, missing, changed and linked files. It does not unpack or execute the archive to inspect it.
 
-The live check reads the public branch head before and after verification, requests two uncached server measurements using fresh random challenges, then checks the bytes of each public document, script, stylesheet, font and icon listed in [the verifier](tools/check-live.py). It never signs in or reads user data. A proxy rewriting content, an incomplete rollout or a stale response can fail this test. Treat a failure as unresolved and review the evidence.
+The live check reads the public branch head before and after verification, requests two uncached server measurements using fresh random challenges, then checks the bytes of each public document, script, stylesheet, font and icon listed in [the verifier](tools/check-live.py). The edge prepends its managed crawler policy to `robots.txt`. For this one text file, the verifier requires the entire original file plus the exact pinned prefix hash, or a completely unchanged file. The report lists the edge contribution separately. No page, executable, or asset has a normalization exception. It never signs in or reads user data. A proxy rewriting content, an incomplete rollout or a stale response can fail this test. Treat a failure as unresolved and review the evidence.
 
 ## Rebuild from source
 
