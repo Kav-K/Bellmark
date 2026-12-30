@@ -2,6 +2,9 @@
 const {DatabaseSync}=require('node:sqlite')
 const {MIN,HOUR,DAY,Problem,check,text,bool,dict,id,vault,sourceUrl,validSnow,validId}=require('./util')
 const {zone,parseWhen,options,nextAfter,snoozeTime}=require('./time')
+// The public build cannot be switched into SMS mode by a request or
+// dashboard edit. Activation requires an approved campaign and a new release.
+const SMS_ENABLED=false
 const LIMITS={
   active:[50,1,250,'Active reminders per person'],
   create:[30,1,100,'New reminders per person / day'],
@@ -10,12 +13,12 @@ const LIMITS={
   dmburst:[8,1,20,'Reminder DMs per person / 10 min'],
   repeats:[2,0,2,'Follow-up DMs per reminder'],
   phone:[1,0,1,'Phone delivery'],
-  verify:[2,0,3,'Verification texts per person or number / day'],
-  sms:[3,0,10,'Reminder texts per person or number / day'],
-  call:[1,0,3,'Important calls per person or number / day'],
-  allVerify:[8,0,30,'Verification texts across the app / day'],
-  allSms:[25,0,80,'Reminder texts across the app / day'],
-  allCall:[6,0,25,'Important calls across the app / day'],
+  verify:[2,0,3,'Verification calls per person or number / day'],
+  sms:SMS_ENABLED?[3,0,10,'Reminder texts per person or number / day']:[0,0,0,'SMS paused · per person'],
+  call:[1,0,3,'Important and test calls per person or number / day'],
+  allVerify:[8,0,30,'Verification calls across the app / day'],
+  allSms:SMS_ENABLED?[25,0,80,'Reminder texts across the app / day']:[0,0,0,'SMS paused · all users'],
+  allCall:[6,0,25,'Important and test calls across the app / day'],
   dayCents:[150,0,1000,'Phone budget / rolling day (US cents)'],
   capCents:[1000,0,1000,'Total phone budget (US cents)']
 }
@@ -93,7 +96,7 @@ function planner(file,key,clock=Date.now) {
   }
   function policy(){
     const {config,...row}=one('SELECT rev,config,via,changed FROM policy WHERE k=1')
-    return {...row,limits:validateLimits({...defaults,...JSON.parse(config)})}
+    return {...row,limits:validateLimits({...defaults,...JSON.parse(config),...!SMS_ENABLED&&{sms:0,allSms:0}})}
   }
   function setLimits(data,via){
     dict(data,['rev','limits']);validateLimits(data.limits);check(['monitor','remind'].includes(via))
@@ -161,7 +164,7 @@ function planner(file,key,clock=Date.now) {
     }
     put('dm',0)
     if(r.escalate){put('again1',5);put('again2',15)}
-    if(r.phone){put('sms',0);if(r.important)put('call',member(r.uid).callDelay)}
+    if(r.phone){if(SMS_ENABLED)put('sms',0);if(r.important)put('call',member(r.uid).callDelay)}
     return project(read(r.uid,r.id))
   }
   function create(uid,input,src=null){
@@ -283,7 +286,7 @@ function planner(file,key,clock=Date.now) {
         if(now-q.at>cutoff(q,q.kind)){skip('missed');continue}
         if(q.kind.startsWith('again')&&Math.min(m.follow,limits.repeats)<Number(q.kind.at(-1))){skip('off');continue}
         const phone=['call','sms'].includes(q.kind)
-        if(phone&&!limits.phone){skip('off');continue}
+        if(phone&&!limits.phone||q.kind==='sms'&&!SMS_ENABLED){skip('off');continue}
         if(!phone&&q.tries===0){
           if(!hit(q.uid,'dm',limits.dm,DAY,false)||!hit(q.uid,'dm',limits.dmburst,10*MIN,false)){skip('limit');continue}
           hit(q.uid,'dm',limits.dm)
@@ -328,4 +331,4 @@ function planner(file,key,clock=Date.now) {
   }
   return {db,one,all,run,tx,clock,uidFor,phoneRef,enter,who,member,preferences,policy,setLimits,claim,hit,inc,draft,readDraft,read,details,project,list,create,change,advance,purge,revokeGrant,clear,claimJob,current,finish,summary}
 }
-module.exports={database,planner,LIMITS,defaults,validateLimits}
+module.exports={database,planner,SMS_ENABLED,LIMITS,defaults,validateLimits}

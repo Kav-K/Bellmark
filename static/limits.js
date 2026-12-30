@@ -22,7 +22,7 @@
      text('left',cash(Math.max(0,cap-phone.committed))+' remaining · '+cash(phone.billed)+' reported by Twilio')
      text('daily',cash(phone.day)+' / '+cash(s.limits.dayCents*10000)+' in the last day')
      $('progress').value=cap?Math.min(100,phone.committed*100/cap):100
-     for(const [kind,label]of Object.entries({verify:'Verification texts',sms:'Reminder texts',call:'Important calls'})){
+     for(const [kind,label]of Object.entries({verify:'Verification calls',sms:'Reminder texts',call:'Important and test calls'})){
        const b=phone.byKind.find(r=>r.kind===kind)||{}
        row('charges',[label,b.n||0,b.priced||0,b.n&&!b.priced?'Pending':cash(b.billed||0),cash(b.held||0),b.failed||0])
      }
@@ -40,7 +40,7 @@
      const wrap=tag('label'),input=tag('input')
      input.name=key
      if(key==='phone'){input.type='checkbox';input.checked=!!s.limits[key]}
-     else{input.type='number';input.min=min;input.max=max;input.step=1;input.value=s.limits[key];input.required=true}
+     else{input.type='number';input.min=min;input.max=max;input.step=1;input.value=s.limits[key];input.readOnly=min===max;input.required=true}
      wrap.append(tag('span',label),input)
      if(key!=='phone')wrap.append(tag('small',min+'–'+max))
      fields.append(wrap)

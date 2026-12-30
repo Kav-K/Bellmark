@@ -54,7 +54,7 @@ function login(message){
   for(const d of document.querySelectorAll('dialog[open]'))d.close()
   for(const k of ['note','search','phrase','date','time'])$(k).value=''
   for(const el of document.querySelectorAll('#settings input'))if(!['checkbox','radio'].includes(el.type))el.value=''
-  for(const k of ['list','days','identity','phone-info','test-result','confirm-detail'])$(k).replaceChildren()
+  for(const k of ['list','days','identity','phone-info','phone-receipt','test-result','confirm-detail'])$(k).replaceChildren()
   for(const k of ['source','open-test'])$(k).removeAttribute('href')
   visible('open-test',false);visible('toast',false)
   if(message)txt('login-message',message)
@@ -187,8 +187,10 @@ function drawPrefs(){
   txt('dm-info',m.dmState==='sent'?'Discord accepted your last DM. Send another test to check your notifications.':'Check that your privacy settings let Bellmark send you reminders.')
   $('test-dm').disabled=!m.installed
   const can=m.installed&&m.zone&&l.phone&&l.verify&&!p.unavailable
-  txt('phone-info',p.unavailable?'Phone setup is temporarily unavailable.':p.verified?'Verified number ending in '+p.last+' · renew by '+format(p.until,{year:'numeric',month:'short',day:'numeric'}):!m.installed?'Add Bellmark to your Discord account first.':!m.zone?'Save a time zone first.':!can?'New phone alerts are paused.':'Verify your number to receive a text or an automated call. Standard Canadian mobile numbers only, excluding +1 867.')
-  txt('phone-limits',(l.phone?'Up to '+l.sms+' reminder texts, '+l.call+' important call'+(l.call===1?'':'s')+' and '+l.verify+' verification texts per 24 hours. Shared budget applies.':'Phone alerts are paused by the owner.'))
+  txt('phone-info',p.unavailable?'Phone setup is temporarily unavailable.':p.verified?'Verified number ending in '+p.last+' · renew by '+format(p.until,{year:'numeric',month:'short',day:'numeric'}):!m.installed?'Add Bellmark to your Discord account first.':!m.zone?'Save a time zone first.':!can?'New phone alerts are paused.':'Verify your US or Canadian phone with a voice code. Only important reminders can call you. SMS is off.')
+  txt('phone-limits',l.phone?'Up to '+l.call+' important or test call'+(l.call===1?'':'s')+' and '+l.verify+' verification call'+(l.verify===1?'':'s')+' per 24 hours. Shared budget applies.':'Phone alerts are paused by the owner.')
+  $('test-call').disabled=!(m.enabled&&l.phone&&l.call&&p.verified)
+  showReceipt(p.recent?.[0])
   visible('choices',p.verified&&!p.unavailable)
   visible('code-form',can&&!p.verified&&!p.pending)
   visible('check-form',can&&!p.verified&&!!p.pending)
@@ -216,10 +218,29 @@ on('test-dm',e=>run(e.currentTarget,async()=>{
   await refresh(true)
 }))
 submit('code-form',async()=>{
- const result=await api('phone/code',{number:$('number').value,confirm:$('code-agree').checked})
+ const result=await api('phone/code',{channel:'voice',number:$('number').value,confirm:$('code-agree').checked})
  $('code-form').reset();visible('code-form',false);visible('check-form',true);$('code').focus()
- flash(result.uncertain?'The carrier hasn’t confirmed sending. Please wait before trying again.':'Code requested. It expires in five minutes.')
+ showReceipt({kind:'verify',at:Date.now(),state:result.uncertain?'uncertain':'accepted'})
+ flash(result.uncertain?'The carrier hasn’t confirmed the call. Wait before trying again.':'Your verification call is on its way.')
 })
+function showReceipt(a){
+  visible('delivery-note',!!a)
+  if(!a){txt('phone-receipt','');return}
+  const kind=a.kind==='verify'?'Verification call':a.sample?'Test call':'Important call'
+  const status={accepted:'requested',queued:'queued',ringing:'ringing','in-progress':'connected',completed:'completed',sent:'processed',failed:'failed','no-answer':'no answer',busy:'busy',canceled:'cancelled',blocked:'blocked',uncertain:'unconfirmed'}
+  txt('phone-receipt',kind+' · '+(status[a.status]||status[a.state]||'pending')+' · '+format(a.at,{hour:'numeric',minute:'2-digit'}))
+}
+on('refresh-receipt',e=>run(e.currentTarget,async()=>{
+  const fresh=await api('me')
+  if(!fresh.authenticated)return login()
+  showReceipt(fresh.phone?.recent?.[0])
+}))
+on('test-call',()=>notice('Call now?','Bellmark will call your verified number ending in '+data.phone.last+' once, even during quiet hours. This uses one important call from today’s limit and leaves your subscription unchanged.','Call now',async()=>{
+  const result=await api('phone/sample',{confirm:true})
+  showReceipt({sample:true,state:result.state,at:Date.now()})
+  const accepted=['sent','accepted'].includes(result.state)
+  flash(accepted?'Test call requested. Check your phone.':result.state==='uncertain'?'The carrier did not confirm. Check status before retrying.':'Call unavailable. Check your number and call settings.',!accepted)
+}))
 on('retry-code',()=>{visible('code-form',true);visible('check-form',false);$('number').focus()})
 submit('check-form',async()=>{
  await api('phone/verify',{code:$('code').value});$('check-form').reset()
@@ -227,12 +248,15 @@ submit('check-form',async()=>{
 })
 $('calls').onchange=()=>{visible('urgent-row',$('calls').checked);if(!$('calls').checked)$('urgent').checked=false}
 submit('choices',async()=>{
- await api('phone/choices',{sms:$('sms').checked,calls:$('calls').checked,urgent:$('urgent').checked,confirm:true})
+ await api('phone/choices',{sms:false,calls:$('calls').checked,urgent:$('urgent').checked,confirm:true})
  await refresh(true);flash('Phone preferences saved.')
 })
-on('remove-phone',()=>notice('Remove this phone?','This turns off texts and calls. To add a number later, verify it again.','Remove phone',async()=>{
+on('remove-phone',()=>notice('Remove this phone?','This turns off phone alerts. To add a number later, verify it again.','Remove phone',async()=>{
  await api('phone/remove',{});await refresh(true);flash('Number and phone alerts removed.')
 }))
+function showPhoneOption(){
+  visible('per-phone',!!(!working?.nap&&$('important').checked&&data?.phone?.calls&&data?.phone?.verified&&data?.limits?.phone))
+}
 let queuedDraft=null,setupNext=false
 function typedTime(){return $('date-wrap').hidden?$('phrase').value.trim():$('date').value&&$('time').value?$('date').value+'T'+$('time').value:''}
 function pickInstant(due){
@@ -306,7 +330,7 @@ $('repeat').onchange=async()=>{
   if(t?.fromPhrase&&t.rule!==choice){pickInstant(t.due);mode(true)}
   else preview()
 }
-$('important').onchange=()=>{$('escalate').checked=$('important').checked}
+$('important').onchange=()=>{$('escalate').checked=$('important').checked;showPhoneOption()}
 function openForm(payload={}){
   if(!data.preferences.zone){
     queuedDraft=payload;navigate('list');$('welcome-zone').focus();flash('Save your time zone to continue.');return
@@ -332,7 +356,7 @@ function openForm(payload={}){
   const n=Math.min(data.preferences.follow,data.limits.repeats)
   txt('escalate-copy',n?'Follow up by DM after '+(n===1?'5 minutes':'5 and 15 minutes')+' if unacknowledged':'Follow-ups are off in Settings')
   $('escalate').disabled=!n
-  visible('per-phone',data.phone?.verified&&(data.phone.sms||data.phone.calls))
+  showPhoneOption()
   $('use-phone').checked=info.phone!==false
   visible('form-error',false)
   mode(!!(item&&!nap||chosen&&!nap||draft&&(!info.when||info.when==='picker')))

@@ -191,3 +191,18 @@ dialog>.stack{padding:21px 18px}dialog{border-radius:18px}.chips{row-gap:8px}
 .find-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin:0 0 18px}
 .find-row input,.find-row select{width:100%;min-width:0;min-height:42px;border:1px solid var(--line);background:#fffefa;border-radius:10px;padding:9px 12px}
 @media(max-width:490px){.foot nav{gap:15px}.find-row{grid-template-columns:1fr}.receipt dl{margin-bottom:12px}.boundaries li{padding-left:39px}}
+
+.delivery-note{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;background:#ecf3e9;color:var(--green);border-radius:10px;padding:12px 14px;margin:18px 0;font-size:.88rem}
+.sms-preview{border-top:1px solid var(--line);padding:15px 0 0;margin:18px 0 0}
+.sms-preview summary{font-size:.95rem;cursor:pointer;font-weight:600}
+.sms-example{border:1px solid var(--line);border-radius:14px;background:var(--shade);padding:18px;margin:18px 0;overflow-wrap:anywhere}
+.sms-example .checkbox{cursor:default}
+.sms-example .fine{font-size:.9rem;margin:12px 0}
+#sms{scroll-margin-top:24px}
+
+.sms-steps{margin:0;padding-left:1.35em}
+.sms-steps li{padding-left:.25em}
+.sms-steps li::marker{font-weight:650;color:var(--green)}
+.sms-example input{flex:none}
+.sms-example button:disabled{opacity:.78;cursor:not-allowed}
+.legal a[href^="mailto:"]{overflow-wrap:anywhere}

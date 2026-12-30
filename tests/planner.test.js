@@ -35,7 +35,7 @@ test('snooze invalidates every queued action, stale button and in-flight work',t
 test('important DMs and escalation at due, +5, +15 and call once',t=>{
   const {a,p,make,hop}=setup(t);make({important:true})
   const roll=()=>{let j;const kinds=[];while((j=p.claimJob())){kinds.push(j.kind);p.finish(j,j.phone?'accepted':'sent')}return kinds.sort()}
-  assert.deepEqual(roll(),[]);hop(MIN);assert.deepEqual(roll(),['dm','sms'])
+  assert.deepEqual(roll(),[]);hop(MIN);assert.deepEqual(roll(),['dm'])
   hop(5*MIN);assert.deepEqual(roll(),['again1','call']);hop(10*MIN);assert.deepEqual(roll(),['again2'])
   hop(90*MIN);assert.deepEqual(roll(),[]);hop(7*DAY);p.clear();assert.equal(p.list(a).length,0)
 })
@@ -65,10 +65,10 @@ test('a recurring completion advances once. Snoozing leaves the original schedul
 })
 test('at most one unconfirmed phone attempt across a restart, blocked DMs stop followups',t=>{
   const {p,make,hop}=setup(t);make({important:true});hop(MIN);p.finish(p.claimJob(),'blocked')
-  assert.equal(p.claimJob().kind,'sms');hop(2*MIN);assert.equal(p.claimJob(),null)
+  assert.equal(p.claimJob(),null);hop(2*MIN);assert.equal(p.claimJob(),null)
   hop(3*MIN);assert.equal(p.claimJob().kind,'call')
   hop(10*MIN);assert.equal(p.claimJob(),null)
-  assert.equal(p.one("select state from queue where kind='sms'").state,'uncertain')
+  assert.equal(p.one("select state from queue where kind='call'").state,'uncertain')
 })
 test('controls for phone, pause, DM retry and self-erasure',t=>{
   const {a,p,make,hop}=setup(t);const r=make({phone:false})
@@ -77,4 +77,19 @@ test('controls for phone, pause, DM retry and self-erasure',t=>{
   p.preferences(a,{enabled:false});make();hop(MIN);assert.equal(p.claimJob(),null)
   p.purge(a);assert.equal(p.list(a).length,0);assert.throws(()=>p.member(a))
   assert.equal(p.one('select count(*) n from erase_phone').n,1)
+})
+
+test('ordinary reminders never call and SMS is disabled for new and already queued jobs',t=>{
+  const {a,p,make,hop}=setup(t)
+  const m=make()
+  assert.equal(p.policy().limits.sms,0)
+  assert.equal(p.policy().limits.allSms,0)
+  assert.throws(()=>p.setLimits({rev:p.policy().rev,limits:{...p.policy().limits,sms:1}},'monitor'))
+  assert.equal(p.all("select * from queue where kind in ('call','sms')").length,0)
+  p.run("INSERT INTO queue(job,rid,version,kind,at,ready,state) VALUES (?,?,?,'sms',?,?,'waiting')",'old-queue',m.id,m.version,m.due,m.due)
+  hop(MIN)
+  const dm=p.claimJob();assert.equal(dm.kind,'dm');p.finish(dm,'sent')
+  assert.equal(p.claimJob(),null)
+  assert.equal(p.one("SELECT state FROM queue WHERE job='old-queue'").state,'off')
+  assert.equal(p.list(a).length,1)
 })

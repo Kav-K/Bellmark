@@ -14,7 +14,7 @@ const commands=[
     opt('repeat','Repeat at the same local time',{choices:every}),
     boolOpt('important','Flag as important with optional phone call and follow-up DMs'),
     boolOpt('escalate','Follow up if still unacknowledged. Defaults to on for important reminders.'),
-    boolOpt('phone','Include verified phone alerts for this reminder if enabled in setup'),zoneOption]},
+    boolOpt('phone','Allow a call if important and enabled on your verified number'),zoneOption]},
   {type:1,name:'reminders',description:'Privately see, snooze, complete, move or cancel my reminders'},
   {type:1,name:'setup',description:'Set my time zone, check DM delivery and optionally verify a phone',options:[zoneOption,
     {type:4,name:'followups',description:'Follow-up DMs for important reminders',choices:[{name:'None',value:0},{name:'After 5 minutes',value:1},{name:'After 5 and 15 minutes',value:2}]}]},
@@ -81,7 +81,7 @@ function confirm(p,uid,m,message='Scheduled'){
   const n=m.escalate?Math.min(r.repeats,u.follow):0
   const lines=['**'+message+'** · '+rel(m.due),line(m)]
   if(n)lines.push('If unacknowledged, I’ll DM again after '+(n===1?'5 minutes.':'5 and 15 minutes.'))
-  if(m.phone&&r.phone)lines.push('Phone alerts only if you’ve opted in.'+(m.important?' Calls require separate consent.':''))
+  if(m.phone&&r.phone&&m.important)lines.push('Calls only if you’ve verified your number and opted in.')
   if(!u.enabled)lines.push('**Delivery paused.** Resume it in /setup.')
   if(!u.zone)lines.push('Set your time zone in /setup for calendar reminders.')
   if(u.dmState==='blocked')lines.push('**Discord blocked your last DM.** Check your app and privacy settings, then use /setup to test.')
@@ -109,7 +109,7 @@ function setup(p,uid){
   return response('**Your Bellmark settings**\n'+
     (u.zone?'New reminders use **'+u.zone+'**.':'Set a time zone with /timezone or use your browser’s local time below.')+
     '\n'+['No repeat DMs.','One follow-up DM after 5 minutes.','Follow-up DMs after 5 and 15 minutes.'][Math.min(u.follow,p.policy().limits.repeats)]+
-    '\nSend a test DM to confirm delivery. Texts and calls require a verified number and separate opt-in on the website.'+
+    '\nSend a test DM to confirm delivery. Important calls require voice verification and separate opt-in on the website. SMS is off.'+
     (u.enabled?'':'\n**All delivery is paused.**'),
     [row(setupButton(),testButton(),btn(u.enabled?'Pause all':'Resume all',u.enabled?'pause':'resume')),row(manageButton(),appLink(),link('Privacy',ORIGIN+'/privacy'))])
 }
@@ -243,7 +243,7 @@ function interact(p,i){
     }
     if(act==='choose'){[key,rev]=String(d.values?.[0]).split(':');act='item'}
     const r=p.read(uid,key,+rev),m=p.project(r)
-    if(act==='item')return response('**Reminder**\n'+line(m)+'\n'+(m.rule==='once'?'':'Done advances one occurrence. ')+(m.phone?'Uses your verified notification settings.':'Discord only.'),actions(m,true))
+    if(act==='item')return response('**Reminder**\n'+line(m)+'\n'+(m.rule==='once'?'':'Done advances one occurrence. ')+(m.phone&&m.important?'Uses your verified calling settings.':'Discord only.'),actions(m,true))
     if(act==='confirm')return response(m.rule==='once'?'Cancel this reminder?':'Cancel this reminder and all future occurrences?',[row(btn('Yes, cancel','cancel:'+marker(m),4),btn('Keep it','item:'+marker(m)))])
     if(act==='done'||act==='cancel'){
       const next=p.change(uid,{id:key,version:+rev,action:act})

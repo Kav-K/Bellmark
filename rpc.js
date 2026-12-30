@@ -52,6 +52,7 @@ function phoneClient(){
   return {
     profile:ref=>ask('profile',{ref}),
     request:data=>ask('request',data),
+    sample:data=>ask('sample',data),
     verify:data=>ask('verify',data),
     consent:data=>ask('consent',data),
     remove:ref=>ask('remove',{ref}),

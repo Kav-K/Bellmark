@@ -9,7 +9,7 @@ async function rig(t){
   const key=crypto.randomBytes(32),p=planner(':memory:',key,()=>now)
   const owner={middleware:(req,res,next)=>{res.statusCode=401;res.end()}}
   const tel={profile:async()=>({verified:false}),request:async data=>{assert.ok(data.ref.length===43&&data.ip.length===43);return{pending:now+MIN}},
-    remove:async()=>({}),summary:async()=>({committed:0,billed:0})}
+    sample:async d=>{assert.equal(d.kind,'call');assert.equal(d.confirm,true);assert.deepEqual(Object.keys(d).sort(),['confirm','kind','limits','ref']);return {state:'accepted'}},remove:async()=>({}),summary:async()=>({committed:0,billed:0})}
   const gw={status:()=>({connected:true})}
   const person='210000000000000000';let auth
   const fetchImpl=async(url,cfg)=>{
@@ -64,7 +64,13 @@ test('OAuth exchange is bound to browser, scope and verifier. Mutations reject w
   for(const bad of [{Origin:'https://sub.kaveenk.com'},{'X-Bellmark-CSRF':'ignored'},{'Sec-Fetch-Site':'cross-site'}])assert.equal((await req('/api/preferences','POST',{zone:'UTC'},{...h,...bad})).code,403)
   assert.equal((await req('/api/preferences','POST',{zone:'UTC'},h)).code,200)
   assert.equal((await req('/api/phone/code','POST',{number:'+14165550111',confirm:true,ref:id(32)},h)).code,400)
-  assert.equal((await req('/api/phone/code','POST',{number:'+14165550111',confirm:true},h)).code,200)
+  assert.equal((await req('/api/phone/code','POST',{number:'+14165550111',confirm:true},h)).code,409)
+  assert.equal((await req('/api/phone/code','POST',{number:'+14165550111',confirm:true,channel:'sms'},h)).code,409)
+  assert.equal((await req('/api/phone/code','POST',{number:'+12065550111',confirm:true,channel:'voice'},h)).code,200)
+  assert.equal((await req('/api/phone/choices','POST',{sms:true,confirm:true},h)).code,409)
+  assert.equal((await req('/api/phone/sample','POST',{confirm:true,number:'+12065550111'},h)).code,400)
+  assert.equal((await req('/api/phone/sample','POST',{confirm:false},h)).code,400)
+  assert.equal((await req('/api/phone/sample','POST',{confirm:true},h)).code,200)
   hop(3*HOUR);assert.equal((await req('/api/me','GET',undefined,h)).obj().authenticated,false)
 })
 test('calendar preserves a message link without letting the browser invent one. Removing account invalidates all sessions.',async t=>{

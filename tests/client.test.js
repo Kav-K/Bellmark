@@ -111,3 +111,33 @@ test('the public verifier requires a successful rebuild and live comparison for 
   assert.ok(!get('result').classList.has('pass'));assert.ok(get('report').hidden)
   for(const [,o]of requests){assert.equal(o.credentials,'omit');assert.equal(o.referrerPolicy,'no-referrer')}
 })
+
+test('public text preview matches the disabled Settings form and never opts in a caller',()=>{
+  const read=f=>fs.readFileSync(path.join(__dirname,'..','static',f+'.html'),'utf8')
+  const terms=read('terms'),page=read('calendar'),privacy=read('privacy')
+  const form=page.match(/<div class="sms-example"[^\n]+/)[0]
+  assert.ok(terms.includes(form))
+  assert.match(terms,/id="sms"/)
+  for(const text of ['recurring automated Bellmark','Frequency varies','Message and data rates may apply','STOP','HELP','optional','/privacy','/terms'])assert.ok(form.includes(text))
+  assert.match(form,/<input type="checkbox" disabled>/);assert.doesNotMatch(form,/ checked|<form/)
+  assert.match(form,/disabled>Save text preferences/)
+  assert.match(privacy,/do not share mobile numbers, SMS opt-in data or consent/i)
+  assert.match(page,/id="code-agree" type="checkbox" required>/)
+  assert.match(page,/id="calls" type="checkbox">/)
+  assert.match(page,/id="test-call">Test important call/)
+  assert.match(page,/one automated Bellmark call now/)
+})
+test('phone controls separate verification, an immediate test and opt-in for important reminders',()=>{
+  const {get,run}=ui('calendar.js',()=>new Promise(()=>{}))
+  run("data={preferences:{zone:'America/Toronto',installed:true,enabled:true},limits:{phone:1,call:1,verify:2},phone:{verified:false}};drawPrefs()")
+  assert.ok(!get('code-form').hidden&&get('choices').hidden&&get('test-call').disabled)
+  run('data.phone.pending=1;drawPrefs()')
+  assert.ok(get('code-form').hidden&&!get('check-form').hidden)
+  run("data.phone={last:'0100',until:Date.now()+1e6,verified:true,calls:false,recent:[{kind:'verify',channel:'voice',at:Date.now(),status:'completed'}]};drawPrefs()")
+  assert.match(get('phone-receipt').textContent,/Verification call · completed/)
+  assert.ok(!get('choices').hidden&&!get('test-call').disabled&&!get('calls').checked)
+  get('important').checked=true;get('important').onchange();assert.ok(get('per-phone').hidden)
+  run('data.phone.calls=true;showPhoneOption()');assert.equal(get('per-phone').hidden,false)
+  get('important').checked=false;get('important').onchange();assert.ok(get('per-phone').hidden)
+  run('data.limits.phone=0;drawPrefs()');assert.ok(get('test-call').disabled)
+})

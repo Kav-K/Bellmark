@@ -2,6 +2,7 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path')
 const {isIP}=require('node:net')
 const {APP,ORIGIN,MIN,HOUR,DAY,Problem,check,dict,id,hash,same,vault,validId,validSnow,sourceUrl,notice}=require('./util')
+const {SMS_ENABLED}=require('./planner')
 const {revocation}=require('./events')
 const {proof}=require('./runtime')
 const {previewTime,snoozeTime}=require('./time')
@@ -239,16 +240,27 @@ function site({p,gw,tel,owner,config=admin(p,gw,tel),key,fetchImpl=fetch,sendTes
       if(r==='/api/phone/remove')return privateResult(await tel.remove(ref))
       if(r==='/api/phone/choices'){
         dict(body,['sms','calls','urgent','confirm'])
+        check(SMS_ENABLED||!body.sms,'Text messages are paused.',409)
         return privateResult(await tel.consent({...body,zone:u.zone,ref}))
       }
       check(u.installed&&u.zone,'Install Bellmark and save your time zone before phone setup.')
-      check(limits.phone&&limits.verify,'Phone setup is currently paused.',503)
+      check(limits.phone,'Phone delivery is currently paused.',503)
+      if(r==='/api/phone/sample'){
+        dict(body,['confirm'])
+        check(body.confirm===true,'Confirm one test call.')
+        check(u.enabled&&limits.call,'Calling is paused. Check the delivery settings.',409)
+        check(p.hit(uid,'phone_test',4,HOUR),'Please wait before testing again.',429)
+        return privateResult(await tel.sample({kind:'call',ref,limits,confirm:true}))
+      }
+      check(limits.verify,'Phone setup is currently paused.',503)
       const created=Number(BigInt(p.who(uid))>>22n)+1420070400000
       check(p.clock()-created>7*DAY,'To protect phone delivery, use a Discord account at least seven days old.',403)
       if(r==='/api/phone/code'){
-        dict(body,['number','confirm']);rate(req,'phone-code',4)
+        dict(body,['number','confirm','channel'])
+        check(body.channel==='voice'||SMS_ENABLED&&body.channel==='sms','Choose the verification call.',409)
+        rate(req,'phone-code',4)
         check(p.hit(uid,'request_phone',5,HOUR),'Please wait before requesting another code.',429)
-        const result=await tel.request({ref,number:body.number,ip:network(req),confirm:body.confirm,limits})
+        const result=await tel.request({ref,channel:body.channel,number:body.number,ip:network(req),confirm:body.confirm,limits})
         return privateResult(result)
       }
       if(r==='/api/phone/verify'){

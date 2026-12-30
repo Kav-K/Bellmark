@@ -24,7 +24,7 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 
 Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. An explicit time skipped by the spring clock change requires a different choice. A repeated clock time uses the earlier occurrence. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
 
-Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. Optional texts and calls require a separate opt-in and a verified number. The public phone pilot is limited to eligible Canadian numbers outside +1 867, with individual and shared limits. Phone notifications say a reminder is due without reading the note. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details.
+Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. You can verify a US or Canadian number by voice and request one test call without subscribing. A separate opt-in permits automated calls only for important reminders. They never read your note aloud. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details. SMS is disabled in the scheduler and carrier service. [Preview the planned SMS consent flow](https://remind.kaveenk.com/terms#sms).
 
 ## What the service receives
 

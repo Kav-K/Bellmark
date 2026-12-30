@@ -25,7 +25,7 @@
 <label class="field">Follow up when unacknowledged<select id="follow"><option value="2">After 5 and 15 minutes</option><option value="1">After 5 minutes</option><option value="0">No follow-up DMs</option></select></label>
 <label class="field">Call for important reminders<select id="call-at"><option value="0">At the due time</option><option value="5">After 5 minutes</option><option value="15">After 15 minutes</option></select></label>
 <label class="checkbox"><input type="checkbox" id="delivery">Enable reminder delivery</label>
-<p class="fine">Turning delivery off pauses DMs, texts and calls. Missed alerts won’t be sent later.</p>
+<p class="fine">Turning delivery off pauses DMs and calls. Missed alerts won’t be sent later.</p>
 <button class="primary">Save settings</button>
 </form></section>
 <section class="panel"><h3>Check your DMs</h3><p id="dm-info"></p><button type="button" class="border-button" id="test-dm">Send me a test DM</button><p id="test-result" aria-live="polite"></p><a href="/app" id="open-test" class="textlink" rel="noreferrer" target="_blank" hidden>Open Bellmark in Discord ↗</a></section>
@@ -33,22 +33,28 @@
 <div><section class="panel">
 <h3>Phone alerts <small>Optional</small></h3><p id="phone-info"></p><p class="fine" id="phone-limits"></p>
 <form id="code-form" class="stack" hidden>
-<label class="field">Canadian mobile number<input type="tel" id="number" autocomplete="tel" placeholder="+1 416 555 0123" maxlength="24" required></label>
-<label class="checkbox"><input id="code-agree" type="checkbox" required><span>This is my number. I request one Bellmark verification text. Message and data rates may apply.</span></label>
-<button class="border-button">Text me a code</button>
+<label class="field">US or Canadian phone number<input type="tel" id="number" autocomplete="tel" placeholder="+1 416 555 0123" maxlength="24" required></label>
+<label class="checkbox"><input id="code-agree" type="checkbox" required><span>This is my number. I request one automated Bellmark call now to read me a six-digit code. Call charges may apply.</span></label>
+<button class="border-button">Call me with a code</button>
 </form>
-<form id="check-form" hidden class="stack"><label class="field">Six-digit code<input type="text" inputmode="numeric" autocomplete="one-time-code" id="code" pattern="[0-9]{6}" maxlength="6" minlength="6" required></label>
-<div class="actions"><button class="primary">Verify number</button><button id="retry-code" type="button" class="textlink">Change number</button></div></form>
+<form id="check-form" hidden class="stack"><p class="fine">Listen for your six-digit code. It expires in five minutes. Enter it only on this page.</p><label class="field">Six-digit code<input type="text" inputmode="numeric" autocomplete="one-time-code" id="code" pattern="[0-9]{6}" maxlength="6" minlength="6" required></label>
+<div class="actions"><button class="primary">Verify number</button><button id="retry-code" type="button" class="textlink">Try again or change number</button></div></form>
 <form id="choices" class="stack" hidden>
-<label class="checkbox"><input id="sms" type="checkbox"><span>Text me when a reminder is due. Texts run from 8 AM to 9 PM local time.</span></label>
+<input id="sms" type="checkbox" hidden disabled autocomplete="off">
 <label class="checkbox"><input id="calls" type="checkbox"><span>Call me with an automated voice reminder for important items I haven’t acknowledged.</span></label>
-<p class="fine">Calls run from 9 AM to 9 PM on weekdays and 10 AM to 6 PM on weekends. We skip quiet hours rather than rescheduling.</p>
-<label class="checkbox" id="urgent-row"><input type="checkbox" id="urgent">I also want urgent important calls during quiet hours.</label>
+<p class="fine">Regular calling hours are 9 AM to 9 PM on weekdays and 10 AM to 6 PM on weekends. Missed calls are skipped.</p>
+<label class="checkbox" id="urgent-row"><input type="checkbox" id="urgent">I also want calls for important reminders during quiet hours.</label>
 <p class="fine" id="phone-zone"></p>
-<p class="fine">By saving, you request the selected alerts to your verified phone. Frequency varies. No marketing. Turn both options off to stop alerts.</p>
+<p class="fine">Only reminders you mark important can call you. Untick the call option and save to stop calls. Verification and test calls are separate.</p>
 <button class="primary">Save phone choices</button>
+<button class="border-button" type="button" id="test-call">Test important call</button>
 <button class="textlink danger" id="remove-phone" type="button">Remove phone</button></form>
-<p class="fine">Phone alerts say that a reminder is due. They never include your note. Message and data rates may apply. Reply STOP to unsubscribe from texts. Turn off calls here separately. <a href="/terms">Terms</a><a href="/verify">Verify build</a> · <a href="/privacy">Privacy</a></p>
+<div class="delivery-note" id="delivery-note" hidden><span id="phone-receipt" role="status"></span><button type="button" class="textlink" id="refresh-receipt">Refresh status</button></div>
+<p class="fine">Calls are generic and never read your note. <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+<details class="sms-preview"><summary>Text reminders · unavailable</summary>
+<p>SMS is off. This preview shows the separate opt-in planned for verified numbers. No consent is collected here.</p>
+<div class="sms-example" role="group" aria-label="Preview of the optional text reminder form"><label class="checkbox"><input type="checkbox" disabled><span>I agree to receive recurring automated Bellmark reminder texts from Kaveen Kumarasinghe at my verified number. Frequency varies with my reminders. Message and data rates may apply. Reply STOP to opt out or HELP for help. Consent is optional and is not a condition of using Bellmark.</span></label><p class="fine"><a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of service</a></p><button type="button" class="border-button" disabled>Save text preferences</button></div>
+<a class="textlink" href="/terms#sms">How text reminders will work ↗</a></details>
 </section>
 <section class="panel"><h3>Account</h3><p>Delete all schedules, remove your phone and sign out everywhere. This cannot be undone.</p><button id="erase" type="button" class="textlink danger">Delete my account</button></section>
 </div></div>
@@ -65,7 +71,7 @@
 <div id="alert-options" class="stack">
 <label class="checkbox"><input type="checkbox" id="important">Mark important</label>
 <label class="checkbox"><input type="checkbox" id="escalate"><span id="escalate-copy">Follow up if unacknowledged</span></label>
-<label class="checkbox" id="per-phone"><input type="checkbox" id="use-phone">Use my verified phone alerts</label>
+<label class="checkbox" id="per-phone"><input type="checkbox" id="use-phone">Call my verified number if still unacknowledged</label>
 </div>
 <p id="form-error" class="error" role="alert" hidden></p>
 <div class="form-buttons actions"><button class="primary" id="save">Set reminder</button><button type="button" class="border-button" data-close>Cancel</button></div></form>
