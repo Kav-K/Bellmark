@@ -138,7 +138,7 @@ test('unconfirmed requests stay reserved and can never be billed twice for the s
   assert.equal(p.summary().byKind[0].unknown, 1)
   hop(DAY * 2)
   await assert.rejects(ask(a, num, { ...defaults, capCents: 10 }))
-  await assert.rejects(ask(a, num, { ...defaults, capCents: 1001 }))
+  await assert.rejects(ask(a, num, { ...defaults, capCents: 2501 }))
   await assert.rejects(ask(a, num, { ...defaults, dayCents: 5 }))
   assert.equal(p.summary().n, 1)
 })

@@ -21,8 +21,8 @@ const LIMITS = {
   allVerify: [8, 0, 30, 'Verification calls across the app / day'],
   allSms: [0, 0, 250, 'Texts including signup across the app / day'],
   allCall: [6, 0, 150, 'Important and test calls across the app / day'],
-  dayCents: [150, 0, 1000, 'Phone budget / rolling day (US cents)'],
-  capCents: [1000, 0, 1000, 'Total phone budget (US cents)'],
+  dayCents: [150, 0, 2200, 'Phone budget / rolling day (US cents)'],
+  capCents: [1000, 0, 2500, 'Total phone budget (US cents)'],
 }
 const defaults = Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, v[0]]))
 function validateLimits(limits) {

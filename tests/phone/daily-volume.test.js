@@ -115,16 +115,13 @@ test('the owner and Monitor round-trip large policies and reject values past the
 })
 
 test('the shared count allows 250 texts, then holds the 251st back even with money left', async (t) => {
-  // Use a lower synthetic per-part hold in this isolated test process so
-  // the count limit is reachable before the default $10 budget. The next
-  // test exercises the real hold amount and ensures the money cap wins.
-  const { RESERVED } = require('../../src/phone/policy')
-  const hold = RESERVED.sms
-  t.after(() => {
-    RESERVED.sms = hold
+  const x = await scenario(t, {
+    people: 10,
+    cohort: 5,
+    limits: { ...limits, dayCents: 2200, capCents: 2500 },
+    calls: false,
+    persist: true,
   })
-  RESERVED.sms = 30000
-  const x = await scenario(t, { people: 10, cohort: 5, limits, calls: false, persist: true })
   for (let i = 0; i < 10; i++) await x.enroll(i)
   for (let batch = 1; batch <= 24; batch++) {
     for (let i = 0; i < 10; i++) x.make(i, { note: 'text ' + batch, important: false })
@@ -136,14 +133,14 @@ test('the shared count allows 250 texts, then holds the 251st back even with mon
   }
   assert.equal(meter(x, 'allSms').level, 'full')
   assert.equal(meter(x, 'sms').used, 25)
-  assert.equal(x.b.summary().committed, 8100000)
+  assert.equal(x.b.summary().committed, 13100000)
   x.make(0, { note: 'after the shared text limit', important: false })
   await x.poll(2 * MIN)
   assert.equal(x.dms.length, 241)
   assert.equal(x.texts().length, 250)
   assert.ok(x.texts().every((row) => row.form.From === primary))
   assert.equal(x.p.one("SELECT count(*) n FROM queue WHERE kind='sms' AND state='limit'").n, 1)
-  assert.equal(x.b.summary().committed, 8100000)
+  assert.equal(x.b.summary().committed, 13100000)
 })
 
 test('at standard rates the spending cap can stop a text before the shared count', async (t) => {
@@ -267,4 +264,63 @@ test('extended wait never revives an outage, skips quiet hours or overrides the 
     assert.equal(x.voice().length, 0)
     assert.equal(x.b.summary().n, 1)
   }
+})
+
+test('the full daily call and text volume fits alongside eight checks, then the lifetime budget still wins', async (t) => {
+  // Eight older verifications still count against lifetime funds. Sixteen
+  // signups use text slots, leaving 234 scheduled texts in this window.
+  const policy = { ...limits, dayCents: 2200, capCents: 2500 }
+  const x = await scenario(t, { people: 16, cohort: 8, limits: policy, persist: true })
+  for (let i = 0; i < 16; i++) await x.enroll(i)
+  let n = 0
+  for (let batch = 0; batch < 15; batch++) {
+    const size = batch === 14 ? 10 : 16
+    for (let i = 0; i < size; i++) x.make(i, { note: 'batch ' + batch, important: n++ < 150 })
+    await x.poll(2 * MIN)
+    if (batch === 6) x.restart()
+    for (
+      let i = 0;
+      i < 190 && (x.p.summary().callQueue.waiting || x.p.summary().textQueue.waiting);
+      i++
+    )
+      await x.poll()
+    x.hop(8 * MIN)
+  }
+  assert.equal(x.voice().length, 150)
+  for (const from of [primary, secondary])
+    assert.equal(x.voice().filter((r) => r.form.From === from).length, 75)
+  assert.equal(x.texts().length, 250)
+  assert.ok(x.texts().every((r) => r.form.From === primary))
+  assert.equal(x.dms.length, 234)
+  assert.equal(meter(x, 'allVerify').used, 8)
+  assert.equal(x.b.summary().committed, 22_460_000)
+  assert.equal(x.b.summary().day, 21_980_000)
+  assert.equal(meter(x, 'dayCents').level, 'full')
+  assert.equal(meter(x, 'allSms').level, 'full')
+  assert.equal(meter(x, 'allCall').level, 'full')
+  assert.equal(x.b.summary().stopped, false)
+  x.make(15, { note: 'out of slots' })
+  await x.poll(MIN)
+  assert.equal(x.voice().length, 150)
+  assert.equal(x.texts().length, 250)
+  assert.equal(x.dms.length, 235)
+  x.hop(DAY)
+  x.restart()
+  assert.equal(meter(x, 'dayCents').used, 0)
+  assert.equal(meter(x, 'allSms').used, 0)
+  assert.equal(meter(x, 'allCall').used, 0)
+  // 39 standard calls and four one-part texts use the remaining $2.54.
+  for (let i = 0; i < 39; i++) {
+    await x.poll(2 * MIN)
+    assert.equal((await x.b.send(x.data(i % 16))).state, 'accepted')
+    if (i < 4) assert.equal((await x.b.send(x.data(i, 'sms'))).state, 'accepted')
+  }
+  assert.equal(x.b.summary().committed, 25_000_000)
+  assert.equal(x.b.summary().day, 2_540_000)
+  assert.equal(meter(x, 'capCents').level, 'full')
+  assert.equal((await x.b.send(x.data(14))).state, 'limit')
+  assert.equal((await x.b.send(x.data(14, 'sms'))).state, 'limit')
+  assert.equal(x.voice().length, 189)
+  assert.equal(x.texts().length, 254)
+  assert.equal(x.b.summary().committed, 25_000_000)
 })

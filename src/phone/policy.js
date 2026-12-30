@@ -5,12 +5,12 @@
 const { check } = require('../shared/validation')
 
 const phoneNumber = require('libphonenumber-js/max')
-const MAX = 10000000,
+const MAX = 25_000_000,
   CONSENT = '2026-12-30.d'
 const TEXT_CONSENT = 'bellmark-sms-v1'
 const DETAIL_CONSENT = 'bellmark-details-v1'
 const VERIFY_RETRY_MS = 15_000
-const RESERVED = { verify: 60000, sms: 50000, call: 60000 }
+const RESERVED = Object.freeze({ verify: 60000, sms: 50000, call: 60000 })
 const validRef = (r) => typeof r === 'string' && /^[a-zA-Z0-9_-]{43}$/.test(r)
 const isVoice = (kind, channel) => kind === 'call' || (kind === 'verify' && channel === 'voice')
 const isSid = (kind, sid, channel) =>

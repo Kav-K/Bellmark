@@ -101,7 +101,7 @@ test('owner controls and phone off take effect immediately. Stale updates reject
   )
   assert.throws(() => p.setLimits({ rev: cfg.rev, limits: cfg.limits }, 'remind'))
   assert.throws(() =>
-    p.setLimits({ rev: a.rev, limits: { ...a.limits, capCents: 1001 } }, 'remind'),
+    p.setLimits({ rev: a.rev, limits: { ...a.limits, capCents: 2501 } }, 'remind'),
   )
   assert.throws(() => make())
   hop(MIN)

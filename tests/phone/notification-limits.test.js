@@ -215,8 +215,8 @@ test('daily and lifetime spending warnings use holds, detect shortfalls and neve
     allCall: 151,
     sms: 61,
     allSms: 251,
-    dayCents: 1001,
-    capCents: 1001,
+    dayCents: 2201,
+    capCents: 2501,
   })) {
     assert.throws(() => validateLimits({ ...state.limits, [key]: tooMuch }))
   }
@@ -354,10 +354,13 @@ test('phased Monitor upgrades never clamp or rewrite owner choices in either sch
   assert.equal(legacy.expandedSpec.call[2], 24)
   assert.equal(legacy.expandedSpec.allSms[2], 250)
   assert.equal(legacy.expandedSpec.allCall[2], 150)
+  assert.equal(legacy.spec.dayCents[2], 1000)
+  assert.equal(legacy.spec.capCents[2], 1000)
+  assert.equal(legacy.expandedSpec.dayCents[2], 2200)
+  assert.equal(legacy.expandedSpec.capCents[2], 2500)
   assert.deepEqual(before, x.p.summary())
   assert.deepEqual(legacy.limits, before.limits)
-  for (const [key, larger] of Object.entries(limits)) {
-    if (key === 'dayCents') continue
+  for (const [key, larger] of Object.entries({ ...limits, dayCents: 2200, capCents: 2500 })) {
     const wide = monitorState({ ...before, limits: { ...before.limits, [key]: larger } })
     assert.equal(wide.limits[key], larger)
     assert.equal(wide.expandedSpec, undefined)
