@@ -1,2 +1,57 @@
 # Bellmark
-Personal reminders for Discord. Schedule DMs from a message or slash command, manage them on a calendar, and verify the deployed build.
+
+[Add to Discord](https://remind.kaveenk.com/connect) · [My reminders](https://remind.kaveenk.com/app) · [Compare the live build](https://remind.kaveenk.com/verify) · [Privacy](https://remind.kaveenk.com/privacy)
+
+Bellmark is a personal reminder app for Discord. Choose a message, say when you want to come back, and get a DM with a jump link. Install it on your account. You don’t have to add a bot to each server.
+
+## Start here
+
+1. Add Bellmark and confirm your time zone. Use `/setup` in Discord to test delivery.
+2. Right-click or long-press a message, then choose **Apps → Bellmark → Remind me**. Some clients show **Remind me** directly under Apps. Choose a delay, type a time, or select the calendar option to finish on the web.
+3. Use **Done**, **Snooze**, **Reschedule** or **Jump to message** in the reminder DM. The link still requires permission to view the original message.
+4. Use `/reminders` privately or open the calendar to search and filter your list, edit a reminder, cancel a series, or pause delivery.
+
+### Commands
+
+| Command | Example |
+| --- | --- |
+| `/remind` | `thing:Send the draft when:next Friday at 4pm` |
+| `/remind` with one input | `thing:Water the plants every Sunday at 9am` |
+| `/reminders` | List and manage reminders in a private response |
+| `/timezone` | `timezone:America/Toronto` |
+| `/setup` | Choose follow-ups and test DMs |
+| `/version` | Compare the bot’s running commit with the website and GitHub |
+
+Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. An explicit time skipped by the spring clock change requires a different choice. A repeated clock time uses the earlier occurrence. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
+
+Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. Optional texts and calls require a separate opt-in and a verified number. The public phone pilot is limited to eligible Canadian numbers outside +1 867, with individual and shared limits. Phone notifications say a reminder is due without reading the note. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details.
+
+## What the service receives
+
+- The app registers [user-install commands](discord.js) and connects to [Discord’s Gateway](gateway.js) with zero Gateway intents. It doesn’t subscribe to message history. Signing in asks for `identify`. Installation adds `applications.commands`.
+- Discord can include the selected message in an interaction. [The intake boundary](intake.js) passes on the link identifiers and skips the resolved content, author and files. [A test](tests/privacy.test.js) throws if any of those properties are accessed.
+- Your own note and the link are encrypted in the [scheduler](planner.js). The service reads them for your calendar and delivery. This is server-side encryption. Anyone with full control of the server could change the software.
+- [Phone delivery](phone.js) runs separately, using an opaque account reference. The phone process receives neither your note nor your Discord ID. [Cost reporting](billing.js) uses provider receipts and usage totals. The [owner UI](static/limits.js) receives aggregate counts and policy settings.
+- You can clear your account under **Settings**. Read the [retention details](static/privacy.html) before sharing sensitive material. Discord, the host and the delivery provider have their own trust boundaries.
+
+## Verify a release
+
+[Builds](https://github.com/Kav-K/Bellmark/actions/workflows/release.yml) · [Releases](https://github.com/Kav-K/Bellmark/releases) · [Live checks](https://github.com/Kav-K/Bellmark/actions/workflows/live.yml)
+
+The public [verification instructions](VERIFY.md) cover GitHub-signed build provenance, independent rebuilds, exact public file comparisons and what these checks cannot establish. The [running version](https://remind.kaveenk.com/build.json) comes from the active processes. A successful build alone is not a deployment.
+
+## Development
+
+Use Node 24.22.3 or later in the Node 24 line, npm and Python 3.11+. No provider credentials are needed for tests.
+
+```sh
+npm ci --ignore-scripts --no-audit --no-fund
+npm test
+npm run build
+```
+
+Tests use synthetic Discord interactions, local HTTP fixtures, disposable databases and mock carrier responses. They do not send DMs, make calls or contact the production scheduler. See [operations and platform interfaces](OPERATIONS.md) for deployment details. Please report privacy or security issues [privately](SECURITY.md).
+
+## License
+
+Bellmark code is available under the [MIT license](LICENSE). The bundled [DM Sans](static/DM-Sans-OFL.txt) and [Fraunces](static/Fraunces-OFL.txt) fonts keep their Open Font Licenses. Third-party dependencies retain their own licenses. Discord’s marks belong to Discord. Bellmark is independent of Discord.

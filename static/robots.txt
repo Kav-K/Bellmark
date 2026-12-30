@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /api/
+Disallow: /owner/
+Disallow: /admin
+Disallow: /app
+Disallow: /signin
+Disallow: /connect
+Disallow: /discord/

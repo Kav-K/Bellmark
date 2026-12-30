@@ -1,0 +1,106 @@
+name: Test and attest Bellmark
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Install integrity-locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --omit=dev --no-fund --no-audit
+      - name: Validate source and run isolated tests
+        run: |
+          for file in *.js static/*.js; do node --check "$file"; done
+          npm test
+          git diff --exit-code
+      - name: Build twice and require an identical release
+        run: |
+          python3 -B tools/build.py
+          cp dist/SHA256SUMS "$RUNNER_TEMP/expected"
+          python3 -B tools/build.py
+          cmp dist/SHA256SUMS "$RUNNER_TEMP/expected"
+          (cd dist && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: bellmark
+          path: dist/
+          retention-days: 2
+          if-no-files-found: error
+  attest:
+    if: github.repository == 'Kav-K/Bellmark' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    needs: package
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bellmark
+          path: dist
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: provenance
+        with:
+          subject-path: dist/bellmark.tar
+          create-storage-record: false
+      - name: Preserve offline verification bundle
+        env:
+          SIGNATURE_FILE: ${{ steps.provenance.outputs.bundle-path }}
+        run: cp -- "$SIGNATURE_FILE" bellmark.sigstore.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: provenance
+          path: bellmark.sigstore.json
+          retention-days: 2
+          if-no-files-found: error
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    needs: attest
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Verify trusted source and publish a unique release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          gh attestation verify bellmark.tar -R "$GH_REPO" --bundle bellmark.sigstore.json \
+            --signer-workflow "$GH_REPO/.github/workflows/release.yml" --source-digest "$GITHUB_SHA" \
+            --source-ref refs/heads/main --deny-self-hosted-runners
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "build-$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "This commit already has a release. No files will be overwritten."
+            exit 0
+          fi
+          gh release create "build-$GITHUB_SHA" --target "$GITHUB_SHA" \
+            --title "Bellmark · ${GITHUB_SHA:0:12}" \
+            --notes "Signed archive for $GITHUB_SHA. Compare the running service at https://remind.kaveenk.com/verify before relying on this release." \
+            bellmark.tar bellmark.sigstore.json release.json SHA256SUMS

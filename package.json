@@ -1,0 +1,30 @@
+{
+  "name": "bellmark",
+  "version": "1.0.0",
+  "description": "Private, personal message reminders",
+  "main": "server.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "build": "python3 tools/build.py"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "chrono-node": "2.10.4",
+    "libphonenumber-js": "1.13.19",
+    "luxon": "3.7.2",
+    "@discordjs/rest": "2.6.3",
+    "@discordjs/ws": "1.2.3"
+  },
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kav-K/Bellmark.git"
+  },
+  "engines": {
+    "node": ">=24.22.3 <25"
+  }
+}
