@@ -333,7 +333,7 @@ test('combined release carries six simultaneous reminders through the real priva
       },
       client,
     )
-    for (const [i, a] of x.accounts.entries()) {
+    for (const i of x.accounts.keys()) {
       await x.enroll(i)
       if (i % 2 === 0) await client.format(contact(x, i))
       x.make(i)

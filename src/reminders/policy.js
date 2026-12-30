@@ -98,6 +98,11 @@ function createPolicy({ sql, v: storage, clock }) {
         now,
         now,
       ),
+      textQueue: one(
+        "SELECT count(*) waiting,coalesce(max(0,(?-min(at))/1000),0) oldestSeconds FROM queue WHERE kind='sms' AND state='waiting' AND at<=?",
+        now,
+        now,
+      ),
       history: all('SELECT rev,via,at,touched FROM revisions ORDER BY rev DESC LIMIT 5').map(
         (r) => ({ ...r, touched: JSON.parse(r.touched) }),
       ),

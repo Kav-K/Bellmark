@@ -52,7 +52,7 @@ function createContacts({ sql, clock, v: storage, smsEnabled, usSms, detailsEnab
     const code = one('SELECT expires,requested FROM codes WHERE ref=? AND expires>?', ref, clock())
     const since = clock() - DAY
     const recent = all(
-      'SELECT s.kind,s.at,s.state,d.channel,d.status,d.sample,c.job IS NOT NULL signup FROM spend s JOIN delivery_details d ON s.job=d.job LEFT JOIN confirmations c ON c.job=s.job WHERE s.ref=? AND s.at>? ORDER BY s.at DESC LIMIT 20',
+      'SELECT s.kind,s.at,s.state,d.channel,d.status,d.sample,c.job IS NOT NULL signup FROM spend s JOIN delivery_details d ON s.job=d.job LEFT JOIN confirmations c ON c.job=s.job WHERE s.ref=? AND s.at>? ORDER BY s.at DESC LIMIT 90',
       ref,
       since,
     ).map((o) => ({ ...o, sample: !!o.sample, signup: !!o.signup }))

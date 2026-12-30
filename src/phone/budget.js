@@ -13,11 +13,18 @@ const {
 } = require('./policy')
 const { MAX_PARTS } = require('./content')
 const { validateLimits } = require('../reminders/limits')
-const { DAY, HOUR, MIN } = require('../shared/constants')
+const { DAY, HOUR, MIN, CALL_SPACING, SMS_SPACING } = require('../shared/constants')
 const { Problem, check, validId } = require('../shared/validation')
 
+// This exception can only originate before a reservation or provider call.
+class Spacing extends Problem {
+  constructor(retryAt) {
+    super('Please wait before using phone delivery again.', 429)
+    this.retryAt = retryAt
+  }
+}
 function createBudget({ sql, clock, smsEnabled, usSms, lines }) {
-  const { one, run } = sql
+  const { one, run, all } = sql
   function totals() {
     const row = one(
       'SELECT coalesce(sum(held),0) AS committed,coalesce(sum(price),0) AS billed,coalesce(sum(CASE WHEN price IS NULL THEN held ELSE 0 END),0) AS unpriced,coalesce(sum(CASE WHEN at>? THEN held ELSE 0 END),0) AS day, count(*) n FROM spend',
@@ -50,9 +57,20 @@ function createBudget({ sql, clock, smsEnabled, usSms, lines }) {
       held = reservation(kind, num, channel) * parts,
       money = totals()
     check(!money.stopped && limits.phone === 1, 'Phone delivery is paused.', 503)
+    const scheduled = kind !== 'verify' && !test && !signup
+    const dayCap = limits.dayCents * 10000
+    const fitsLifetime = money.committed + held <= Math.min(MAX, limits.capCents * 10000)
+    if (scheduled && fitsLifetime && held <= dayCap && money.day + held > dayCap) {
+      // A rolling hold can expire a few seconds after the scheduled time.
+      // Reserve nothing while waiting. The scheduler bounds the deadline.
+      let needed = money.day + held - dayCap
+      for (const entry of all('SELECT at,held FROM spend WHERE at>? ORDER BY at', now - DAY)) {
+        needed -= entry.held
+        if (needed <= 0) throw new Spacing(entry.at + DAY)
+      }
+    }
     check(
-      money.committed + held <= Math.min(MAX, limits.capCents * 10000) &&
-        money.day + held <= limits.dayCents * 10000,
+      fitsLifetime && money.day + held <= dayCap,
       'The shared phone budget is fully reserved. Discord reminders still work.',
       429,
     )
@@ -68,6 +86,23 @@ function createBudget({ sql, clock, smsEnabled, usSms, lines }) {
       kind,
       now - DAY,
     )
+    if (
+      scheduled &&
+      ceiling &&
+      limits[kind] &&
+      (usage.n >= ceiling || usage.personal >= limits[kind])
+    ) {
+      const history = all(
+        'SELECT at, ref=? OR ph=? AS personal FROM spend WHERE kind=? AND at>? ORDER BY at DESC',
+        ref,
+        ph,
+        kind,
+        now - DAY,
+      )
+      const sharedAt = history[ceiling - 1]?.at
+      const personalAt = history.filter((r) => r.personal)[limits[kind] - 1]?.at
+      throw new Spacing(Math.max(sharedAt ?? -Infinity, personalAt ?? -Infinity) + DAY)
+    }
     check(
       usage.n < ceiling &&
         usage.personal < limits[kind] &&
@@ -88,8 +123,17 @@ function createBudget({ sql, clock, smsEnabled, usSms, lines }) {
     }
     if (usage.last != null) {
       const interval =
-        kind === 'call' ? HOUR : kind === 'verify' ? VERIFY_RETRY_MS : signup ? 10 * MIN : 2 * MIN
+        kind === 'call'
+          ? test
+            ? HOUR
+            : CALL_SPACING
+          : kind === 'verify'
+            ? VERIFY_RETRY_MS
+            : signup
+              ? 10 * MIN
+              : SMS_SPACING
       const remaining = interval - (now - usage.last)
+      if (remaining > 0 && scheduled) throw new Spacing(usage.last + interval)
       if (remaining > 0)
         throw new Problem(
           kind === 'verify'
@@ -117,4 +161,4 @@ function createBudget({ sql, clock, smsEnabled, usSms, lines }) {
   return { reserve, totals }
 }
 
-module.exports = { createBudget }
+module.exports = { createBudget, Spacing }

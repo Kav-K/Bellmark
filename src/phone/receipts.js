@@ -2,6 +2,7 @@
 
 // Keep uncertain attempts reserved. Reconcile provider receipts and export only accounting facts.
 
+const { rollingUsage } = require('./usage')
 const { MAX, RESERVED, isSid } = require('./policy')
 const { DAY, HOUR, MIN } = require('../shared/constants')
 
@@ -179,6 +180,7 @@ function createReceipts({
   function summary() {
     return {
       ...totals(),
+      usage: rollingUsage(sql, clock()),
       line: lines.status(),
       smsDetails: carrier.detailsEnabled === true,
       smsParts: one('SELECT coalesce(sum(segments),0) n FROM billing WHERE segments>0').n,

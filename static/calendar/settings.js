@@ -47,7 +47,7 @@ function drawPrefs() {
           l.verify +
           ' verification call' +
           (l.verify === 1 ? '' : 's') +
-          ' per 24 hours. Shared budget applies.'
+          ' per 24 hours. Scheduled calls are at least five minutes apart. Tests require an hour since the last call. Shared budget applies.'
       : 'Phone alerts are paused by the owner.',
   )
   updateCallSlot()

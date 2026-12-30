@@ -5,7 +5,8 @@
 const { valid } = require('./policy')
 const { detailedText, smsParts } = require('./content')
 const { DT } = require('../reminders/time')
-const { CALL_WINDOW, PHONE_FRESH } = require('../shared/constants')
+const { CALL_WINDOW, SMS_WINDOW, PHONE_FRESH } = require('../shared/constants')
+const { Spacing } = require('./budget')
 const { LinesBusy } = require('./lines')
 const { id } = require('../shared/crypto')
 const { Problem, check, validId } = require('../shared/validation')
@@ -23,7 +24,7 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch, permis
     valid(ref)
     check(validId(job) && ['sms', 'call'].includes(kind) && Number.isSafeInteger(at))
     const now = clock()
-    const window = kind === 'call' && !test ? CALL_WINDOW : PHONE_FRESH
+    const window = test ? PHONE_FRESH : kind === 'call' ? CALL_WINDOW : SMS_WINDOW
     if (at > now + 3000 || at < now - window) return { state: 'missed' }
     let phone
     try {
@@ -74,6 +75,7 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch, permis
         return { num, channel, slot, content }
       })
     } catch (e) {
+      if (!test && e instanceof Spacing) return { state: 'limit', retryAt: e.retryAt }
       if (!test && e instanceof LinesBusy) return { state: 'line_busy' }
       if (!test && e instanceof Problem) return { state: e.status === 429 ? 'limit' : 'off' }
       throw e

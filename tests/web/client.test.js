@@ -343,7 +343,7 @@ test('call preview explains quiet hours, expiry, opt-in and test-call allowance'
   assert.equal(get('call-slot').hidden, true)
   run("data.limits.call=1;data.phone.recent[0].at=Date.parse('2027-01-03T14:23:24Z')")
   assert.match(run('firstCallMinute()'), /9:24 AM EST/)
-  assert.match(plan('2027-01-04T14:23Z'), /No call/)
+  assert.match(plan('2027-01-04T14:23Z'), /Call queued until at least/)
   assert.match(plan('2027-01-04T14:24Z'), /^Call at/)
 })
 

@@ -24,6 +24,19 @@
       </div>
       <div id="status" role="status">Reading service status…</div>
       <div id="summary" hidden>
+        <section id="capacity" aria-labelledby="capacity-heading">
+          <div class="line">
+            <h2 id="capacity-heading">Delivery limits</h2>
+            <small id="usage-time"></small>
+          </div>
+          <div id="usage-status" role="status" aria-live="polite"></div>
+          <div id="allowances"></div>
+          <p>
+            Rolling 24 hours, except the lifetime budget. Warnings start at 75% and become urgent at
+            90%. A recent peak stays visible for 24 hours. Personal figures show the highest usage
+            without identifying anyone.
+          </p>
+        </section>
         <div id="meters"></div>
         <section>
           <h2>Phone budget</h2>

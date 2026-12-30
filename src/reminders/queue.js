@@ -3,11 +3,12 @@
 // Lease only the current version. After a crash a paid call is uncertain and must never be replayed.
 
 const { textAllowed } = require('./limits')
-const { DAY, MIN, CALL_WINDOW, PHONE_FRESH } = require('../shared/constants')
+const { DAY, MIN, CALL_WINDOW, SMS_WINDOW, PHONE_FRESH } = require('../shared/constants')
 const { check } = require('../shared/validation')
 
 function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
   const { one, all, run, tx } = sql
+  const paidWindow = (kind) => (kind === 'call' ? CALL_WINDOW : SMS_WINDOW)
   const cutoff = (kind) => (kind === 'dm' ? DAY : kind.startsWith('again') ? 4 * MIN : PHONE_FRESH)
   function claimJob(canSendDM = true, lane = 'all') {
     check(['all', 'dm', 'call', 'sms'].includes(lane))
@@ -17,15 +18,17 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
         "UPDATE queue SET state=CASE WHEN kind IN ('call','sms') THEN 'uncertain' ELSE 'waiting' END WHERE state='working' AND lease<?",
         now,
       )
-      if (lane === 'call' || lane === 'all') {
+      if (lane !== 'dm') {
         // Admit the entire due cohort before choosing its head. Do not revive
-        // old calls first seen after a long outage.
+        // old phone jobs first seen after a long outage.
         run(
           `INSERT OR IGNORE INTO call_wait(job,joined)
-           SELECT job,? FROM queue WHERE state='waiting' AND kind='call' AND at BETWEEN ? AND ?`,
+           SELECT job,? FROM queue WHERE state='waiting' AND kind IN ('call','sms') AND at BETWEEN ? AND ? AND (?='all' OR kind=?)`,
           now,
           now - PHONE_FRESH,
           now,
+          lane,
+          lane,
         )
       }
       const jobs = all(
@@ -34,10 +37,12 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
          LEFT JOIN call_wait w ON w.job=q.job
          WHERE q.state='waiting' AND q.at<=? AND (r.next IS NULL OR r.next>?)
            AND (q.ready<=? OR q.kind='call')
+           AND NOT EXISTS(SELECT 1 FROM recipient_wait d WHERE d.job=q.job AND d.until>?)
            AND (?='all' OR q.kind=? OR (?='dm' AND q.kind IN ('again1','again2')))
            AND (? OR q.kind IN ('sms','call'))
-         ORDER BY CASE WHEN q.kind='call' THEN q.at ELSE q.ready END,
+         ORDER BY CASE WHEN q.kind IN ('call','sms') THEN q.at ELSE q.ready END,
            (q.kind='dm') DESC,q.rowid LIMIT 40`,
+        now,
         now,
         now,
         now,
@@ -63,7 +68,7 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
           skip('paused')
           continue
         }
-        const window = job.kind === 'call' && job.joined != null ? CALL_WINDOW : cutoff(job.kind)
+        const window = job.joined != null ? paidWindow(job.kind) : cutoff(job.kind)
         if (now - job.at > window) {
           skip('missed')
           continue
@@ -120,7 +125,7 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
     if (!preferences.enabled || (job.phone && !limits.phone)) return false
     if (job.kind.startsWith('again'))
       return Math.min(preferences.follow, limits.repeats) >= Number(job.kind.at(-1))
-    if (job.kind === 'call' && clock() - job.at > CALL_WINDOW) return false
+    if (job.phone && clock() - job.at > paidWindow(job.kind)) return false
     return job.kind !== 'sms' || textAllowed(limits)
   }
   function current(job) {
@@ -132,6 +137,20 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
     if (!one("SELECT 1 FROM queue WHERE job=? AND tries=? AND state='working'", job.job, job.tries))
       return
     const now = clock()
+    // Only the broker can defer an unsent job for this recipient. The
+    // original deadline stays fixed across restarts and repeated deferrals.
+    if (job.phone && Number.isSafeInteger(state?.retryAt)) {
+      const until = Math.max(state.retryAt, now + 1)
+      if (until <= job.at + paidWindow(job.kind)) {
+        tx(() => {
+          run('INSERT OR REPLACE INTO recipient_wait(job,until) VALUES (?,?)', job.job, until)
+          run("UPDATE queue SET state='waiting',ready=?,lease=NULL WHERE job=?", until, job.job)
+          inc(job.kind + '_spaced')
+        })
+        return
+      }
+      state = 'limit'
+    }
     // This response is exclusive to a rolled-back reservation or an
     // explicit carrier refusal before a call was created. Never replay a
     // timeout, a lost RPC response or a call the recipient did not answer.

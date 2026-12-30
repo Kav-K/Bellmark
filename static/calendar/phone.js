@@ -1,17 +1,21 @@
 // This is a preview. The broker always checks the actual limits and local time again before calling.
 const phoneHour = 60 * 60 * 1000
-function nextPersonalCall() {
+const scheduledCallGap = 5 * 60000
+function nextPersonalCall(test = false) {
   const used = (data.phone?.recent || [])
     .filter((row) => row.kind === 'call')
     .map((row) => row.at)
     .sort((a, b) => b - a)
   if (!used.length || !data.limits.call) return 0
   const limit = data.limits.call
-  return Math.max(used[0] + phoneHour, used.length >= limit ? used[limit - 1] + 24 * phoneHour : 0)
+  return Math.max(
+    used[0] + (test ? phoneHour : scheduledCallGap),
+    used.length >= limit ? used[limit - 1] + 24 * phoneHour : 0,
+  )
 }
 // The date picker uses whole minutes. Never suggest a minute that's still blocked.
-function firstCallMinute() {
-  return callTime(Math.ceil(nextPersonalCall() / 60000) * 60000)
+function firstCallMinute(test = false) {
+  return callTime(Math.ceil(nextPersonalCall(test) / 60000) * 60000)
 }
 function callTime(at, zone = tz()) {
   return format(
@@ -31,6 +35,7 @@ function textPlan(at, allowed, jump = false) {
   const { phone, limits, preferences } = data
   if (!preferences.enabled) return 'Delivery is paused.'
   if (!allowed) return 'Discord only for this reminder.'
+  if (!limits?.phone || !limits.sms) return 'Text delivery is paused.'
   if (!at) return 'Texts follow your saved phone hours.'
   if (at >= phone.until) return 'Renew your phone verification before this reminder to get a text.'
   const zone = phone.smsZone || phone.zone || tz()
@@ -39,14 +44,29 @@ function textPlan(at, allowed, jump = false) {
   const messages = (phone.recent || []).filter(
     (r) => r.kind === 'sms' && r.at > at - 24 * phoneHour,
   )
-  if (messages.length >= limits.sms || messages.some((r) => !r.signup && at - r.at < 120000))
-    return 'Your text allowance is full at this time.'
+  const roll =
+    messages.length >= limits.sms
+      ? messages.map((r) => r.at).sort((a, b) => b - a)[limits.sms - 1] + 24 * phoneHour
+      : 0
+  if (roll > at + 12 * 60000) return 'Your text allowance is full at this time.'
+  const ready = Math.max(at, roll, ...messages.filter((r) => !r.signup).map((r) => r.at + 120000))
+  if (
+    ready >= phone.until ||
+    Number(format(ready, { hour: 'numeric', hourCycle: 'h23' }, zone)) >= 21
+  )
+    return 'Text spacing reaches quiet hours or verification expiry.'
   const contents = !phone.detailed
     ? ''
     : jump
       ? ' Includes the Discord link.'
       : ' Includes your note and schedule.'
-  return 'Text at ' + callTime(at, zone) + '.' + contents + ' Shared limits apply.'
+  return (
+    (ready === at ? 'Text at ' : 'Text queued until at least ') +
+    callTime(ready, zone) +
+    '.' +
+    contents +
+    ' Shared limits apply.'
+  )
 }
 function callPlan(at, allowed = true) {
   const { phone, limits, preferences } = data
@@ -61,8 +81,10 @@ function callPlan(at, allowed = true) {
   if (!at) return 'A call follows your saved delay if you haven’t marked this done.'
   if (at >= phone.until)
     return 'This reminder falls after phone verification expires. Renew your number in Settings first.'
-  if (at < nextPersonalCall())
+  const ready = nextPersonalCall()
+  if (ready > at + 25 * 60000)
     return 'No call at this time. Choose ' + firstCallMinute() + ' or later for a call.'
+  if (ready > at && ready >= phone.until) return 'Call spacing reaches verification expiry.'
   const zone = phone.zone || tz()
   if (!phone.urgent) {
     const dateParts = new Intl.DateTimeFormat('en-US', {
@@ -76,25 +98,30 @@ function callPlan(at, allowed = true) {
     const hour = Number(part('hour'))
     if (weekend ? hour < 10 || hour >= 18 : hour < 9 || hour >= 21)
       return 'No call. ' + callTime(at, zone) + ' falls in quiet hours.'
+    if (
+      ready > at &&
+      Number(format(ready, { hour: 'numeric', hourCycle: 'h23' }, zone)) >= (weekend ? 18 : 21)
+    )
+      return 'No call. Call spacing reaches quiet hours.'
   }
   return (
-    'Call at ' +
-    callTime(at, zone) +
-    ' if unacknowledged. Busy lines can delay a call up to 10 minutes.'
+    (ready > at ? 'Call queued until at least ' : 'Call at ') +
+    callTime(Math.max(at, ready), zone) +
+    ' if unacknowledged. Calls can queue for up to 25 minutes.'
   )
 }
 let slotTimer
 function updateCallSlot() {
   clearTimeout(slotTimer)
   if (!data) return
-  const wait = nextPersonalCall() - Date.now()
+  const wait = nextPersonalCall(true) - Date.now()
   const available =
     data.preferences.enabled && data.limits.phone && data.limits.call && data.phone?.verified
   $('test-call').disabled = !available || wait > 0
   const hint =
     available && wait > 0
-      ? 'You can schedule another call for ' +
-        firstCallMinute() +
+      ? 'You can request another test call at ' +
+        firstCallMinute(true) +
         ' or later. Test calls count toward your daily limit.'
       : ''
   txt('call-slot', hint)
@@ -287,7 +314,7 @@ function drawTexts(keepInput = false) {
         : '') +
       'Reminder texts run from 8 AM to 9 PM in ' +
       zone +
-      ', at least two minutes apart. Shared limits apply.',
+      ', at least two minutes apart. Nearby texts can queue for up to 12 minutes. Shared limits apply.',
   )
 }
 function textFormatChanged() {

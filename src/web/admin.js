@@ -2,12 +2,28 @@
 
 // One policy store serves both owner interfaces. The Monitor socket returns aggregates only.
 
+const { capacity } = require('./capacity')
 const { rpc } = require('../shared/rpc')
 
+// Monitor can roll out independently from the bot. Its previous native
+// adapter pins these four input ranges. Preserve that contract while it can
+// represent the saved values and advertise the wider controls separately.
+// Never round, hide or clamp the actual policy in either direction.
+function monitorState(state) {
+  const previous = { call: 3, allCall: 25, sms: 10, allSms: 80 }
+  const spec = { ...state.spec }
+  for (const [key, max] of Object.entries(previous)) {
+    if (state.limits[key] > max) return state
+    spec[key] = [...spec[key]]
+    spec[key][2] = max
+  }
+  return { ...state, spec, expandedSpec: state.spec }
+}
 function admin(planner, discord, phoneClient) {
   const readState = async () => {
     const phone = await phoneClient.summary().catch(() => null)
-    return { ...planner.summary(), gateway: discord.status(), phone }
+    const state = { ...planner.summary(), gateway: discord.status(), phone }
+    return { ...state, capacity: capacity(state) }
   }
   async function edit(body, via) {
     planner.setLimits(body, via)
@@ -16,8 +32,11 @@ function admin(planner, discord, phoneClient) {
   return {
     readState,
     edit,
-    monitor: rpc({ read: readState, save: (body) => edit(body, 'monitor') }),
+    monitor: rpc({
+      read: async () => monitorState(await readState()),
+      save: async (body) => monitorState(await edit(body, 'monitor')),
+    }),
   }
 }
 
-module.exports = { admin }
+module.exports = { admin, monitorState }

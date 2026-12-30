@@ -34,11 +34,12 @@ A user must verify their own US or Canadian phone, enable important calls, mark 
 | Due time | Discord and any enabled text proceed independently. If the call delay is zero, eligible calls join the queue immediately. |
 | Five or fifteen minutes later | Enabled DM follow-ups and a delayed call can run while the occurrence remains unacknowledged. Changing the delay adjusts future occurrences only. |
 | Done, cancellation or rescheduling | Earlier jobs become invalid. A call already submitted to the carrier cannot be recalled. |
-| Paused, outside calling hours or over a limit | The call is skipped. It is not replayed later. An explicit quiet-hours opt-in changes only the hours check. |
+| Paused or outside calling hours | The call is skipped. An explicit quiet-hours opt-in changes only the hours check. |
+| Allowance exhausted | A scheduled alert can wait for a rolling allowance to reopen within its deadline. A lifetime budget stop is final. |
 
 ## Simultaneous calls
 
-The scheduler has separate Discord, SMS and voice workers. It admits a due call within two minutes of its scheduled time. Admitted calls can wait for up to ten minutes **from that time**, including across restarts. Earlier due times come first, with insertion order breaking ties. Removing or replacing the occurrence cancels its place. No price or daily allowance is reserved while waiting.
+The scheduler has separate Discord, SMS and voice workers. It admits calls and texts within two minutes of their scheduled time. Calls have up to 25 minutes and texts up to 12 minutes **from that time**, including across restarts. Earlier due times come first, with insertion order breaking ties. Removing or replacing the occurrence cancels its place. No price or daily allowance is reserved while waiting. The broker enforces a five-minute gap between scheduled calls to the same person or number. A test requires an hour since the last call. A gap detected before reservation puts that recipient back in the queue with an exact earliest time. Other eligible recipients keep moving. Each retry checks the deadline, current version, permissions, local hours and quotas again.
 
 [Voice slots](../src/phone/lines.js) rotate across two numbers, one live call per number. Verification and test calls share the same slots. The broker persists the slot and the spending reservation together. Starts are at least one second apart across this application. Twilio applies [start rates](https://www.twilio.com/docs/voice/api/call-resource) and [concurrency limits](https://www.twilio.com/docs/api/errors/10004) across the account. Other applications can consume capacity.
 
@@ -57,6 +58,10 @@ Every text specifies the [registered From number and Messaging Service](https://
 The broker rechecks the grant, time, owner and enrollment in the spending transaction. Disabling details invalidates the grant. Opt-out, verification expiry, account removal or replacing a number also removes it. No body, account name, Discord login token or message reference is written to the phone ledger. The broker requests body redaction from Twilio for detailed messages. The mobile carrier and receiving device can still see the SMS.
 
 A single notification may span [several segments](https://www.twilio.com/docs/glossary/what-sms-character-limit). The broker counts GSM extended characters and UTF-16 units, reserves the whole estimated cost and records actual segment counts. Over-budget attempts skip SMS. They leave the Discord channel independent.
+
+## Usage warnings
+
+Both owner surfaces share the same [capacity calculations](../src/web/capacity.js). Warnings start at 75% of a phone limit, escalate at 90% and indicate when the allowance is exhausted. The rolling totals include signup and one-time tests. An anonymous maximum shows when a personal allowance is close to exhaustion independently of the shared pool. The broker reconstructs recent peaks from existing reservations so an owner can see a spike after it has cleared. No contact identifiers leave the broker in these summaries. Phone and Discord allowances are separate.
 
 ## Delivery privacy and accounting
 

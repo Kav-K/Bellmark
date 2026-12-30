@@ -253,3 +253,103 @@ summary {
     display: grid;
   }
 }
+
+#capacity h2 {
+  margin: 0;
+}
+#usage-status {
+  padding: 12px 14px;
+  border-left: 4px solid #23755a;
+  background: #edf6ef;
+  border-radius: 4px;
+  margin: 16px 0;
+}
+#usage-status[data-level='warn'] {
+  color: #724103;
+  background: #fff4da;
+  border-color: #ae660b;
+}
+#usage-status[data-level='critical'],
+#usage-status[data-level='full'],
+#usage-status[data-level='unavailable'] {
+  color: #842a22;
+  background: #fff0ea;
+  border-color: #b2442e;
+}
+#usage-status[data-level='past'] {
+  color: #3f5374;
+  background: #eff4fa;
+  border-color: #5272a0;
+}
+#allowances {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 173px), 1fr));
+  column-gap: 18px;
+}
+#allowances > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 11px 0;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+#allowances span {
+  font-size: 0.86rem;
+  margin-bottom: auto;
+  color: #4a6055;
+}
+#allowances progress {
+  height: 8px;
+  margin: 6px 0 4px;
+  width: 100%;
+}
+#allowances [data-level='warn'] progress {
+  accent-color: #b46800;
+}
+#allowances [data-level='full'] progress,
+#allowances [data-level='critical'] progress {
+  accent-color: #bf3924;
+}
+#allowances [data-level='paused'] progress {
+  accent-color: #adbab3;
+}
+#allowances [data-level='past'] progress {
+  accent-color: #5272a0;
+}
+#allowances [data-level='warn'] small {
+  color: #945105;
+}
+#allowances [data-level='full'] small,
+#allowances [data-level='critical'] small {
+  color: #9d2918;
+}
+#capacity small {
+  line-height: 1.45;
+}
+#usage-status ul {
+  padding-left: 20px;
+  margin: 6px 0 0;
+}
+#usage-status li {
+  color: inherit;
+  margin: 0;
+}
+@media (max-width: 500px) {
+  #allowances {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+  }
+  #allowances > div {
+    min-width: 0;
+  }
+  #allowances strong {
+    font-size: 0.94rem;
+  }
+  #allowances span {
+    font-size: 0.8rem;
+  }
+  #capacity .line {
+    gap: 5px;
+  }
+}

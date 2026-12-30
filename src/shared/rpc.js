@@ -108,6 +108,13 @@ function ask(action, data, socketPath = phoneSocket) {
     req.end(body)
   })
 }
+// A time is returned only for a pre-reservation pause. An ambiguous carrier
+// response must never be turned into a retry.
+function deliveryResult(result) {
+  if (result.state === 'limit' && Number.isSafeInteger(result.retryAt))
+    return { retryAt: result.retryAt }
+  return typeof result.state === 'string' ? result.state : 'uncertain'
+}
 function phoneClient(socketPath = phoneSocket) {
   const request = (action, payload) => ask(action, payload, socketPath)
   return {
@@ -126,9 +133,9 @@ function phoneClient(socketPath = phoneSocket) {
       const message = { ref, job, kind, at, limits }
       if (kind === 'sms' && grant && detail) Object.assign(message, { grant, detail })
       const result = await request('deliver', message)
-      return result.state
+      return deliveryResult(result)
     },
   }
 }
 
-module.exports = { rpc, ask, phoneClient, read, json, phoneSocket, monitorSocket }
+module.exports = { deliveryResult, rpc, ask, phoneClient, read, json, phoneSocket, monitorSocket }

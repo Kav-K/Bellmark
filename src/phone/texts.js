@@ -4,7 +4,7 @@
 // Neither a voice preference nor a carrier START keyword creates one.
 const { TEXT_CONSENT, DETAIL_CONSENT, valid } = require('./policy')
 const { zone, DT } = require('../reminders/time')
-const { MIN, PHONE_FRESH } = require('../shared/constants')
+const { MIN, SMS_WINDOW } = require('../shared/constants')
 const { id } = require('../shared/crypto')
 const { check, Problem, validId } = require('../shared/validation')
 
@@ -20,7 +20,7 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled }) {
   function permission({ ref, at }) {
     valid(ref)
     const now = clock()
-    if (!detailsEnabled || !Number.isSafeInteger(at) || at > now + 3000 || now - at > PHONE_FRESH)
+    if (!detailsEnabled || !Number.isSafeInteger(at) || at > now + 3000 || now - at > SMS_WINDOW)
       return null
     const item = one(
       `SELECT f.grant_id, s.zone FROM text_formats f JOIN text_signups s USING(ref)

@@ -171,7 +171,7 @@ test('ordinary reminders never call and both SMS allowances must be enabled for 
   assert.equal(p.policy().limits.sms, 0)
   assert.equal(p.policy().limits.allSms, 0)
   assert.throws(() =>
-    p.setLimits({ rev: p.policy().rev, limits: { ...p.policy().limits, sms: 11 } }, 'monitor'),
+    p.setLimits({ rev: p.policy().rev, limits: { ...p.policy().limits, sms: 61 } }, 'monitor'),
   )
   p.setLimits({ rev: p.policy().rev, limits: { ...p.policy().limits, sms: 3 } }, 'monitor')
   assert.equal(p.all("select * from queue where kind in ('call','sms')").length, 0)

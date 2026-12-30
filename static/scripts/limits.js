@@ -37,10 +37,50 @@
       $(root).append(el)
     }
   }
-  function paint(s) {
-    snap = s
-    dirty = false
-    $('summary').hidden = false
+  function paintUsage(s) {
+    const capacity = s.capacity
+    const level = capacity?.level || 'unavailable'
+    const status = $('usage-status')
+    const headings = {
+      ok: 'All active allowances are below 75%.',
+      warn: 'Approaching a limit',
+      critical: 'Check delivery capacity',
+      full: 'A limit has been reached',
+      past: 'Recent peaks',
+      unavailable: 'Usage unavailable. Refresh to check before changing limits.',
+    }
+    const messages = capacity?.alerts || []
+    const copy = messages.map((a) => a.message).join('\n')
+    if (status.dataset.level !== level || status.dataset.copy !== copy) {
+      status.dataset.level = level
+      status.dataset.copy = copy
+      status.replaceChildren(tag('strong', headings[level] || headings.unavailable))
+      if (messages.length) {
+        const list = tag('ul')
+        for (const a of messages) list.append(tag('li', a.message))
+        status.append(list)
+      }
+    }
+    const area = $('allowances')
+    area.replaceChildren()
+    for (const r of capacity?.rows || []) {
+      const item = tag('div'),
+        bar = tag('progress')
+      item.dataset.level = r.level
+      bar.max = r.limit || 1
+      bar.value = Math.min(r.limit, r.used)
+      bar.setAttribute('aria-label', r.label)
+      bar.setAttribute('aria-valuetext', r.reading)
+      item.append(tag('span', r.label), tag('strong', r.reading), bar, tag('small', r.detail))
+      area.append(item)
+    }
+    text(
+      'usage-time',
+      s.phone ? 'Checked ' + new Date(s.phone.asOf).toLocaleTimeString() : 'No current reading',
+    )
+  }
+  function renderSummary(s) {
+    paintUsage(s)
     const g = s.gateway,
       phone = s.phone
     block('meters', {
@@ -61,7 +101,8 @@
         ? phone.line.occupied + ' of ' + phone.line.capacity
         : 'Unavailable',
       'Calls waiting': s.callQueue?.waiting ?? 0,
-      'Longest wait': (s.callQueue?.oldestSeconds ?? 0) + 's',
+      'Texts waiting': s.textQueue?.waiting ?? 0,
+      'Longest call wait': (s.callQueue?.oldestSeconds ?? 0) + 's',
       'Carrier capacity': phone?.line?.backingOff
         ? 'Retrying shortly'
         : phone?.line
@@ -125,8 +166,14 @@
       text('accounting', '')
       $('progress').removeAttribute('value')
     }
+  }
+  function paint(s) {
+    snap = s
+    dirty = false
+    $('summary').hidden = false
+    renderSummary(s)
     fields.replaceChildren()
-    for (const [key, [, min, max, label]] of Object.entries(s.spec)) {
+    for (const [key, [, min, max, label]] of Object.entries(s.expandedSpec || s.spec)) {
       if (['active', 'phone', 'allVerify'].includes(key))
         fields.append(
           tag(
@@ -254,9 +301,35 @@
       for (const i of fields.querySelectorAll('input')) i.disabled = false
     }
   }
+  // Update live traffic even while editing. Never replace a draft or its
+  // revision with data returned by a background request.
+  let polling = false
+  async function checkLive() {
+    if (document.hidden || !snap || busy || polling) return
+    const old = snap
+    polling = true
+    try {
+      const fresh = await network(endpoint)
+      if (busy || snap !== old || document.hidden) return
+      if (!dirty && old.rev !== fresh.rev) {
+        paint(fresh)
+        return
+      }
+      renderSummary(fresh)
+      if (fresh.rev !== old.rev) text('status', 'Limits changed elsewhere. Refresh before saving.')
+    } catch {
+      if (!busy && snap === old) paintUsage({})
+    } finally {
+      polling = false
+    }
+  }
+  document.addEventListener('visibilitychange', checkLive)
+  window.addEventListener('focus', checkLive)
+  setInterval(checkLive, 30000)
   $('discard').onclick = () => {
     paint(snap)
     text('feedback', 'Changes discarded.')
+    checkLive()
   }
   $('controls').onsubmit = (e) => {
     e.preventDefault()

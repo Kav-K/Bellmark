@@ -154,6 +154,8 @@ function draw() {
       notices.push('Call queued. Mark done to stop it.')
     if (data.phone?.calls && m.state.call === 'working') notices.push('Requesting call')
     if (m.state.call === 'sent') notices.push('Call placed')
+    if (data.phone?.sms && m.state.sms === 'waiting' && m.due <= Date.now())
+      notices.push('Text queued. Mark done to stop it.')
     if (m.state.sms === 'sent') notices.push('Text sent')
     for (const [field, name] of [
       ['dm', 'DM'],

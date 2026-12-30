@@ -9,8 +9,23 @@ const MIN = 60000,
   HOUR = 60 * MIN,
   DAY = HOUR * 24
 
-// Fresh jobs have a short admission window. Only calls already waiting on
-// capacity can stay in the scheduler longer. The broker enforces the hard end.
+// A job must be seen promptly to qualify for a longer queue window.
+// Calls and texts also have a hard deadline at the broker.
 const PHONE_FRESH = 2 * MIN
-const CALL_WINDOW = 10 * MIN
-module.exports = { ORIGIN, APP, INSTALL, MIN, HOUR, DAY, PHONE_FRESH, CALL_WINDOW }
+const CALL_WINDOW = 25 * MIN
+const SMS_WINDOW = 12 * MIN
+const CALL_SPACING = 5 * MIN
+const SMS_SPACING = 2 * MIN
+module.exports = {
+  ORIGIN,
+  APP,
+  INSTALL,
+  MIN,
+  HOUR,
+  DAY,
+  PHONE_FRESH,
+  CALL_WINDOW,
+  SMS_WINDOW,
+  CALL_SPACING,
+  SMS_SPACING,
+}

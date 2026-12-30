@@ -106,7 +106,12 @@ CREATE TABLE IF NOT EXISTS revisions (
   touched TEXT
 );
 
--- Due calls admitted while the scheduler was running can wait on busy lines.
+-- The original call_wait admission list now covers SMS too.
+-- Recipient spacing is separate so it cannot block unrelated recipients.
+CREATE TABLE IF NOT EXISTS recipient_wait (
+  job TEXT PRIMARY KEY REFERENCES queue(job) ON DELETE CASCADE,
+  until INTEGER NOT NULL
+);
 -- A new version, Done or removal drops its place automatically.
 CREATE TABLE IF NOT EXISTS call_wait (
   job TEXT PRIMARY KEY REFERENCES queue(job) ON DELETE CASCADE,

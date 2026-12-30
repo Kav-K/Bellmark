@@ -11,6 +11,7 @@ const { phoneStore } = require('../../src/phone/store')
 const { provider } = require('../../src/phone/twilio')
 const { TEXT_CONSENT } = require('../../src/phone/policy')
 const { planner } = require('../../src/reminders/planner')
+const { deliveryResult } = require('../../src/shared/rpc')
 const { scheduler } = require('../../src/reminders/worker')
 const { id } = require('../../src/shared/crypto')
 const { MIN } = require('../../src/shared/constants')
@@ -42,6 +43,7 @@ async function scenario(
     limits = {},
     calls = true,
     details = false,
+    cohort = people,
     submit,
   } = {},
 ) {
@@ -50,7 +52,8 @@ async function scenario(
   const phoneKey = randomBytes(32),
     scheduleKey = randomBytes(32)
   const start = Date.parse(at)
-  let now = start - people * 1500,
+  const rolloutDays = Math.floor((people - 1) / cohort)
+  let now = start - people * 1500 - rolloutDays * 24 * 60 * MIN,
     seq = 0,
     otp
   const clock = () => now
@@ -174,7 +177,7 @@ async function scenario(
           send: async (d) => {
             requests.push(d)
             try {
-              return (await ctx.b.send(d)).state
+              return deliveryResult(await ctx.b.send(d))
             } catch (e) {
               errors.push(e)
               throw e
@@ -204,6 +207,7 @@ async function scenario(
     'monitor',
   )
   for (let i = 0; i < people; i++) {
+    if (i && i % cohort === 0) now += 24 * 60 * MIN
     const uid = ctx.p.enter(String(210000000000000000n + BigInt(i)), true)
     ctx.p.preferences(uid, { zone, callDelay: 0 })
     const ref = ctx.p.phoneRef(uid),
