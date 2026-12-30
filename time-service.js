@@ -28,7 +28,12 @@ async function boot() {
   const costs = billing()
   await costs.ready
   const engine = ledger('/var/lib/bellmark-ai/receipts.sqlite', provider, costs)
-  const server = rpc({ suggest: engine.suggest, summary: engine.stats, measurement })
+  const server = rpc({
+    manage: engine.manage,
+    suggest: engine.suggest,
+    summary: engine.stats,
+    measurement,
+  })
   const retry = () => void engine.flush().catch(() => {})
   const interval = setInterval(retry, 5000)
   server.listen({ fd: 3 })

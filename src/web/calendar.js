@@ -2,6 +2,7 @@
 
 // Authenticated calendar writes. Consume each draft only after its corresponding edit succeeds.
 
+const { duplicate } = require('../reminders/duplicates')
 const { sourceUrl } = require('../discord/links')
 const { preview, fallback } = require('../reminders/interpretation')
 const { eligible, available, classifyError, interpret } = require('../assistant/access')
@@ -63,6 +64,7 @@ function calendarAction({ p: planner, r: route, req, uid, body, res, rate, priva
   }
   if (route === '/api/draft') {
     const draft = planner.readDraft(uid, body.token)
+    check(!draft.management, 'Use the buttons in /manage.')
     return json(res, 200, {
       input: draft.picks?.length ? { ...draft.input, when: 'picker' } : draft.input,
       initial: draft.picks?.[0]?.zone === planner.member(uid).zone ? draft.picks[0] : undefined,
@@ -80,15 +82,27 @@ function calendarAction({ p: planner, r: route, req, uid, body, res, rate, priva
     delete body.expectedZone
   }
   if (route === '/api/create') {
-    dict(body, ['draft', 'input', 'once'])
+    dict(body, ['draft', 'input', 'once', 'keepBoth'])
     check(validId(body.once), 'Refresh before saving.')
     const draft = body.draft ? planner.readDraft(uid, body.draft) : null
+    check(!draft?.management, 'Use the buttons in /manage.')
     // Edits and snoozes already consume a reminder version and its drafts.
     let item
     if (draft?.edit) item = planner.change(uid, { ...body.input, ...draft.edit, action: 'edit' })
     else if (draft?.nap)
       item = planner.change(uid, { ...draft.nap, action: 'snooze', when: body.input?.when })
-    else item = planner.create(uid, body.input, draft?.src, { once: body.once, draft: body.draft })
+    else {
+      check(body.input && typeof body.input === 'object')
+      if (!planner.submitted(uid, body.once)) {
+        const conflict = duplicate(planner, uid, body.input, draft?.src)
+        if (conflict) {
+          const { id, version, note, due } = conflict.other
+          if (body.keepBoth !== id + ':' + version)
+            return json(res, 200, { duplicate: { note, due, mark: id + ':' + version } })
+        }
+      }
+      item = planner.create(uid, body.input, draft?.src, { once: body.once, draft: body.draft })
+    }
     return json(res, 200, { item })
   }
   if (route === '/api/change') return json(res, 200, { item: planner.change(uid, body) })

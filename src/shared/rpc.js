@@ -55,7 +55,7 @@ function rpc(handlers) {
           'Unknown request.',
           404,
         )
-        const data = await read(req)
+        const data = await read(req, route === 'manage' ? 24576 : 8192)
         const out = await handlers[route](data)
         json(res, 200, out)
       } catch (e) {
@@ -76,7 +76,7 @@ function ask(action, data, socketPath = phoneSocket) {
         path: '/' + action,
         method: 'POST',
         agent: false,
-        timeout: 11500,
+        timeout: action === 'manage' ? 35500 : 11500,
         headers: {
           Host: 'local',
           'Content-Type': 'application/json',

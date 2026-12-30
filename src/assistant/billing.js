@@ -2,10 +2,13 @@
 
 // Use the same central accounting protocol as the phone broker, with
 // a dedicated producer and outbox. Only the ledger worker can send it.
-const { MODEL } = require('./policy')
+const { MODEL: timeModel } = require('./policy')
+const { MODEL: manageModel } = require('./management')
 const service = 'bellmark-ai',
   operation = 'time.parse'
 function event(row, normalize) {
+  const manage = row.operation === 'reminder.manage',
+    MODEL = manage ? manageModel : timeModel
   const usage =
     row.input === null
       ? undefined
@@ -24,7 +27,7 @@ function event(row, normalize) {
     { model: MODEL, usage },
     {
       service,
-      operation,
+      operation: manage ? 'reminder.manage' : operation,
       model: MODEL,
       fallback_uuid: row.id,
       observed_at_ms: row.at,
@@ -39,7 +42,7 @@ function billing() {
   const { normalizeOpenAI } = require(base + '/node_normalizer.cjs')
   const reporter = require(base + '/node_reporter.cjs').createReporter({
     service,
-    operations: [operation],
+    operations: [operation, 'reminder.manage'],
     spoolDir: '/var/lib/kaveenk-cost-outbox/bellmark-ai',
     autoStart: false,
   })

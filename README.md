@@ -17,10 +17,17 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 | --- | --- |
 | `/remind` | `thing:Send the draft when:next Friday at 4pm` |
 | `/remind` with one input | `thing:Water the plants every Sunday at 9am` |
+| `/manage` | `request:Move my two design reviews to next Friday at 3pm` |
 | `/reminders` | List and manage reminders in a private response |
 | `/timezone` | `timezone:America/Toronto` |
-| `/setup` | Choose follow-ups and test DMs |
+| `/setup` | Choose follow-ups, test DMs or set `briefing:8:00 AM` |
 | `/version` | Compare the bot’s running commit with the website and GitHub |
+
+**Changing several reminders.** Start with `/manage`. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. Review up to ten changes at a time and choose **Apply** or **Discard**. Create, edit, snooze, complete, cancel or find reminders. New reminders from this command use Discord only. A changed list invalidates the proposal.
+
+**Your morning.** Pick an hour from 5 to 11 AM in your saved time zone. One private DM lists upcoming reminders for that day when there are any. Choose **Off** to stop.
+
+**Duplicate check.** When saving a new reminder, Bellmark checks for the same message or a matching typed note within ten minutes. Keep the first reminder or deliberately schedule both. This check runs without AI.
 
 Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. An explicit time skipped by the spring clock change requires a different choice. If the clock repeats, Bellmark labels each occurrence with its UTC offset. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
 
@@ -37,7 +44,7 @@ For a text when a reminder is due, open [Settings](https://remind.kaveenk.com/ap
 - The app registers [user-install commands](src/discord/commands.js) and connects to [Discord’s Gateway](src/discord/gateway.js) with zero Gateway intents. It doesn’t subscribe to message history. Signing in asks for `identify`. Installation adds `applications.commands`.
 - Discord can include the selected message in an interaction. [The intake boundary](src/discord/intake.js) passes on the link identifiers and skips the resolved content, author and files. [A test](tests/discord/privacy.test.js) throws if any of those properties are accessed.
 - Your own note and the link are encrypted in the [scheduler](src/reminders/items.js). The service reads them for your calendar and delivery. This is server-side encryption. Anyone with full control of the server could change the software.
-- The [time service](src/assistant/request.js) gets only the time expression and local calendar context. An [allowlist](src/assistant/access.js) restricts automatic help to submitted time fields. Anything extracted from a one-line note requires a separate click. Keep names, health information and other private details out of the time field. See [how time suggestions work](docs/time-suggestions.md).
+- For time suggestions the [AI service](src/assistant/request.js) gets only the time expression and local calendar context. An [allowlist](src/assistant/access.js) restricts automatic help to submitted time fields. Anything extracted from a one-line note requires a separate click. Keep names, health information and other private details out of the time field. See [how time suggestions work](docs/time-suggestions.md).
 - [Phone delivery](src/phone/delivery.js) runs separately, using an opaque account reference. Calls and generic texts need no notes or links. [Detailed texts](src/phone/content.js) require a separate, current opt-in and an approved sender configuration. The broker can then receive the Discord message reference or your own note and schedule for that delivery. It never gets the body of the Discord message you selected. [Cost reporting](src/phone/billing.js) uses provider receipts and usage totals. The owner overview receives aggregate counts and policy settings.
 - The [Users view](static/scripts/users.js) requests a [separate directory](src/web/directory.js) from the owner session. It contains Discord names, access state and individual quota counters. The owner can suspend and restore access, with no reminder bodies, phone numbers, source links or Discord IDs in this view.
 - You can clear your account under **Settings**. A verified [Discord revocation event](src/discord/events.js) also cancels jobs, closes web sessions and schedules removal of phone enrollment. Read the [retention details](static/pages/privacy.html) before sharing sensitive material. Discord, the host and the delivery provider have their own trust boundaries.

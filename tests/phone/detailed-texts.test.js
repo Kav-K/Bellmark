@@ -417,3 +417,46 @@ test('carrier pricing can arrive after delivery and update one receipt without a
   assert.equal(x.texts().length, 1)
   assert.equal(x.b.summary().pendingExport, 0)
 })
+
+test('Notes are a separate revocable preference, never a sender authorization or a grant for links', async (t) => {
+  const { NOTE_CONSENT } = require('../../src/phone/policy')
+  for (const notes of [false, true]) {
+    const x = await scenario(t, { people: 1, calls: false, notes })
+    const ref = x.accounts[0].ref
+    await x.enroll(0)
+    assert.throws(() => x.b.format({ ref, details: NOTE_CONSENT, confirm: false }))
+    const profile = x.b.format({ ref, details: NOTE_CONSENT, confirm: true })
+    assert.equal(profile.notesRequested, true)
+    assert.equal(profile.detailed, notes)
+    assert.equal(profile.detailsAvailable, false)
+    x.make(0, { note: 'Return library books' })
+    await x.poll(MIN)
+    const sms = x.texts().at(-1).form
+    if (notes) {
+      assert.match(sms.Body, /Return library books\nMon, Jan 4, 2027 12:01 PM EST/)
+      assert.equal(sms.ContentRetention, 'discard')
+    } else {
+      assert.equal(sms.Body, bodyFor('sms'))
+      assert.ok(!x.requests.some((r) => r.detail))
+    }
+    x.b.format({ ref, details: false })
+    assert.equal(x.b.profile(ref).notesRequested, false)
+    assert.equal(x.b.textPermission({ ref, at: x.clock() }), null)
+  }
+})
+test('Restricted notes do not disclose a Discord link, an embedded URL or a phone number', async (t) => {
+  const x = await scenario(t, { people: 3, calls: false, notes: true })
+  const { NOTE_CONSENT } = require('../../src/phone/policy')
+  for (const [i, note] of [
+    'See message',
+    'See https://example.org',
+    'Call (415) 555-0123',
+  ].entries()) {
+    await x.enroll(i)
+    x.b.format({ ref: x.accounts[i].ref, details: NOTE_CONSENT, confirm: true })
+    x.p.create(x.accounts[i].uid, { note, when: 'in 1 minute' }, i === 0 ? source : null)
+  }
+  await x.poll(MIN)
+  assert.ok(!x.requests.some((r) => r.detail))
+  assert.equal(x.texts().filter((r) => r.form.Body === bodyFor('sms')).length, 3)
+})

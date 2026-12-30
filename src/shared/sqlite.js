@@ -18,6 +18,12 @@ function database(file) {
     return db.prepare(q).run(...p)
   }
   function tx(fn) {
+    // Nested writes participate in the outer all-or-nothing review transaction.
+    if (db.isTransaction) {
+      const result = fn()
+      if (result?.then) throw Error('Async transaction')
+      return result
+    }
     db.exec('BEGIN IMMEDIATE')
     try {
       const result = fn()

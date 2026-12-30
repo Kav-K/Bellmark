@@ -23,6 +23,7 @@ const {
   setupButton,
   values,
 } = require('./components')
+const { manage } = require('./manage')
 const { timeFlow } = require('./time-help')
 const { sourceUrl } = require('./links')
 const { autoComplete, parseOneLine } = require('./phrases')
@@ -81,6 +82,11 @@ function interact(planner, interaction) {
         '**Bellmark is suspended for this account.**\nReminders and phone delivery are stopped. Open your account for help or removal.',
         [row(link('Account help', ORIGIN + '/app'))],
       )
+    if (
+      (interaction.type === 2 && payload.name === 'manage') ||
+      ([3, 5].includes(interaction.type) && /^mgr/.test(payload.custom_id))
+    )
+      return manage(planner, uid, payload, interaction.type)
     const { submit: save, choose } = timeFlow(planner, uid)
     if (interaction.type === 2) {
       if (payload.name === 'Remind me' && payload.type === 3) {
@@ -96,6 +102,7 @@ function interact(planner, interaction) {
       if (payload.name === 'setup' || payload.name === 'timezone') {
         let patch = {}
         if (options.timezone) patch.zone = options.timezone
+        if (options.briefing !== undefined) patch.briefing = options.briefing || null
         if (options.followups !== undefined) patch.follow = options.followups
         planner.preferences(uid, patch)
         return setup(planner, uid)

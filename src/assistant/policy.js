@@ -12,8 +12,8 @@ const MAX_OUTPUT = 700
 // overhead. Settle a hold only after a matching token receipt arrives.
 const HOLD = 2200000
 const AI_FIELDS = {
-  ai: [0, 0, 500, 'Time suggestions per person / day'],
-  allAi: [0, 0, 50000, 'Time suggestions across the app / day'],
+  ai: [0, 0, 500, 'AI requests per person / day'],
+  allAi: [0, 0, 50000, 'AI requests across the app / day'],
   aiDayCents: [0, 0, DAY_CAP, 'AI budget / rolling day (US cents)'],
   aiCapCents: [0, 0, TOTAL_CAP, 'Total AI budget (US cents)'],
 }

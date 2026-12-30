@@ -73,6 +73,19 @@ function messenger(planner, rest, key) {
       return classify(e)
     }
   }
+  async function briefing(uid, body, nonce, ok, until) {
+    const addr = await send(uid, body, nonce, ok)
+    if (addr)
+      planner.run(
+        'INSERT INTO receipts(k,rid,version,addr,at,ready) VALUES(?,?,0,?,?,?)',
+        nonce,
+        'briefing',
+        storage.seal('receipt/' + nonce, addr),
+        planner.clock(),
+        until,
+      )
+    return !!addr
+  }
   async function clean() {
     const now = planner.clock()
     // Delete only copies that this very bot delivered. Never touch a selected source.
@@ -149,7 +162,7 @@ function messenger(planner, rest, key) {
       metric(e, 'callback')
     }
   }
-  return { send, dm, clean, dispatch }
+  return { send, dm, clean, dispatch, briefing }
 }
 
 module.exports = { classify, messenger }

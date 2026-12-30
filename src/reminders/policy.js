@@ -116,7 +116,12 @@ function createPolicy({ sql, v: storage, clock }) {
       ),
     }
   }
-  return { policy, setLimits, claim, hit, allow, inc, summary }
+  const submitted = (uid, token) =>
+    !!one(
+      'SELECT 1 FROM handled WHERE tag=?',
+      storage.tag('interaction', 'web/' + uid + '/' + token),
+    )
+  return { submitted, policy, setLimits, claim, hit, allow, inc, summary }
 }
 
 module.exports = { createPolicy }

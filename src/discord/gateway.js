@@ -68,6 +68,7 @@ function gateway(planner, token, key) {
       return { username: user.username, display: user.global_name }
     },
     dm: messages.dm,
+    briefing: messages.briefing,
     clean: messages.clean,
     async test(uid) {
       let state = 'sent',

@@ -288,9 +288,13 @@ test('a retried web save can schedule only one important call, and rejected save
   assert.equal(p.list(uid).length, 1)
   assert.equal(p.one("SELECT count(*) n FROM queue WHERE kind='call'").n, 1)
   const next = id()
+  const warning = await post('create', { once: next, input })
+  const keepBoth = warning.obj().duplicate.mark
+  assert.ok(keepBoth)
+  assert.equal(p.list(uid).length, 1)
   const results = await Promise.all([
-    post('create', { once: next, input }),
-    post('create', { once: next, input }),
+    post('create', { once: next, input, keepBoth }),
+    post('create', { once: next, input, keepBoth }),
   ])
   assert.deepEqual(results.map((x) => x.code).sort(), [200, 409])
   assert.equal(p.list(uid).length, 2)

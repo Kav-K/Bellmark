@@ -179,6 +179,23 @@
                     Turning delivery off pauses DMs, texts and calls. Missed alerts won’t be sent
                     later.
                   </p>
+                  <label>
+                    Morning briefing in Discord
+                    <select id="briefing">
+                      <option value="off">Off</option>
+                      <option value="5">5:00 AM</option>
+                      <option value="6">6:00 AM</option>
+                      <option value="7">7:00 AM</option>
+                      <option value="8">8:00 AM</option>
+                      <option value="9">9:00 AM</option>
+                      <option value="10">10:00 AM</option>
+                      <option value="11">11:00 AM</option>
+                    </select>
+                  </label>
+                  <p class="fine">
+                    One private DM on mornings when you have reminders ahead. Uses your saved time
+                    zone and skips empty days.
+                  </p>
                   <label class="checkbox">
                     <input type="checkbox" id="auto-help" />
                     Suggest times for unusual wording in Discord
@@ -316,7 +333,7 @@
                         autocomplete="off"
                         aria-describedby="text-disclosure"
                       />
-                      <strong>Include details in my texts</strong>
+                      <strong id="text-mode-title">Include details in my texts</strong>
                     </label>
                     <p id="text-disclosure" class="fine">
                       Send a Discord link for saved messages, or my note and schedule for other

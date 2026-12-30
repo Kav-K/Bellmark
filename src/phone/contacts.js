@@ -2,12 +2,27 @@
 
 // Verification, consent and suppression are separate states. Do not opt someone in when they verify.
 
-const { CONSENT, DETAIL_CONSENT, VERIFY_RETRY_MS, canText, valid } = require('./policy')
+const {
+  CONSENT,
+  DETAIL_CONSENT,
+  NOTE_CONSENT,
+  VERIFY_RETRY_MS,
+  canText,
+  valid,
+} = require('./policy')
 const { zone } = require('../reminders/time')
 const { DAY } = require('../shared/constants')
 const { bool, check } = require('../shared/validation')
 
-function createContacts({ sql, clock, v: storage, smsEnabled, usSms, detailsEnabled }) {
+function createContacts({
+  sql,
+  clock,
+  v: storage,
+  smsEnabled,
+  usSms,
+  detailsEnabled,
+  notesEnabled,
+}) {
   const { one, all, run, tx } = sql
   function log(ref, ph, event) {
     run(
@@ -75,17 +90,21 @@ function createContacts({ sql, clock, v: storage, smsEnabled, usSms, detailsEnab
     const num = storage.open('contact/' + ref, person.num),
       last = num.slice(-4),
       smsAvailable = smsEnabled && canText(num, usSms)
+    const choice =
+      person.sms &&
+      enrollment?.enabled &&
+      one('SELECT policy FROM text_formats WHERE ref=?', ref)?.policy
     return {
       ...base,
       verified: true,
       last,
       smsAvailable,
       detailsAvailable: detailsEnabled && smsAvailable,
+      notesAvailable: notesEnabled && smsAvailable,
+      notesRequested: choice === NOTE_CONSENT,
       detailed: !!(
-        detailsEnabled &&
-        person.sms &&
-        enrollment?.enabled &&
-        one('SELECT 1 FROM text_formats WHERE ref=? AND policy=?', ref, DETAIL_CONSENT)
+        (detailsEnabled && choice === DETAIL_CONSENT) ||
+        (notesEnabled && choice === NOTE_CONSENT)
       ),
       sms: !!(person.sms && enrollment?.enabled),
       smsZone: enrollment?.zone || person.zone,

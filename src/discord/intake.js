@@ -6,6 +6,8 @@
 // selected message, channel contents, guild name, or profile goes downstream.
 const commandFields = new Set([
   'thing',
+  'request',
+  'briefing',
   'when',
   'important',
   'repeat',
@@ -14,7 +16,7 @@ const commandFields = new Set([
   'timezone',
   'followups',
 ])
-const formFields = new Set(['when', 'choice', 'note', 'repeat', 'important'])
+const formFields = new Set(['answer', 'when', 'choice', 'note', 'repeat', 'important'])
 function intake(raw) {
   const user = raw.member?.user || raw.user
   const data = raw.data || {}

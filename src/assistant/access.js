@@ -43,6 +43,7 @@ function automatic(phrase) {
 function timeClient(socket = '/run/bellmark-time.sock') {
   return {
     suggest: (d) => ask('suggest', d, socket),
+    manage: (d) => ask('manage', d, socket),
     summary: () => ask('summary', {}, socket),
     measurement: () => ask('measurement', {}, socket),
   }

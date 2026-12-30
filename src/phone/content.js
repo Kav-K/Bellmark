@@ -34,6 +34,17 @@ function smsParts(body) {
   return parts
 }
 
+// A notes-only approval does not include links or phone numbers. Prefer
+// the ordinary alert whenever text could be interpreted as either.
+function plainNote(detail) {
+  if (!detail || Object.hasOwn(detail, 'src') || typeof detail.note !== 'string') return false
+  const note = detail.note.normalize('NFKC').replace(/\p{Cf}/gu, '')
+  return (
+    !/[@\/\\:。｡]|\.[\p{L}\p{N}]|www\.|\b(?:tel|mailto|sms)\b/iu.test(note) &&
+    (note.match(/\p{N}/gu) || []).length < 7
+  )
+}
+
 function detailedText(detail, at) {
   check(Number.isSafeInteger(at) && detail && typeof detail.important === 'boolean')
   const label = detail.important ? 'Important ' : ''
@@ -55,4 +66,4 @@ function detailedText(detail, at) {
   const repeat = detail.rule === 'once' ? '' : ' - ' + options[detail.rule]
   return 'Bellmark: ' + label + 'Reminder\n' + note + '\n' + date + repeat + '\n' + footer
 }
-module.exports = { detailedText, smsParts, MAX_PARTS }
+module.exports = { detailedText, smsParts, MAX_PARTS, plainNote }

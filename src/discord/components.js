@@ -243,6 +243,9 @@ function setup(planner, uid) {
   const preferences = planner.member(uid)
   return response(
     '**Your Bellmark settings**\n' +
+      'Morning briefing · ' +
+      (preferences.briefing ? preferences.briefing + ':00 AM' : 'Off') +
+      ' · Change with /setup\n' +
       (preferences.zone
         ? 'New reminders use **' + preferences.zone + '**.'
         : 'Set a time zone with /timezone or use your browser’s local time below.') +

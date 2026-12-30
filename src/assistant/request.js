@@ -3,6 +3,7 @@
 // The provider sees only a time expression and a local reference clock.
 // Free-form completions, tool calls and model-selected delivery settings
 // are deliberately absent. Every candidate is checked again by Bellmark.
+const management = require('./management')
 const { text, check, dict } = require('../shared/validation')
 const { MODEL, MAX_OUTPUT, PRICE } = require('./policy')
 const { options } = require('../reminders/time')
@@ -96,8 +97,12 @@ function prompt(payload) {
   check(Buffer.byteLength(body) < 5500)
   return body
 }
-function meter(data) {
-  if (data?.model !== MODEL || !['default', undefined].includes(data.service_tier)) return null
+function meter(data, manage = false) {
+  if (
+    data?.model !== (manage ? management.MODEL : MODEL) ||
+    !['default', undefined].includes(data.service_tier)
+  )
+    return null
   const usage = data.usage
   const input = usage?.input_tokens,
     cached = usage?.input_tokens_details?.cached_tokens ?? 0,
@@ -108,11 +113,15 @@ function meter(data) {
     cached > input
   )
     return null
+  const write = usage?.input_tokens_details?.cache_write_tokens ?? 0
+  if (manage && (!Number.isSafeInteger(write) || write < 0 || write + cached > input)) return null
   return {
     input,
     cached,
     output,
-    cost: (input - cached) * PRICE.input + cached * PRICE.cached + output * PRICE.output,
+    cost: manage
+      ? (input - cached - write) * 8000 + cached * 400 + write * 10000 + output * 40000
+      : (input - cached) * PRICE.input + cached * PRICE.cached + output * PRICE.output,
   }
 }
 function extract(data, fixed = null) {
@@ -150,10 +159,11 @@ function extract(data, fixed = null) {
 function openAI(token, send = fetch) {
   check(typeof token === 'string' && token.trim().length > 20)
   return async (body) => {
+    const manage = JSON.parse(body).model === management.MODEL
     const r = await send('https://api.openai.com/v1/responses', {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(8200),
+      signal: AbortSignal.timeout(manage ? 32000 : 8200),
       headers: { Authorization: 'Bearer ' + token.trim(), 'Content-Type': 'application/json' },
       body,
     })
@@ -178,6 +188,12 @@ function openAI(token, send = fetch) {
       parts.push(b)
     }
     const data = JSON.parse(Buffer.concat(parts).toString('utf8'))
+    if (manage)
+      return {
+        receipt: meter(data, true),
+        plan: management.plan(data),
+        finished: data.status === 'completed',
+      }
     const context = JSON.parse(JSON.parse(body).input)
     return {
       receipt: meter(data),

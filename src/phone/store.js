@@ -24,7 +24,8 @@ function phoneStore(file, key, carrier, clock = Date.now) {
   db.exec(schema)
   const smsEnabled = carrier.smsEnabled === true,
     usSms = smsEnabled && carrier.usSms === true,
-    detailsEnabled = smsEnabled && carrier.detailsEnabled === true
+    detailsEnabled = smsEnabled && carrier.detailsEnabled === true,
+    notesEnabled = detailsEnabled || (smsEnabled && carrier.notesEnabled === true)
   const { log, profile, block, consent, remove } = createContacts({
     sql,
     v: storage,
@@ -32,10 +33,20 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     smsEnabled,
     usSms,
     detailsEnabled,
+    notesEnabled,
   })
   const lines = createLines({ sql, clock, count: carrier.voiceCount ?? 1 })
   const { reserve, totals } = createBudget({ sql, clock, smsEnabled, usSms, lines })
-  const texts = createTexts({ sql, clock, v: storage, log, profile, reserve, detailsEnabled })
+  const texts = createTexts({
+    sql,
+    clock,
+    v: storage,
+    log,
+    profile,
+    reserve,
+    detailsEnabled,
+    notesEnabled,
+  })
   const { dispatch, flush, reconcile, summary } = createReceipts({
     sql,
     v: storage,

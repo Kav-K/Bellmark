@@ -92,12 +92,18 @@
       return
     }
     const usd = (n) => fmt.format(n / 1e9)
-    text('time-model', a.model)
+    text('time-model', a.model + (a.management ? ' · GPT-6.3 Astra' : ''))
     block('time-meters', {
       'Requests · 24 hours': a.recent,
       'Answers · 24 hours': a.answered,
       'OpenAI · 24 hours': usd(a.dayCharged),
       'OpenAI · lifetime': usd(a.charged),
+      ...(a.management
+        ? {
+            '/manage · requests': a.management.requests,
+            '/manage · included above': usd(a.management.charged),
+          }
+        : {}),
       'Unsettled holds': usd(Math.max(0, a.committed - a.charged)),
       'Awaiting export': Math.max(0, a.pending - a.running),
     })
@@ -219,7 +225,7 @@
               : key === 'phone'
                 ? 'Phone alerts'
                 : key === 'ai'
-                  ? 'Time suggestions · OpenAI'
+                  ? 'Scheduling and management · OpenAI'
                   : 'Shared daily limits and phone budget',
           ),
         )

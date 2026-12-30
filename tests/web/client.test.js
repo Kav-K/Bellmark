@@ -454,3 +454,19 @@ test('SMS details stay hidden until approved and unchecked until separately chos
   assert.equal(get('text-detail').checked, false)
   assert.equal(get('text-agree').checked, false)
 })
+
+test('A pending typed-note choice cannot silently turn into a Discord link opt-in', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={preferences:{zone:'America/Toronto',installed:true,enabled:true},limits:{phone:1,call:3,sms:30},phone:{verified:true,until:Date.parse('2027-02-01T00:00Z'),smsAvailable:true,sms:true,calls:false,recent:[]}};drawPrefs()",
+  )
+  assert.equal(get('text-mode').hidden, false)
+  assert.equal(run('textFormat()'), false)
+  assert.match(get('text-disclosure').textContent, /Pending carrier review/)
+  get('text-detail').checked = true
+  assert.equal(run('textFormat()'), 'bellmark-notes-v1')
+  run('data.phone.notesRequested=true;data.phone.detailsAvailable=true;drawPrefs()')
+  assert.equal(run('textFormat()'), 'bellmark-notes-v1')
+  get('text-detail').checked = false
+  assert.equal(run('textFormat()'), false)
+})

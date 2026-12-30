@@ -43,6 +43,7 @@ async function scenario(
     limits = {},
     calls = true,
     details = false,
+    notes = false,
     cohort = people,
     submit,
   } = {},
@@ -105,6 +106,7 @@ async function scenario(
     {
       ...settings,
       smsDetailsApproved: details,
+      smsNotesApproved: notes,
       voiceNumbers: settings.voiceNumbers.slice(0, lines),
     },
     mock,

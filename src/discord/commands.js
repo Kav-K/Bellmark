@@ -47,6 +47,17 @@ const commands = [
   },
   {
     type: 1,
+    name: 'manage',
+    description: 'Privately plan changes in plain language. Review before saving.',
+    options: [
+      opt('request', 'What should change? Review sharing with OpenAI before continuing.', {
+        required: true,
+        max_length: 500,
+      }),
+    ],
+  },
+  {
+    type: 1,
     name: 'reminders',
     description: 'Privately see, snooze, complete, move or cancel my reminders',
   },
@@ -56,6 +67,15 @@ const commands = [
     description: 'Set my time zone, check DM delivery and optionally verify a phone',
     options: [
       zoneOption,
+      {
+        type: 4,
+        name: 'briefing',
+        description: 'One morning DM with upcoming reminders in your time zone',
+        choices: [
+          { name: 'Off', value: 0 },
+          ...[5, 6, 7, 8, 9, 10, 11].map((value) => ({ name: value + ':00 AM', value })),
+        ],
+      },
       {
         type: 4,
         name: 'followups',

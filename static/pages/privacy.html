@@ -70,6 +70,32 @@
         , abuse monitoring logs may contain request and response content for up to 30 days by
         default, or longer if required by law.
       </p>
+      <h2 id="management">Managing reminders with AI</h2>
+      <p>
+        Using
+        <b>/manage</b>
+        opens a private review. Only
+        <b>Continue with AI</b>
+        starts a conversation with OpenAI. Each turn sends your request and replies, previous
+        questions, local clock and the notes, dates, repeat settings and priorities of your active
+        reminders. Anything you typed into a note is included. Use
+        <b>/reminders</b>
+        instead if a note is sensitive. Bellmark uses temporary row numbers and excludes the
+        original Discord messages, stored jump links, account identifiers and phone settings. The
+        same OpenAI retention information above applies.
+      </p>
+      <p>
+        OpenAI can suggest a change or ask a question. Bellmark validates the dates and asks you to
+        approve edits. Drafts are encrypted and expire after 20 minutes. The cost ledger does not
+        contain your prompts, replies or reminder notes.
+      </p>
+      <h2>Morning briefings and duplicates</h2>
+      <p>
+        If you enable a briefing, Bellmark sends the day's upcoming reminders to your private
+        Discord messages, including their notes. It skips empty days. Bellmark requests removal of
+        each briefing at the next local midnight. Discord and your devices may keep copies.
+        Briefings and duplicate checks run locally on Bellmark's server.
+      </p>
       <h2>Sign-in and calendar</h2>
       <p>
         A personal installation gives Bellmark access to its own Discord commands. Signing in
@@ -88,7 +114,11 @@
         five minutes or five failed attempts.
       </p>
       <p>
-        Where available, you can separately choose
+        Subscribers may choose
+        <b>Include my typed reminder and time</b>
+        in Settings. Bellmark saves this choice separately and keeps alerts generic until the
+        carrier allows notes. This option excludes Discord links. Where available, you can
+        separately choose
         <strong>Include details in my texts</strong>
         . For saved messages, this sends a Discord link containing channel and message identifiers
         and, for servers, the server identifier. It does not copy the original message. For other

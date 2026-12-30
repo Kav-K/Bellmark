@@ -8,6 +8,7 @@ const phoneNumber = require('libphonenumber-js/max')
 const MAX = 25_000_000,
   CONSENT = '2026-12-30.d'
 const TEXT_CONSENT = 'bellmark-sms-v1'
+const NOTE_CONSENT = 'bellmark-notes-v1'
 const DETAIL_CONSENT = 'bellmark-details-v1'
 const VERIFY_RETRY_MS = 15_000
 const RESERVED = Object.freeze({ verify: 60000, sms: 50000, call: 60000 })
@@ -54,6 +55,7 @@ module.exports = {
   CONSENT,
   TEXT_CONSENT,
   DETAIL_CONSENT,
+  NOTE_CONSENT,
   VERIFY_RETRY_MS,
   RESERVED,
   validRef,

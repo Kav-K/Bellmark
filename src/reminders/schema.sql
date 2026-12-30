@@ -143,3 +143,10 @@ CREATE TABLE IF NOT EXISTS call_wait (
   joined INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ready_voice ON queue(at) WHERE kind='call' AND state='waiting';
+
+-- One row per opt-in. A date is claimed before sending so restarts never repeat a digest.
+CREATE TABLE IF NOT EXISTS morning (
+ uid TEXT PRIMARY KEY REFERENCES members(uid) ON DELETE CASCADE,
+ hour INTEGER, sentDay TEXT, checked INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS morning_due ON morning(checked) WHERE hour IS NOT NULL;

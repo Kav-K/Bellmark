@@ -241,3 +241,44 @@ test('personal and global warnings account for the last hold and missing service
   )
   assert.equal(rows[0].reading, '$3.75 of $5.00')
 })
+
+test('Astra charges the shared cap, reports a separate operation and excludes private inputs from receipts', async (t) => {
+  const m = require('../../src/assistant/management')
+  const session = {
+    clock: time.clock,
+    turns: ['Move sample'],
+    rows: [{ note: 'Private sample', due: '2027-01-01T09:00', repeat: 'daily', important: true }],
+  }
+  const response = {
+    ...complete,
+    model: m.MODEL,
+    usage: {
+      input_tokens: 900,
+      output_tokens: 115,
+      input_tokens_details: { cached_tokens: 100, cache_write_tokens: 60 },
+    },
+  }
+  const cost = 740 * 8000 + 100 * 400 + 60 * 10000 + 115 * 40000
+  const metered = meter(response, true)
+  assert.equal(metered.cost, cost)
+  assert.equal(meter(response), null)
+  const { service, events, suggest } = fixture(t, async (raw) =>
+    JSON.parse(raw).model === m.MODEL
+      ? { receipt: metered, plan: { question: 'Which sample?', actions: [] }, finished: true }
+      : provider(),
+  )
+  await assert.rejects(service.manage({ session, limits: { ...limits, aiDayCents: 34 } }))
+  const r = await service.manage({ session, limits })
+  assert.equal(r.plan.question, 'Which sample?')
+  await service.flush()
+  assert.equal(events[0].operation, 'reminder.manage')
+  assert.equal(event(events[0], (_, fields) => fields).model, m.MODEL)
+  assert.doesNotMatch(JSON.stringify(events), /sample|Private/)
+  await suggest()
+  assert.equal(service.stats().charged, cost + receipt.cost)
+  assert.deepEqual(
+    { ...service.stats().management },
+    { requests: 1, charged: cost, committed: cost },
+  )
+  await assert.rejects(service.manage({ session, limits: { ...limits, aiCapCents: 35 } }))
+})

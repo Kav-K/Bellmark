@@ -4,7 +4,7 @@
 
 const { canText, destination, isSid, isVoice, usNotice } = require('./policy')
 const { bodyFor } = require('./templates')
-const { detailedText, smsParts, MAX_PARTS } = require('./content')
+const { detailedText, smsParts, MAX_PARTS, plainNote } = require('./content')
 const { check } = require('../shared/validation')
 
 function provider(config, fetchImpl = fetch) {
@@ -36,6 +36,7 @@ function provider(config, fetchImpl = fetch) {
   const usSms = smsEnabled && !!service && config.usSmsApproved === true
   // A generic-alert registration does not authorize URLs or personal notes.
   const detailsEnabled = smsEnabled && config.smsDetailsApproved === true
+  const notesEnabled = detailsEnabled || (smsEnabled && config.smsNotesApproved === true)
   const endpoint = 'https://api.twilio.com/2010-04-01/Accounts/' + account + '/'
   const auth = (sid, secret) => 'Basic ' + Buffer.from(sid + ':' + secret).toString('base64')
   const smsAuth = auth(smsKey, smsSecret),
@@ -141,7 +142,13 @@ function provider(config, fetchImpl = fetch) {
     const calls = isVoice(kind, channel)
     if (calls) check(Number.isInteger(slot) && slot >= 0 && slot < senders.length)
     if (!calls) check(smsEnabled && canText(to, usSms), usNotice, 409)
-    check(!content || (detailsEnabled && kind === 'sms' && !signup && !test))
+    check(
+      !content ||
+        ((detailsEnabled || (notesEnabled && plainNote(content.detail))) &&
+          kind === 'sms' &&
+          !signup &&
+          !test),
+    )
     const fixed = content
       ? detailedText(content.detail, content.at)
       : bodyFor(kind, code, channel, test, signup)
@@ -167,6 +174,7 @@ function provider(config, fetchImpl = fetch) {
     usSms,
     smsEnabled,
     detailsEnabled,
+    notesEnabled,
     query: (kind, sid, channel, slot, parts) => request(kind, sid, null, channel, slot, parts),
   }
 }

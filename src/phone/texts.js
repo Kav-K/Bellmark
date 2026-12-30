@@ -2,13 +2,13 @@
 
 // Only the dedicated, authenticated web form starts an SMS enrollment.
 // Neither a voice preference nor a carrier START keyword creates one.
-const { TEXT_CONSENT, DETAIL_CONSENT, valid } = require('./policy')
+const { TEXT_CONSENT, DETAIL_CONSENT, NOTE_CONSENT, valid } = require('./policy')
 const { zone, DT } = require('../reminders/time')
 const { MIN, SMS_WINDOW } = require('../shared/constants')
 const { id } = require('../shared/crypto')
 const { check, Problem, validId } = require('../shared/validation')
 
-function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled }) {
+function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled, notesEnabled }) {
   const { one, run, tx } = sql
   function off(ref, ph, reason) {
     run('UPDATE people SET sms=0 WHERE ref=? AND ph=?', ref, ph)
@@ -20,14 +20,13 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled }) {
   function permission({ ref, at }) {
     valid(ref)
     const now = clock()
-    if (!detailsEnabled || !Number.isSafeInteger(at) || at > now + 3000 || now - at > SMS_WINDOW)
+    if (!notesEnabled || !Number.isSafeInteger(at) || at > now + 3000 || now - at > SMS_WINDOW)
       return null
     const item = one(
-      `SELECT f.grant_id, s.zone FROM text_formats f JOIN text_signups s USING(ref)
-       JOIN people p USING(ref) WHERE f.ref=? AND f.policy=? AND f.granted<=?
+      `SELECT f.grant_id,f.policy, s.zone FROM text_formats f JOIN text_signups s USING(ref)
+       JOIN people p USING(ref) WHERE f.ref=? AND f.granted<=?
        AND s.enabled<=? AND p.sms=1 AND p.until>?`,
       ref,
-      DETAIL_CONSENT,
       at,
       at,
       now,
@@ -37,13 +36,18 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled }) {
       const hour = DT(ms, item.zone).hour
       if (hour < 8 || hour >= 21) return null
     }
-    return item.grant_id
+    if (item.policy === NOTE_CONSENT) return { notesOnly: true, grant: item.grant_id }
+    return detailsEnabled && item.policy === DETAIL_CONSENT ? item.grant_id : null
   }
   function writeFormat(ref, ph, details) {
     if (details) {
-      check(detailsEnabled && details === DETAIL_CONSENT, 'Detailed texts are unavailable.', 409)
-      run('INSERT OR REPLACE INTO text_formats VALUES(?,?,?,?)', ref, id(), clock(), DETAIL_CONSENT)
-      log(ref, ph, 'details-on:' + DETAIL_CONSENT)
+      check(
+        details === NOTE_CONSENT || (detailsEnabled && details === DETAIL_CONSENT),
+        'Detailed texts are unavailable.',
+        409,
+      )
+      run('INSERT OR REPLACE INTO text_formats VALUES(?,?,?,?)', ref, id(), clock(), details)
+      log(ref, ph, 'details-on:' + details)
     } else {
       run('DELETE FROM text_formats WHERE ref=?', ref)
       log(ref, ph, 'details-off')
@@ -51,7 +55,9 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled }) {
   }
   function format({ ref, details, confirm }) {
     valid(ref)
-    check(details === false || (details === DETAIL_CONSENT && confirm === true))
+    check(
+      details === false || ([DETAIL_CONSENT, NOTE_CONSENT].includes(details) && confirm === true),
+    )
     return tx(() => {
       const contact = one(
         'SELECT p.ph FROM people p JOIN text_signups s USING(ref) WHERE p.ref=? AND p.until>? AND p.sms=1 AND s.enabled IS NOT NULL',

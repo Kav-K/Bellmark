@@ -4,6 +4,7 @@
 // Use its actual hold for the last request. A nonzero balance can still
 // be too small to safely admit another request.
 const { CENT, HOLD, enabled } = require('./policy')
+const { HOLD: manageHold } = require('./management')
 const usd = (n) => '$' + (n / 1e9).toFixed(n % 10000000 === 0 ? 2 : 5)
 function timeCapacity(limits, stats, personal) {
   const rows = [],
@@ -14,8 +15,7 @@ function timeCapacity(limits, stats, personal) {
       flag('critical', 'timeService', 'Time service unavailable. Local times still work.')
     return { rows, alerts }
   }
-  if (stats.review)
-    flag('full', 'timePricing', 'Check the OpenAI rate. Time suggestions have stopped.')
+  if (stats.review) flag('full', 'timePricing', 'Check the OpenAI rate. AI requests have stopped.')
   if (stats.cooling) flag('warn', 'timeCooling', 'OpenAI time suggestions are temporarily paused.')
   if (stats.unknown)
     flag(
@@ -25,11 +25,22 @@ function timeCapacity(limits, stats, personal) {
     )
   if (stats.pending > stats.running)
     flag('warn', 'timeAccounting', 'Time receipts are waiting for the cost ledger.')
+  if (
+    stats.management &&
+    enabled(limits) &&
+    Math.min(limits.aiCapCents * CENT - stats.committed, limits.aiDayCents * CENT - stats.day) <
+      manageHold
+  )
+    flag(
+      'critical',
+      'managementBudget',
+      'Insufficient budget for /manage. Local scheduling still works.',
+    )
   for (const [key, label, used] of [
     ['aiDayCents', 'AI budget · 24 hours', stats.day],
     ['aiCapCents', 'AI budget · lifetime', stats.committed],
-    ['allAi', 'Time requests across Bellmark', stats.recent],
-    ['ai', 'Most time requests for one person', personal],
+    ['allAi', 'AI requests across Bellmark', stats.recent],
+    ['ai', 'Most AI requests for one person', personal],
   ]) {
     const money = key.endsWith('Cents'),
       fmt = money ? usd : String

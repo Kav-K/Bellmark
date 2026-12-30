@@ -3,6 +3,8 @@
 // Drain leased deliveries and sweep stale data. Check the lease again before sending.
 
 const { setTimeout: later } = require('node:timers/promises')
+const { plainNote } = require('../phone/content')
+const { mornings } = require('./briefing')
 function scheduler(planner, discord, phone) {
   const active = new Set()
   let sweeping = false,
@@ -31,10 +33,13 @@ function scheduler(planner, discord, phone) {
             const reminder = planner.read(job.uid, job.rid, job.version)
             const { src, note } = planner.details(reminder)
             const important = !!reminder.important
-            delivery.grant = grant
-            delivery.detail = src
+            const detail = src
               ? { src, important }
               : { note, important, zone: reminder.zone, rule: reminder.rule }
+            if (!grant.notesOnly || plainNote(detail)) {
+              delivery.grant = grant.notesOnly ? grant.grant : grant
+              delivery.detail = detail
+            }
           }
         }
         if (planner.isCurrent(job)) state = await phone.send(delivery)
@@ -84,6 +89,7 @@ function scheduler(planner, discord, phone) {
         }
       }
       await discord.clean()
+      if (!stopping) await mornings(planner, discord)
     } finally {
       sweeping = false
     }

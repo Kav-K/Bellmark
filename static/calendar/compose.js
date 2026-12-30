@@ -329,7 +329,7 @@ submit('form', async () => {
         phone: $('use-phone').checked,
       }
   if (!input.when) throw Error('Choose a time.')
-  const result = item
+  let result = item
     ? await api('change', {
         id: item.id,
         version: item.version,
@@ -338,6 +338,28 @@ submit('form', async () => {
         ...input,
       })
     : await api('create', { draft: token, input, expectedZone, once: (working.once ??= once()) })
+  if (result.duplicate) {
+    if (read !== working?.read || change !== working.change) return
+    const d = result.duplicate
+    if (
+      !window.confirm(
+        'You already have “' +
+          d.note +
+          '” at ' +
+          format(d.due, { dateStyle: 'medium', timeStyle: 'short' }) +
+          '. Schedule both?',
+      )
+    )
+      return
+    result = await api('create', {
+      draft: token,
+      input,
+      expectedZone,
+      once: working.once,
+      keepBoth: d.mark,
+    })
+    if (result.duplicate) throw Error('Your list changed. Check again before saving.')
+  }
   $('compose').close()
   resetFinder()
   chosen = ''

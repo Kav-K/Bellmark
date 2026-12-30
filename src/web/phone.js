@@ -3,7 +3,7 @@
 // Validate phone actions after the web session and CSRF checks. Send only an opaque phone reference to the broker.
 
 const { textAllowed } = require('../reminders/limits')
-const { TEXT_CONSENT, DETAIL_CONSENT } = require('../phone/policy')
+const { TEXT_CONSENT, DETAIL_CONSENT, NOTE_CONSENT } = require('../phone/policy')
 const { DAY } = require('../shared/constants')
 const { Problem, check, dict } = require('../shared/validation')
 
@@ -31,7 +31,11 @@ async function phoneAction({
   if (route === '/api/phone/format') {
     dict(body, ['details', 'confirm'])
     if (body.details !== false) {
-      check(body.details === DETAIL_CONSENT && body.confirm === true, 'Choose a text format.', 409)
+      check(
+        [DETAIL_CONSENT, NOTE_CONSENT].includes(body.details) && body.confirm === true,
+        'Choose a text format.',
+        409,
+      )
       check(
         preferences.installed && preferences.enabled && textAllowed(limits),
         'Text reminders are paused.',

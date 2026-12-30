@@ -3,7 +3,7 @@
 // One-time tests require confirmation. Scheduled calls also check consent, freshness and local quiet hours.
 
 const { valid } = require('./policy')
-const { detailedText, smsParts } = require('./content')
+const { detailedText, smsParts, plainNote } = require('./content')
 const { DT } = require('../reminders/time')
 const { CALL_WINDOW, BUSY_CALL_WINDOW, SMS_WINDOW, PHONE_FRESH } = require('../shared/constants')
 const { Spacing } = require('./budget')
@@ -64,10 +64,11 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch, permis
         const channel = kind === 'call' ? 'voice' : 'sms'
         // Re-read the enrollment inside this reservation. A stale grant
         // can never move its payload to a new or opted-out recipient.
-        const content =
-          kind === 'sms' && validId(grant) && permission({ ref, at }) === grant
-            ? { detail, at }
-            : null
+        const scope = kind === 'sms' && validId(grant) ? permission({ ref, at }) : null
+        const authorized = scope?.notesOnly
+          ? scope.grant === grant && plainNote(detail)
+          : !!scope && scope === grant
+        const content = authorized ? { detail, at } : null
         const parts = content ? smsParts(detailedText(detail, at)) : 1
         const slot = reserve({
           kind,

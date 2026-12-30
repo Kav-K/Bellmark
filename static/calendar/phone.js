@@ -57,8 +57,12 @@ function textPlan(at, allowed, jump = false) {
   const contents = !phone.detailed
     ? ''
     : jump
-      ? ' Includes the Discord link.'
-      : ' Includes your note and schedule.'
+      ? phone.notesRequested
+        ? ' Generic alert for saved messages.'
+        : ' Includes the Discord link.'
+      : phone.notesRequested
+        ? ' Includes your note and schedule unless a link or number is detected.'
+        : ' Includes your note and schedule.'
   return (
     (ready === at ? 'Text at ' : 'Text queued until at least ') +
     callTime(ready, zone) +
@@ -286,10 +290,32 @@ function drawTexts(keepInput = false) {
   visible('text-choices', shown)
   if (!shown) return
   const available = !!(p.smsAvailable && l.phone && l.sms && m.enabled && m.installed)
-  const canChoose = !!(p.detailsAvailable && !p.smsPending && (available || p.detailed))
+  // Existing subscribers can save a notes-only preference while review
+  // is pending. It never opts the person into Discord links.
+  const notesOnly = !!p.sms && (!p.detailsAvailable || p.notesRequested)
+  const canChoose = !!(
+    (p.detailsAvailable || notesOnly) &&
+    !p.smsPending &&
+    (available || p.detailed || p.notesRequested)
+  )
+  txt(
+    'text-mode-title',
+    notesOnly ? 'Include my typed reminder and time' : 'Include details in my texts',
+  )
+  txt(
+    'text-disclosure',
+    (notesOnly
+      ? (p.notesAvailable
+          ? ''
+          : 'Pending carrier review. Until approved, you’ll keep getting generic alerts. ') +
+        'When available, send my typed note and schedule, including reminders already set. Saved messages and possible links or phone numbers get generic alerts. '
+      : 'Send a Discord link for saved messages, or my note and schedule for other reminders. This includes alerts I’ve already set. ') +
+      'Twilio and my carrier can see these details. They may appear on my lock screen. Long texts may use several SMS segments.',
+  )
   visible('text-mode', canChoose)
   visible('save-format', canChoose && p.sms)
-  if (!keepInput || !canChoose) $('text-detail').checked = !!(canChoose && p.detailed)
+  if (!keepInput || !canChoose)
+    $('text-detail').checked = !!(canChoose && (p.detailed || p.notesRequested))
   if (canChoose && p.sms) textFormatChanged()
   visible('text-form', available && !p.sms && !p.smsPending)
   visible('text-off', p.sms || p.smsPending)
@@ -300,7 +326,9 @@ function drawTexts(keepInput = false) {
       ? available
         ? p.detailed
           ? 'Text reminders include details.'
-          : 'Text reminders are on.'
+          : p.notesRequested
+            ? 'Notes requested. Alerts stay generic pending carrier review.'
+            : 'Text reminders are on. Alerts are generic.'
         : 'You’re subscribed. Text delivery is paused.'
       : !available
         ? 'Text signup is paused.'
@@ -326,11 +354,15 @@ function drawTexts(keepInput = false) {
 }
 function textFormatChanged() {
   if (!data?.phone) return
-  $('save-format').disabled = $('text-detail').checked === !!data.phone.detailed
+  $('save-format').disabled =
+    $('text-detail').checked === !!(data.phone.detailed || data.phone.notesRequested)
 }
 $('text-detail').onchange = textFormatChanged
 function textFormat() {
-  return data.phone?.detailsAvailable && $('text-detail').checked ? 'bellmark-details-v1' : false
+  if (!$('text-detail').checked) return false
+  if (data.phone?.sms && (!data.phone.detailsAvailable || data.phone.notesRequested))
+    return 'bellmark-notes-v1'
+  return data.phone?.detailsAvailable ? 'bellmark-details-v1' : false
 }
 on('save-format', (e) =>
   run(e.currentTarget, async () => {
@@ -345,7 +377,9 @@ on('save-format', (e) =>
     flash(
       data.phone.detailed
         ? 'Your upcoming texts will include details.'
-        : 'Your upcoming texts will be generic.',
+        : data.phone.notesRequested
+          ? 'Preference saved. Alerts stay generic pending carrier review.'
+          : 'Your upcoming texts will be generic.',
     )
   }).finally(textFormatChanged),
 )

@@ -2,6 +2,7 @@
 
 // Suggestions are ephemeral. No scheduling, DM, text or call is possible
 // until the owner clicks an exact choice under their current installation.
+const { duplicate } = require('../reminders/duplicates')
 const { preview, fallback } = require('../reminders/interpretation')
 const { options } = require('../reminders/time')
 const { eligible, automatic, available, classifyError, interpret } = require('../assistant/access')
@@ -29,6 +30,35 @@ function timeFlow(p, uid) {
     if (nap) return confirm(p, uid, p.change(uid, { ...nap, action: 'snooze', when }), 'Snoozed')
     if (edit)
       return confirm(p, uid, p.change(uid, { ...args, ...edit, action: 'edit' }), 'Rescheduled')
+    const match = duplicate(p, uid, args, src)
+    if (match && draft.keepBoth !== match.other.id + ':' + match.other.version) {
+      if (token) p.readDraft(uid, token, true)
+      const { other, time } = match
+      const key = p.draft(uid, {
+        src,
+        input: args,
+        keepBoth: other.id + ':' + other.version,
+        picks: [{ exact: time.exact, due: time.due, rule: time.rule, zone: time.zone }],
+      })
+      return response(
+        '**You may already have this reminder**\n' +
+          clip(plain(other.note), 220) +
+          ' · <t:' +
+          Math.floor(other.due / 1000) +
+          ':F>\nNew time · ' +
+          time.date +
+          ' · ' +
+          time.clock +
+          '\nNothing added yet.',
+        [
+          row(
+            btn('Keep existing', 'discard:' + key, 1),
+            btn('Schedule both', 'pick:' + key + ':0'),
+            btn('My reminders', 'list:0'),
+          ),
+        ],
+      )
+    }
     return confirm(
       p,
       uid,
@@ -169,6 +199,7 @@ function timeFlow(p, uid) {
   }
   function choose(action, key, index) {
     const draft = p.readDraft(uid, key)
+    check(!draft.management, 'Use the buttons in /manage.')
     if (action === 'discard') {
       p.readDraft(uid, key, true)
       return response('Draft discarded. Your reminders are unchanged.')

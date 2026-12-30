@@ -56,12 +56,13 @@ function createAccounts({ sql, v: storage, clock, access }) {
       enabled: !suspended && !!account.enabled,
       installed: !!account.installed,
       dmState: account.dmState,
+      briefing: one('SELECT hour FROM morning WHERE uid=?', uid)?.hour ?? null,
       timeHelp: !one('SELECT 1 FROM manual_time_help WHERE uid=?', uid),
     }
   }
   function preferences(uid, input) {
     access.guard(uid)
-    dict(input, ['zone', 'follow', 'callDelay', 'enabled', 'timeHelp'])
+    dict(input, ['zone', 'follow', 'callDelay', 'enabled', 'timeHelp', 'briefing'])
     const row = member(uid)
     const timeZone = input.zone !== undefined ? zone(input.zone) : row.zone
     const follow = input.follow ?? row.follow,
@@ -72,7 +73,19 @@ function createAccounts({ sql, v: storage, clock, access }) {
     )
     const enabled = bool(input.enabled, row.enabled)
     const timeHelp = bool(input.timeHelp, row.timeHelp)
+    const hour = input.briefing === undefined ? row.briefing : input.briefing
+    check(
+      hour === null ||
+        (Number.isInteger(hour) && hour >= 5 && hour <= 11 && timeZone && row.installed),
+      'Set a time zone and choose a morning hour from 5 to 11.',
+    )
     return tx(() => {
+      if (hour !== row.briefing || (timeZone !== row.zone && hour !== null))
+        run(
+          'INSERT INTO morning(uid,hour) VALUES (?,?) ON CONFLICT(uid) DO UPDATE SET hour=excluded.hour,checked=0',
+          uid,
+          hour,
+        )
       // Update future reminders only. A change after the due time must never revive a call.
       if (delay !== row.callDelay) {
         const offset = delay * MIN
