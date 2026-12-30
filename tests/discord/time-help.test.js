@@ -81,7 +81,7 @@ test('a message reminder strips source content and metadata before AI and preser
 })
 test('one-line commands, personal wording and manual-only settings show the time before a request', async (t) => {
   const { slash, p, uid, calls, press, dispatch, cmd } = clockRig(t)
-  const raw = dispatch(2, cmd({ thing: 'Review proofs after lunch next Tuesday' }))
+  const raw = dispatch(2, cmd({ thing: 'Review proofs a little after lunch next Tuesday' }))
   assert.match(raw.data.content, /after lunch next Tuesday/)
   assert.doesNotMatch(raw.data.content, /Review proofs/)
   assert.ok(option(raw, 'assist'))
@@ -137,7 +137,7 @@ test('snooze and reschedule suggestions leave the existing item untouched until 
   assert.equal(second.exact, '2027-01-05T15:00:00')
   const change = press('move:' + second.id + ':' + second.version)
   const moved = await form(change.data.custom_id, {
-    when: 'halfway through next Wednesday afternoon',
+    when: 'a little after lunch next Wednesday',
     note: 'Revised title',
     repeat: 'weekly',
   }).finish()
@@ -246,4 +246,31 @@ test('a preference change mid-response requires a fresh decision', async (t) => 
   assert.match(response.data.content, /settings changed/)
   assert.equal(pick(response), undefined)
   assert.equal(x.p.list(x.uid).length, 0)
+})
+
+test('a date selected in autocomplete cannot roll over when the command arrives late', (t) => {
+  const { dispatch, slash, p, uid, calls, advance } = clockRig(t)
+  const r = dispatch(4, {
+    name: 'remind',
+    options: [{ name: 'when', value: 'today at midnight', focused: true }],
+  })
+  const { value } = r.data.choices[0]
+  assert.equal(value, '2026-12-31T00:00:00')
+  advance(489 * MIN)
+  const response = slash(value)
+  assert.equal(response.data.flags, 64)
+  assert.match(response.data.content, /future time|past|passed|different time/i)
+  assert.equal(p.list(uid).length, 0)
+  assert.equal(calls.length, 0)
+})
+test('shared daypart estimates in Discord remain drafts until selected and use no model', (t) => {
+  const { dispatch, p, uid, cmd, calls, press } = clockRig(t)
+  const raw = dispatch(2, cmd({ thing: 'Review notes halfway through next Tuesday afternoon' }))
+  assert.equal(p.list(uid).length, 0)
+  assert.match(raw.data.embeds[0].fields[0].value, /3:00 PM EST/)
+  assert.match(press(pick(raw)).data.content, /Scheduled/)
+  const [item] = p.list(uid)
+  assert.equal(item.note, 'Review notes')
+  assert.equal(item.due, Date.parse('2027-01-05T20:00:00Z'))
+  assert.equal(calls.length, 0)
 })

@@ -1,5 +1,6 @@
 'use strict'
 
+const { accountUsage } = require('./usage')
 const { createLines } = require('./lines')
 const { createTexts } = require('./texts')
 const { createBudget } = require('./budget')
@@ -72,6 +73,7 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     one,
     clock,
     profile,
+    usage: (data) => accountUsage(sql, clock(), data),
     request,
     verify,
     consent,

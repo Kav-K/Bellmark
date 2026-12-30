@@ -11,11 +11,11 @@ const { test } = require('node:test'),
   assert = require('node:assert/strict'),
   http = require('node:http'),
   crypto = require('node:crypto')
-async function rig(t) {
+async function rig(t, gate) {
   let now = Date.parse('2026-12-30T15:00:00Z')
   const key = crypto.randomBytes(32),
     p = planner(':memory:', key, () => now)
-  const owner = {
+  const owner = gate || {
     middleware: (req, res, next) => {
       res.statusCode = 401
       res.end()
@@ -104,7 +104,7 @@ async function rig(t) {
       r.end(buf)
     })
   }
-  async function login() {
+  async function login(restricted = false) {
     const r = await req('/connect')
     assert.equal(r.code, 303)
     const url = new URL(r.location)
@@ -123,7 +123,8 @@ async function rig(t) {
     assert.match(token, /HttpOnly; Secure; SameSite=Strict/)
     const Cookie = token.split(';')[0]
     const me = (await req('/api/me', 'GET', undefined, { Cookie })).obj()
-    assert.ok(me.preferences.installed)
+    if (restricted) assert.equal(me.suspended, true)
+    else assert.ok(me.preferences.installed)
     assert.ok(!JSON.stringify(me).includes(person))
     return { Cookie, Origin: ORIGIN, 'X-Bellmark-CSRF': me.csrf }
   }
@@ -431,4 +432,112 @@ test('signing out during a suggestion hides its response and preserves the empty
   assert.equal(reply.code, 401)
   assert.doesNotMatch(reply.body, /2027-01-05/)
   assert.equal(p.list(uid).length, 0)
+})
+
+test('suspending and restoring invalidate old sessions while opt-out and erasure stay accessible', async (t) => {
+  const { p, uid, login, req, tel } = await rig(t)
+  const normal = await login()
+  const me = async (h) => (await req('/api/me', 'GET', undefined, h)).obj()
+  const set = (action) => {
+    const { handle, version } = p.access.read(uid)
+    return p.access.moderate({ handle, version, action }, 'monitor')
+  }
+  const route = '/api/owner/users'
+  assert.equal(
+    (await req(route, 'POST', { action: 'list', page: 1, filter: 'all' }, normal)).code,
+    401,
+  )
+  let removed = 0
+  tel.remove = async (ref) => {
+    assert.equal(ref, p.phoneRef(uid))
+    removed++
+    return {}
+  }
+  set('suspend')
+  assert.deepEqual(await me(normal), { authenticated: false })
+  assert.equal((await req('/api/preferences', 'POST', { zone: 'UTC' }, normal)).code, 401)
+  const limited = await login(true)
+  assert.deepEqual(await me(limited), {
+    authenticated: true,
+    suspended: true,
+    csrf: limited['X-Bellmark-CSRF'],
+  })
+  for (const path of [
+    'test',
+    'preview',
+    'preferences',
+    'time-suggestions',
+    'create',
+    'phone/code',
+    'phone/choices',
+    'phone/test',
+  ]) {
+    const r = await req('/api/' + path, 'POST', {}, limited)
+    assert.equal(r.code, 403, path)
+    assert.match(r.obj().error, /suspended/)
+  }
+  assert.equal((await req('/api/phone/remove', 'POST', {}, limited)).code, 200)
+  assert.equal(removed, 1)
+  set('restore')
+  assert.deepEqual(await me(limited), { authenticated: false })
+  assert.deepEqual(await me(normal), { authenticated: false })
+  const fresh = await login()
+  assert.equal((await me(fresh)).authenticated, true)
+  set('suspend')
+  const again = await login(true)
+  assert.equal((await req('/api/delete', 'POST', { confirm: true }, again)).code, 200)
+  assert.equal(removed, 2)
+  assert.equal(p.access.read(uid), undefined)
+  assert.deepEqual(await me(again), { authenticated: false })
+})
+test('the website gives the same editable local hour on preview and reschedule', async (t) => {
+  const { login, req } = await rig(t)
+  const h = await login()
+  assert.equal((await req('/api/preferences', 'POST', { zone: 'America/Toronto' }, h)).code, 200)
+  const body = { when: 'halfway through next Tuesday afternoon', rule: 'once' }
+  const r = (await req('/api/preview', 'POST', body, h)).obj()
+  assert.equal(r.exact, '2027-01-05T15:00:00')
+  assert.equal(r.estimate, true)
+  assert.deepEqual((await req('/api/time-suggestions', 'POST', body, h)).obj().choices, [r])
+})
+
+test('the users endpoint rechecks the owner session after profile lookup and never exposes private data on logout', async (t) => {
+  let active = true
+  const gate = {
+    middleware(req, res, next) {
+      req.ownerAccess = { authenticated: true, active: () => active }
+      next()
+    },
+  }
+  const { req, gw, p } = await rig(t, gate)
+  const id = p.enter('220000000000000007', true)
+  p.preferences(id, { zone: 'America/Toronto' })
+  p.create(id, { when: 'in 1h', note: 'Never in the directory' })
+  gw.lookup = async () => ({ display: 'Test account', username: 'example' })
+  const url = '/api/owner/users'
+  const list = { action: 'list', page: 1, filter: 'all' }
+  assert.equal((await req(url)).code, 405)
+  const r = await req(url, 'POST', list)
+  assert.equal(r.code, 200)
+  assert.match(r.header['cache-control'], /no-store/)
+  assert.equal(r.obj().accounts[0].username, 'example')
+  assert.doesNotMatch(r.body, /Never in the directory|220000000000000007/)
+  const { handle, version } = r.obj().accounts[0]
+  assert.equal(
+    (await req(url, 'POST', { action: 'suspend', handle, version })).obj().suspended,
+    true,
+  )
+  assert.equal((await req(url, 'POST', { action: 'restore', handle, version })).code, 409)
+  assert.equal(
+    (await req(url, 'POST', { action: 'restore', handle, version: version + 1 })).obj().suspended,
+    false,
+  )
+  p.enter('220000000000000008', true)
+  gw.lookup = async () => {
+    active = false
+    return { display: 'Late account', username: 'forbidden' }
+  }
+  const late = await req(url, 'POST', list)
+  assert.equal(late.code, 401)
+  assert.doesNotMatch(late.body, /forbidden|example/)
 })

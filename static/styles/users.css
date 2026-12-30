@@ -1,0 +1,284 @@
+/* Keep a short path to the first user on a narrow screen. */
+@media (max-width: 550px) {
+  main {
+    padding-top: 21px;
+  }
+  .top {
+    position: relative;
+  }
+  .top h1 {
+    font-size: 2.1rem;
+  }
+  .top p {
+    margin-bottom: 0;
+  }
+  .top #refresh {
+    position: absolute;
+    top: -2px;
+    right: 0;
+    padding: 0.46rem 0.8rem;
+    font-size: 0.92rem;
+  }
+  #status {
+    font-size: 0.84rem;
+    padding: 6px 0 10px;
+  }
+  #owner-views:not([hidden]) {
+    margin-bottom: 1.1rem;
+  }
+  #users .directory-heading {
+    gap: 0.6rem;
+  }
+  #users h2 {
+    font-size: 1.26rem;
+  }
+  #users-total {
+    font-size: 0.84rem;
+  }
+  #users #users-filter {
+    font-size: 0.94rem;
+    padding: 0.6rem 0.26rem;
+    width: 132px;
+  }
+}
+#owner-views:not([hidden]) {
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid #bbcfc1;
+  gap: 1.5rem;
+  margin-bottom: 1.6rem;
+}
+#owner-views button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 9px 0;
+  border-radius: 0;
+  background: none;
+  color: #567168;
+  font-size: 1rem;
+  font-weight: 610;
+}
+#owner-views button[aria-pressed='true'] {
+  color: #123e34;
+  border-color: #1a594b;
+}
+#owner-views button:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.directory-heading,
+.user-head,
+#users-pager:not([hidden]),
+#account-confirm > div {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.directory-heading h2,
+#account-confirm h2 {
+  margin: 0;
+}
+#users-total {
+  margin: 0.25rem 0 0;
+}
+#users-filter {
+  padding: 0.65rem 0.8rem;
+  max-width: 100%;
+  border: 1px solid #afc0b7;
+  background: #fff;
+  border-radius: 9px;
+  font: inherit;
+  color: #21463c;
+}
+#users-pager:not([hidden]) {
+  padding: 0.6rem 0;
+  justify-content: center;
+  font-size: 0.93rem;
+}
+#users-status:empty {
+  display: none;
+}
+#users-status:not(:empty) {
+  border-left: 3px solid #40825c;
+  padding: 0.2rem 0.7rem;
+  color: #21463c;
+}
+.user-card {
+  padding: 1.5rem;
+  margin: 1rem 0;
+  border: 1px solid #d6dfd6;
+  border-radius: 18px;
+  background: #fff;
+}
+.user-head {
+  justify-content: flex-start;
+  gap: 0.75rem;
+}
+.user-head > div {
+  min-width: 0;
+  flex: 1 1 170px;
+  overflow-wrap: anywhere;
+}
+.user-head h3 {
+  font-size: 1.28rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  letter-spacing: -0.02em;
+}
+.user-head small span {
+  font-family: ui-monospace, monospace;
+}
+.account-state {
+  color: #285f4c;
+  font-size: 0.85rem;
+  font-weight: 640;
+}
+.account-state::before {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+  content: '';
+}
+.account-state.stopped {
+  color: #8a311f;
+}
+.user-head button {
+  font-size: 0.92rem;
+  padding: 0.55rem 0.9rem;
+}
+.user-head button.suspend {
+  color: #8a311f;
+  border-color: #d9b6ab;
+}
+.suspend:hover {
+  background: #fff2e9;
+}
+.user-card dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.1rem 2rem;
+  font-variant-numeric: tabular-nums;
+  margin: 1.4rem 0;
+}
+.user-card dl > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.user-card dt,
+.user-card dd span {
+  font-size: 0.88rem;
+  color: #4f655c;
+}
+.user-card dd {
+  margin: auto 0 0;
+}
+.user-card dd strong {
+  font-size: 1.3rem;
+}
+.user-card progress {
+  margin: 0.3rem 0 0;
+  height: 0.45rem;
+  border: 0;
+  background: #ecf1ec;
+  border-radius: 12px;
+  overflow: hidden;
+  appearance: none;
+  --ink: #277562;
+}
+.user-card progress::-webkit-progress-bar {
+  background: #ecf1ec;
+}
+.user-card progress::-webkit-progress-value {
+  background: var(--ink);
+}
+.user-card progress::-moz-progress-bar {
+  background: var(--ink);
+}
+.user-card .nearing progress {
+  --ink: #b1571d;
+}
+.user-card .nearing dd strong {
+  color: #974515;
+}
+.user-card .reached progress {
+  --ink: #a73220;
+}
+.user-card .reached dd strong {
+  color: #9d2c17;
+}
+.user-card .off progress {
+  opacity: 0.5;
+}
+.user-card details {
+  border-top: 1px solid #dee6df;
+  margin: 0;
+  padding-top: 0.8rem;
+}
+.user-card summary {
+  color: #245345;
+  font-weight: 600;
+  font-size: 0.93rem;
+}
+#account-confirm {
+  max-width: min(92vw, 450px);
+  width: 100%;
+  padding: 1.6rem;
+  border: 1px solid #d3dcd4;
+  color: inherit;
+  background: #fffefa;
+  border-radius: 18px;
+  box-shadow: 0 14px 80px #172f2a26;
+}
+#account-confirm::backdrop {
+  background: #0f272069;
+}
+#account-confirm bdi {
+  display: block;
+  overflow-wrap: anywhere;
+  font-weight: 620;
+  color: #164d40;
+  margin: 0.25rem 0 0.75rem;
+}
+#account-confirm > div {
+  margin-top: 1.4rem;
+}
+#account-apply {
+  color: white;
+  background: #164d40;
+  border-color: transparent;
+}
+#account-apply.suspend {
+  background: #8c331d;
+}
+@media (max-width: 680px) {
+  .user-card {
+    padding: 1rem;
+  }
+  .user-card dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.1rem;
+  }
+  .user-head > div {
+    flex: 1 0 100%;
+  }
+  .user-head button {
+    margin-left: auto;
+  }
+  #account-confirm {
+    padding: 1.1rem;
+  }
+  #account-confirm > div {
+    gap: 0.6rem;
+  }
+  #account-confirm button {
+    flex: 1 0 auto;
+  }
+}

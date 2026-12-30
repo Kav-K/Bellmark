@@ -24,6 +24,7 @@ async function start() {
     if (!dest && d?.until > Date.now() && valid.test(d.dest)) dest = d.dest
     sessionStorage.removeItem('bellmark-return')
   } catch {}
+  if (data.suspended) return
   setupNext = !data.preferences.zone
   if (dest === '#settings') return navigate('settings')
   navigate('list', false)

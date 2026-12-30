@@ -79,7 +79,7 @@ Both owner surfaces share the same [capacity calculations](../src/web/capacity.j
 
 The worker can check the call lease without decrypting the reminder. It sends an opaque phone reference, a job ID, kind, scheduled time and limits across a [private socket](../src/shared/rpc.js). The [broker](../src/phone/store.js) owns the phone key and the [separate phone database](../src/phone/schema.sql). [Delivery](../src/phone/delivery.js) checks current consent and freshness. [Budget](../src/phone/budget.js) reserves funds before sending anything to [Twilio](../src/phone/twilio.js). [Fixed templates](../src/phone/templates.js) handle all calls, confirmation texts and generic alerts. Only the optional SMS flow above can share details.
 
-An uncertain submission retains its reservation. [Reconciliation](../src/phone/receipts.js) checks known provider receipts without resubmitting the call. [Billing](../src/phone/billing.js) exports provider usage through the deployment's accounting adapter. The private [limits interface](../src/web/admin.js) reports aggregates. Verification is always by voice.
+An uncertain submission retains its reservation. [Reconciliation](../src/phone/receipts.js) checks known provider receipts without resubmitting the call. [Billing](../src/phone/billing.js) exports provider usage through the deployment's accounting adapter. The private [limits interface](../src/web/admin.js) reports aggregates. Its separately requested [directory](../src/web/directory.js) is described below. Verification is always by voice.
 
 ## Calendar and cleanup
 
@@ -87,3 +87,12 @@ An uncertain submission retains its reservation. [Reconciliation](../src/phone/r
 - [Drafts](../src/reminders/drafts.js) expire and are scoped to one account. The browser receives an opaque reference when finishing a Discord form on the web.
 - [Signed revocation events](../src/discord/events.js) and account deletion trigger [local removal](../src/reminders/retention.js). Pending phone cleanup remains queued until the broker acknowledges it. See the [privacy policy](../static/pages/privacy.html) for retention periods and external providers.
 - [Runtime measurements](../src/shared/runtime.js) report what each service observed. [Verification](../VERIFY.md) explains how to check the signed archive independently and what a server can still conceal.
+
+## Owner access to accounts
+
+The two websites share the Users view. A request requires the content-editor session, a same-origin POST and a CSRF token. No account list is attached to the aggregate overview, usage ledger, public build record or a Discord sign-in. Monitor’s website uses the private socket action `users` separately from `read` and `save`. Signed device credentials do not authorize this web action.
+
+- [Directory](../src/web/directory.js) lists up to 12 members per page. Each account has a random handle that is replaced on a new installation. Only existing accounts selected by the scheduler can be resolved with Discord’s [Get User](https://docs.discord.com/developers/resources/user#get-user) endpoint. Names expire from memory in five minutes. The interaction handler still discards the selected message and the author’s profile.
+- [Usage](../src/phone/usage.js) returns counts for opaque phone references in request order. An unavailable count stays unknown. Account attempts include verification, test calls and signup texts. A number used with multiple accounts can reach its separate limit earlier. A follow-up figure is the maximum attempted on one current reminder. A reminder DM counts when admitted. Retries do not spend another DM.
+- [Access control](../src/reminders/access.js) checks the handle and version in one transaction and is independent of personal pause settings. Changes invalidate sessions and draft choices. The queue checks access again before a handoff. An already submitted request can finish. A restore permits future occurrences and never replays skipped ones. Signed Discord revocation and self-removal continue to work. A keyed abuse marker can carry a suspension across a reinstall within the existing 24-hour abuse window.
+- Run `node --test tests/web/directory.test.js tests/web/web.test.js tests/web/owner.test.js` with simulated Discord and carrier data.

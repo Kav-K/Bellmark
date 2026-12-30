@@ -4,9 +4,10 @@
 
 const { DAY } = require('../shared/constants')
 
-function createRetention({ sql, clock, inc, get, claim }) {
+function createRetention({ sql, clock, inc, get, claim, beforeRemoval }) {
   const { one, all, run, tx } = sql
   function erase(uid) {
+    beforeRemoval(uid)
     run('INSERT OR REPLACE INTO erase_phone VALUES(?,?)', uid, clock())
     run('DELETE FROM members WHERE uid=?', uid)
     inc('deletedAccounts')
@@ -37,6 +38,7 @@ function createRetention({ sql, clock, inc, get, claim }) {
         'SELECT uid FROM members WHERE seen<? AND NOT EXISTS(SELECT 1 FROM reminders WHERE uid=members.uid) LIMIT 100',
         now - 180 * DAY,
       )) {
+        beforeRemoval(uid)
         run('INSERT OR IGNORE INTO erase_phone VALUES(?,?)', uid, now)
         run('DELETE FROM members WHERE uid=?', uid)
       }

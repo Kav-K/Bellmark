@@ -1,7 +1,8 @@
 'use strict'
 
-// One policy store serves both owner interfaces. The Monitor socket returns aggregates only.
+// One policy store serves both owner interfaces. Only the dedicated users action resolves names.
 
+const { directory } = require('./directory')
 const { capacity } = require('./capacity')
 const { rpc } = require('../shared/rpc')
 
@@ -20,6 +21,7 @@ function monitorState(state) {
   return { ...state, spec, expandedSpec: state.spec }
 }
 function admin(planner, discord, phoneClient) {
+  const users = directory(planner, discord, phoneClient)
   const readState = async () => {
     const [phone, assistant] = await Promise.all([
       phoneClient.summary().catch(() => null),
@@ -35,7 +37,9 @@ function admin(planner, discord, phoneClient) {
   return {
     readState,
     edit,
+    users,
     monitor: rpc({
+      users: (body) => users(body, 'monitor'),
       read: async () => monitorState(await readState()),
       save: async (body) => monitorState(await edit(body, 'monitor')),
     }),

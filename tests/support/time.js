@@ -8,7 +8,7 @@ const { intake } = require('../../src/discord/intake')
 const member = '220000000000000001',
   other = '220000000000000002'
 const limits = { ai: 150, allAi: 20000, aiDayCents: 500, aiCapCents: 2500 }
-const phrase = 'halfway through next Tuesday afternoon'
+const phrase = 'a little after lunch next Tuesday'
 const answer = (at = '2027-01-05T15:00', repeat = 'once') => ({
   status: 'answer',
   times: [{ at, repeat, approximate: true }],

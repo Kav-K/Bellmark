@@ -6,7 +6,7 @@ const { zone } = require('./time')
 const { HOUR, MIN } = require('../shared/constants')
 const { bool, check, dict, validSnow } = require('../shared/validation')
 
-function createAccounts({ sql, v: storage, clock }) {
+function createAccounts({ sql, v: storage, clock, access }) {
   const { one, run, tx } = sql
   const uidFor = (discordId) => {
     check(validSnow(discordId), 'Discord account required.', 401)
@@ -34,6 +34,7 @@ function createAccounts({ sql, v: storage, clock }) {
       )
     else if ((installed && !old.installed) || now - old.seen > HOUR)
       run('UPDATE members SET seen=?,installed=max(?,installed) WHERE uid=?', now, +installed, uid)
+    if (!old) access.onJoin(uid)
     if (granted)
       run('INSERT INTO grants VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET at=excluded.at', uid, now)
     return uid
@@ -46,17 +47,20 @@ function createAccounts({ sql, v: storage, clock }) {
   function member(uid) {
     const account = get(uid)
     check(account, 'Sign in again.', 401)
+    const suspended = !!access.read(uid)?.suspended
     return {
+      suspended,
       zone: account.zone,
       follow: account.follow,
       callDelay: account.callDelay,
-      enabled: !!account.enabled,
+      enabled: !suspended && !!account.enabled,
       installed: !!account.installed,
       dmState: account.dmState,
       timeHelp: !one('SELECT 1 FROM manual_time_help WHERE uid=?', uid),
     }
   }
   function preferences(uid, input) {
+    access.guard(uid)
     dict(input, ['zone', 'follow', 'callDelay', 'enabled', 'timeHelp'])
     const row = member(uid)
     const timeZone = input.zone !== undefined ? zone(input.zone) : row.zone

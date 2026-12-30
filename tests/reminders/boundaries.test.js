@@ -203,3 +203,34 @@ test('structured time fields reject contact data, IDs, stale dates, time zones a
   assert.equal(automatic('a little before my dentist appointment'), false)
   assert.equal(automatic('call the shop after dinner'), false)
 })
+
+test('today at twelve distinguishes noon from the midnight that ends today', () => {
+  const early = when('today at 12', Date.parse('2026-12-30T10:00:00-05:00'))
+  assert.equal(early.exact, '2026-12-30T12:00:00')
+  assert.equal(early.alternatives[0].exact, '2026-12-31T00:00:00')
+  assert.equal(when('today at 12:00').estimate, true)
+  assert.equal(when('today at 12').exact, '2026-12-31T00:00:00')
+  assert.throws(() => when('today at 12pm'), /future time/)
+  assert.equal(when('midnight today').exact, '2026-12-31T00:00:00')
+  assert.equal(when('midnight today').estimate, undefined)
+  const seven = when('tomorrow 7')
+  assert.equal(seven.exact, '2026-12-31T07:00:00')
+  assert.equal(seven.alternatives[0].exact, '2026-12-31T19:00:00')
+})
+test('one-line dayparts keep their calendar date and require confirmation', () => {
+  for (const [suffix, expected] of [
+    ['tomorrow after lunch', '2026-12-31T13:00:00'],
+    ['tomorrow in the evening', '2026-12-31T18:00:00'],
+    ['halfway through next Tuesday afternoon', '2027-01-05T15:00:00'],
+    ['after lunch next Tuesday', '2027-01-05T13:00:00'],
+    ['around 7 today', '2026-12-30T19:00:00'],
+    ['tomorrow early morning', '2026-12-31T08:00:00'],
+  ]) {
+    const { when: phrase, note } = parseOneLine('Review notes ' + suffix)
+    assert.equal(note, 'Review notes', suffix)
+    assert.equal(phrase, suffix)
+    const choice = when(phrase)
+    assert.equal(choice.estimate, true)
+    assert.equal(choice.exact, expected)
+  }
+})

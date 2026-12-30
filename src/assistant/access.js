@@ -4,9 +4,10 @@
 // clock/calendar words. Nothing inferred from a one-line note is auto-sent.
 // Unfamiliar wording requires a deliberate, visible one-shot request.
 const { check, Problem } = require('../shared/validation')
-const { MIN, DAY } = require('../shared/constants')
+const { DAY } = require('../shared/constants')
 const { ask } = require('../shared/rpc')
 const { timingOnly } = require('./request')
+const { guards } = require('../reminders/limits')
 const { enabled, allowances } = require('./policy')
 const { calendar } = require('./calendar')
 const { DT, options } = require('../reminders/time')
@@ -48,7 +49,7 @@ function timeClient(socket = '/run/bellmark-time.sock') {
 }
 function available(p, uid) {
   const m = p.member(uid)
-  return !!(p.timeClient && m.installed && m.zone && enabled(p.policy().limits))
+  return !!(p.timeClient && !m.suspended && m.installed && m.zone && enabled(p.policy().limits))
 }
 function classifyError(e) {
   return (
@@ -113,6 +114,7 @@ async function interpret(p, uid, { phrase, rule = 'once', snooze = null, manual 
   const now = p.clock(),
     zone = m.zone,
     clock = DT(now, zone).setLocale('en-US').toFormat('ccc yyyy-MM-dd HH:mm:ss')
+  const version = p.access?.sessionVersion(uid)
   const expected = cadence(phrase)
   check(
     expected !== null,
@@ -126,7 +128,7 @@ async function interpret(p, uid, { phrase, rule = 'once', snooze = null, manual 
   const { fixed } = calendar(phrase, clock)
   if (fixed?.invalid || (fixed?.date && fixed.date < clock.slice(4, 14))) return []
   check(
-    p.hit(uid, 'time-burst', 15, MIN) && p.hit(uid, 'time-suggest', limits.ai, DAY),
+    p.hit(uid, 'time-burst', ...guards['time-burst']) && p.hit(uid, 'time-suggest', limits.ai, DAY),
     'You can still pick a date. Try time suggestions again later.',
     429,
   )
@@ -139,7 +141,10 @@ async function interpret(p, uid, { phrase, rule = 'once', snooze = null, manual 
     throw new Problem('Time help is busy. Try a clock time or pick a date.', 503)
   }
   check(
-    p.member(uid).zone === zone && available(p, uid) && (manual || p.member(uid).timeHelp),
+    p.access?.sessionVersion(uid) === version &&
+      p.member(uid).zone === zone &&
+      available(p, uid) &&
+      (manual || p.member(uid).timeHelp),
     'Your settings changed. Try again.',
     409,
   )

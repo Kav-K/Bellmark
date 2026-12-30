@@ -26,7 +26,7 @@ const {
 const { timeFlow } = require('./time-help')
 const { sourceUrl } = require('./links')
 const { autoComplete, parseOneLine } = require('./phrases')
-const { APP, HOUR, MIN, ORIGIN } = require('../shared/constants')
+const { APP, ORIGIN } = require('../shared/constants')
 const { Problem, check, notice, text, validSnow } = require('../shared/validation')
 
 function interact(planner, interaction) {
@@ -53,10 +53,11 @@ function interact(planner, interaction) {
     const payload = interaction.data || {},
       options = Object.fromEntries((payload.options || []).map((x) => [x.name, x.value]))
     if (interaction.type === 4) {
-      if (!planner.hit(uid, 'complete', 50, MIN)) return { type: 8, data: { choices: [] } }
+      if (planner.access.read(uid)?.suspended) return { type: 8, data: { choices: [] } }
+      if (!planner.allow(uid, 'complete')) return { type: 8, data: { choices: [] } }
       return autoComplete(planner, uid, options, payload.options?.find((x) => x.focused)?.name)
     }
-    check(planner.hit(uid, 'action', 35, MIN), 'Wait a moment before trying another action.', 429)
+    check(planner.allow(uid, 'action'), 'Wait a moment before trying another action.', 429)
     if (interaction.type === 2 && payload.name === 'version') {
       const build = planner.measure?.()
       return response(
@@ -75,6 +76,11 @@ function interact(planner, interaction) {
       )
     }
     uid = planner.enter(actor.id, owner === actor.id)
+    if (planner.access.read(uid)?.suspended)
+      return response(
+        '**Bellmark is suspended for this account.**\nReminders and phone delivery are stopped. Open your account for help or removal.',
+        [row(link('Account help', ORIGIN + '/app'))],
+      )
     const { submit: save, choose } = timeFlow(planner, uid)
     if (interaction.type === 2) {
       if (payload.name === 'Remind me' && payload.type === 3) {
@@ -143,7 +149,7 @@ function interact(planner, interaction) {
     }
     if (act === 'test') {
       check(
-        planner.hit(uid, 'testdm', 2, HOUR) && planner.hit(uid, 'testday', 4),
+        planner.allow(uid, 'testdm') && planner.allow(uid, 'testday'),
         'You’ve already tested your DMs recently. Try again later.',
         429,
       )

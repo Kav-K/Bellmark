@@ -2,7 +2,7 @@
 
 // Guard concurrent dashboard writes by revision. Only the names of changed limits enter history.
 
-const { LIMITS, defaults, validateLimits } = require('./limits')
+const { LIMITS, defaults, validateLimits, guards } = require('./limits')
 const { DAY, MIN } = require('../shared/constants')
 const { check, dict } = require('../shared/validation')
 
@@ -77,6 +77,10 @@ function createPolicy({ sql, v: storage, clock }) {
     if (add) run('INSERT INTO hits VALUES(?,?,?)', uid, kind, clock())
     return true
   }
+  function allow(uid, key) {
+    check(Object.hasOwn(guards, key))
+    return hit(uid, key, ...guards[key])
+  }
   function summary() {
     const now = clock(),
       since = Math.floor(now / DAY) - 6
@@ -112,7 +116,7 @@ function createPolicy({ sql, v: storage, clock }) {
       ),
     }
   }
-  return { policy, setLimits, claim, hit, inc, summary }
+  return { policy, setLimits, claim, hit, allow, inc, summary }
 }
 
 module.exports = { createPolicy }

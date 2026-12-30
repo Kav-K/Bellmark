@@ -12,6 +12,7 @@ const fs = require('node:fs')
 function services(store, measurement = () => ({ checked: false })) {
   return {
     profile: ({ ref }) => store.profile(ref),
+    usage: (data) => store.usage(data),
     request: (data) => store.request(data),
     verify: (data) => store.verify(data),
     consent: (data) => store.consent(data.ref, data),

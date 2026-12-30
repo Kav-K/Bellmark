@@ -119,6 +119,7 @@ function phoneClient(socketPath = phoneSocket) {
   const request = (action, payload) => ask(action, payload, socketPath)
   return {
     profile: (ref) => request('profile', { ref }),
+    usage: (refs) => request('usage', { refs }),
     request: (data) => request('request', data),
     sample: (data) => request('sample', data),
     verify: (data) => request('verify', data),

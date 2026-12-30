@@ -59,4 +59,29 @@ function rollingUsage(sql, now) {
   }
   return result
 }
-module.exports = { rollingUsage }
+// Return counts in the same order as the supplied account references.
+// Never return contact references, profile state, numbers or job details.
+function accountUsage(sql, now, data) {
+  const { check, dict } = require('../shared/validation')
+  const { validRef } = require('./policy')
+  dict(data, ['refs'])
+  const { refs } = data
+  check(
+    Array.isArray(refs) &&
+      refs.length > 0 &&
+      refs.length <= 12 &&
+      refs.every(validRef) &&
+      new Set(refs).size === refs.length,
+  )
+  return refs.map((ref) => {
+    const counts = { verify: 0, sms: 0, call: 0 }
+    for (const row of sql.all(
+      'SELECT kind,count(*) n FROM spend WHERE ref=? AND at>? GROUP BY kind',
+      ref,
+      now - DAY,
+    ))
+      if (Object.hasOwn(counts, row.kind)) counts[row.kind] = row.n
+    return counts
+  })
+}
+module.exports = { rollingUsage, accountUsage }

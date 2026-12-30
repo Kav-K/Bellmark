@@ -28,3 +28,7 @@ node --test tests/reminders/boundaries.test.js tests/discord/time-help.test.js t
 ```
 
 The tests use fixed dates, simulated model responses and private in-memory fixtures. They include the year boundary, a leap day, UTC offsets, both clock transitions, private interactions, expired choices, concurrent authorizations and accounting recovery.
+
+## Consistent local estimates
+
+Common parts of the day use the same editable estimates in Discord and on the calendar. For example, “tomorrow morning” suggests 9 AM, “after lunch tomorrow” suggests 1 PM and “halfway through next Tuesday afternoon” suggests 3 PM. You can pick another time. These estimates work with the model disabled. More complex phrases, such as “a little before the first lunch break next Tuesday”, can still ask for suggestions. Discord autocomplete pins an exact one-off choice to the date displayed, while relative delays start from submission.

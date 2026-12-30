@@ -39,4 +39,18 @@ function validateLimits(limits) {
   return limits
 }
 
-module.exports = { textAllowed, LIMITS, defaults, validateLimits }
+// Rate gates with fixed windows. The account view uses the exact same
+// names and denominators as the enforcement path.
+const { DAY, HOUR, MIN } = require('../shared/constants')
+const guards = {
+  'time-burst': [15, MIN],
+  testdm: [2, HOUR],
+  testday: [4, DAY],
+  text_signup: [4, HOUR],
+  phone_test: [4, HOUR],
+  request_phone: [5, HOUR],
+  check_phone: [12, HOUR],
+  complete: [50, MIN],
+  action: [35, MIN],
+}
+module.exports = { textAllowed, LIMITS, defaults, validateLimits, guards }

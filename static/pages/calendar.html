@@ -35,6 +35,26 @@
           We use your basic Discord profile to find your reminders. You can skip phone setup.
         </p>
       </section>
+      <section class="login" id="restricted" hidden>
+        <img src="/bell.svg" alt="" width="56" height="56" />
+        <h1>Account suspended</h1>
+        <p>
+          Scheduling, calls and messages are paused for this account. Contact
+          <a href="https://kaveenk.com/" rel="noreferrer">Kaveen</a>
+          to request a review.
+        </p>
+        <p>
+          You can still remove your phone or delete your account. No missed reminders will be sent
+          if access is restored.
+        </p>
+        <div class="actions">
+          <button id="restricted-phone" class="border-button" type="button">Remove phone</button>
+          <button id="restricted-delete" class="border-button" type="button">
+            Delete my account
+          </button>
+        </div>
+        <p id="restricted-status" role="status"></p>
+      </section>
       <div id="dashboard" hidden>
         <div class="bar">
           <div>

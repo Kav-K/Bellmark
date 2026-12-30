@@ -85,10 +85,22 @@ test('owner-only controls bind a fresh code to one browser, verify generation an
     403,
   )
   assert.equal((await visit('/api/admin', cookie, { origin: ORIGIN }, 'POST')).statusCode, 403)
+  const directory = '/api/owner/users'
+  assert.equal((await visit(directory, '', headers, 'POST')).statusCode, 401)
+  assert.equal((await visit(directory, cookie, headers, 'POST')).value, 'success')
+  for (const badHeaders of [
+    { origin: ORIGIN },
+    { ...headers, origin: 'https://example.org' },
+    { ...headers, 'sec-fetch-site': 'cross-site' },
+    { ...headers, 'x-owner-csrf': 'bad' },
+  ]) {
+    assert.equal((await visit(directory, cookie, badHeaders, 'POST')).statusCode, 403)
+  }
   bad = true
   assert.equal((await visit('/api/admin', cookie)).statusCode, 503)
   bad = false
   generation = 'b'.repeat(64)
+  assert.equal((await visit(directory, cookie, headers, 'POST')).statusCode, 401)
   assert.equal((await visit('/api/admin', cookie)).statusCode, 401)
   cookie = await sign()
   now += 30 * 60000

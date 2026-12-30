@@ -11,6 +11,11 @@ const chrono = require('chrono-node')
 // date in it. For example, "after lunch" is part of "every Monday after
 // lunch". A one-line suffix is never automatically sent to a provider.
 const specialStarts = [
+  /(?:on )?(?:today|tomorrow|(?:the )?day after tomorrow|(?:(?:this|next) )?(?:mon|tues|wednes|thurs|fri|satur|sun)day) in the (?:morning|afternoon|evening|night)\b/,
+  /(?:around|about|roughly) (?:[1-9]|1[0-2])(?::\d{2})?\s*(?:am|pm)? (?:today|tomorrow|tonight)\b/,
+  /(?:on )?(?:today|tomorrow|tonight|(?:the )?day after tomorrow|(?:(?:next|this) )?(?:mon|tues|wednes|thurs|fri|satur|sun)day) (?:after |before |around |at (?:lunch|dinner|breakfast)|(?:an? )?(?:quarter|half|\d{1,2} minutes?|five minutes?|ten minutes?) (?:past|before|after|to)|(?:[1-9]|1[0-2])(?::[0-5]\d)?$|(?:early|mid|late)[ -]?(?:morning|afternoon|evening|night))/,
+  /(?:early|mid|late)[ -]?(?:morning|afternoon|evening|night) (?:on )?(?:today|tomorrow|next|this)\b/,
+  /(?:a little|a bit|shortly) (?:before|after) (?:breakfast|lunch|dinner|midnight|noon)\b/,
   /(?:on )?(?:the )?(?:first|second|third|fourth|fifth|last) (?:day|weekday|business day|workday|monday|tuesday|wednesday|thursday|friday|saturday|sunday) (?:in|of) /,
   /(?:on )?(?:the )?(?:mon|tues|wednes|thurs|fri|satur|sun)day (?:after|before) (?:the )?/,
   /(?:at )?(?:the )?(?:day after tomorrow|morning after|evening before|night before|day before|day after|end of|start of|next week on|tomorrow night|this coming)\b/,
@@ -88,7 +93,9 @@ function autoComplete(planner, uid, input, key) {
             (t.rule === 'once' ? '' : ' · ' + options[t.rule]),
           99,
         ),
-        value: t.alternatives && t.rule === 'once' ? t.exact : input.when,
+        // Pin a selected date across midnight. Delays and estimates still need
+        // their original interpretation or a user confirmation on submit.
+        value: !t.delayMs && !t.estimate && t.rule === 'once' ? t.exact : input.when,
       })
       for (const alt of t.alternatives || [])
         if (t.rule === 'once')
@@ -108,7 +115,11 @@ function autoComplete(planner, uid, input, key) {
     'every Monday at 9am',
   ]) {
     if (!timeZone && !ex.startsWith('in ')) continue
-    if ((!raw || ex.toLowerCase().includes(raw)) && !choices.some((c) => c.value === ex))
+    if (
+      (!raw || ex.toLowerCase().includes(raw)) &&
+      !(choices.length && ex.toLowerCase() === raw) &&
+      !choices.some((c) => c.value === ex)
+    )
       choices.push({ name: ex, value: ex })
   }
   // Even open-ended times can be submitted on mobile. No model traffic while typing.

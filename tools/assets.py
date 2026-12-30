@@ -80,6 +80,10 @@ def assets(root=ROOT):
             check(name not in output, "Duplicate asset " + name)
             output[name] = source(root, folder + "/" + name)
     output["terms.html"] = embed_previews(root, output["terms.html"])
+    output["limits.js"] = (
+        source(root, "scripts/users.js") + b"\n;\n" + output["limits.js"]
+    )
+    output["limits.css"] += b"\n" + source(root, "styles/users.css")
     output["calendar.js"] = b"\n;\n".join(
         source(root, "calendar/" + part + ".js") for part in CALENDAR
     )

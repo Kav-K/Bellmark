@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="robots" content="noindex,nofollow" />
-    <title>Bellmark limits and costs · Owner</title>
+    <title>Bellmark users, limits and costs · Owner</title>
     <link rel="stylesheet" href="/admin/limits.css" />
     <script data-cfasync="false" src="/admin/limits.js" defer></script>
   </head>
@@ -18,11 +18,61 @@
       <div class="top">
         <div>
           <h1>Bellmark</h1>
-          <p>Reminder limits and spending</p>
+          <p>Accounts, delivery and spending</p>
         </div>
         <button id="refresh">Refresh</button>
       </div>
       <div id="status" role="status">Reading service status…</div>
+      <nav id="owner-views" aria-label="Owner views" hidden>
+        <button type="button" id="overview-toggle" aria-pressed="true" aria-controls="summary">
+          Overview &amp; limits
+        </button>
+        <button type="button" id="users-toggle" aria-pressed="false" aria-controls="users">
+          Users
+        </button>
+      </nav>
+      <div id="users" hidden>
+        <div class="directory-heading">
+          <div>
+            <h2>Discord users</h2>
+            <p id="users-total"></p>
+          </div>
+          <select id="users-filter" aria-label="Filter accounts">
+            <option value="all">All accounts</option>
+            <option value="active">Not suspended</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </div>
+        <p id="users-status" role="status"></p>
+        <div id="users-list"></div>
+        <div id="users-pager" hidden>
+          <button type="button" id="users-prev">Previous</button>
+          <span id="users-page"></span>
+          <button type="button" id="users-next">Next</button>
+        </div>
+        <p>
+          Counts cover the last 24 hours unless indicated. Active reminders are counted now. Phone
+          limits also apply per number. Carrier reservations include tests and signup texts. A dash
+          means the phone service did not return a reading.
+        </p>
+        <p>
+          Names come from Discord and may take five minutes to update. Notes, message links and
+          phone numbers stay private.
+        </p>
+      </div>
+      <dialog
+        id="account-confirm"
+        aria-labelledby="account-title"
+        aria-describedby="account-impact"
+      >
+        <h2 id="account-title"></h2>
+        <bdi id="account-target"></bdi>
+        <p id="account-impact"></p>
+        <div>
+          <button type="button" id="account-back" autofocus>Go back</button>
+          <button type="button" id="account-apply"></button>
+        </div>
+      </dialog>
       <div id="summary" hidden>
         <section id="capacity" aria-labelledby="capacity-heading">
           <div class="line">
@@ -124,8 +174,7 @@
           <h2>Delivery in the last seven UTC days</h2>
           <div id="totals"></div>
           <p>
-            This view contains totals only. Account details, reminder notes, links and phone numbers
-            stay out of the dashboard.
+            Open Users for individual usage and access controls. This overview contains totals only.
           </p>
         </section>
       </div>

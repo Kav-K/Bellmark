@@ -31,7 +31,7 @@ function login(message) {
   visible('toast', false)
   if (message) txt('login-message', message)
   data = null
-  for (const id of ['loading', 'dashboard', 'signout']) visible(id, false)
+  for (const id of ['loading', 'dashboard', 'signout', 'restricted']) visible(id, false)
   visible('login', true)
 }
 function navigate(mode, push = true) {
@@ -60,7 +60,7 @@ on('signout', (e) =>
     location.replace('/')
   }),
 )
-on('erase', () =>
+function eraseAccount() {
   notice(
     'Delete your account?',
     'All your reminders and phone preferences will be removed. This also signs you out everywhere.',
@@ -68,6 +68,19 @@ on('erase', () =>
     async () => {
       await api('delete', { confirm: true })
       location.replace('/app?signin=deleted')
+    },
+  )
+}
+on('erase', eraseAccount)
+on('restricted-delete', eraseAccount)
+on('restricted-phone', () =>
+  notice(
+    'Remove your phone?',
+    'This removes your phone and turns off all calls and texts.',
+    'Remove phone',
+    async () => {
+      await api('phone/remove', {})
+      txt('restricted-status', 'Phone delivery removed.')
     },
   ),
 )
@@ -84,7 +97,13 @@ async function refresh(full = false) {
   visible('loading', false)
   visible('login', false)
   visible('signout', true)
-  visible('dashboard', true)
+  visible('restricted', result.suspended === true)
+  visible('dashboard', !result.suspended)
+  if (result.suspended) {
+    for (const d of document.querySelectorAll('dialog[open]')) d.close()
+    $('list').replaceChildren()
+    return
+  }
   if (!currentMonth || oldzone !== tz()) {
     currentMonth = parts(Date.now()).day.slice(0, 7)
     if (oldzone) chosen = ''

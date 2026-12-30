@@ -69,8 +69,60 @@ const dayPart = new RegExp(
   '^(?:(' + calendarDay + ') )?(?:at )?(' + h12 + ') (?:in the |at )(' + period + ')$',
 )
 const reversePart = new RegExp('^(?:at )?(' + h12 + ') (' + calendarDay + ') (' + period + ')$')
+// A shared set of editable estimates prevents the same part of the
+// day moving between the calendar, Discord and a later reschedule.
+const segments = {
+  morning: ['08:00', '09:00', '10:00', '11:00'],
+  afternoon: ['13:00', '15:00', '15:00', '16:30'],
+  evening: ['17:30', '18:00', '19:00', '20:30'],
+  night: ['20:00', '21:00', '21:00', '22:30'],
+}
+const referenceDay = '(?:' + calendarDay + '|this)'
+const daySegment = new RegExp(
+  '^(?:(halfway through|(?:in )?the middle of) )?(' +
+    referenceDay +
+    ') (?:in the )?(?:(early|mid|late)[ -]?)?(morning|afternoon|evening|night)$',
+)
+const beforeDay = new RegExp(
+  '^(early|mid|late)[ -]?(morning|afternoon|evening|night) (?:on )?(' + calendarDay + ')$',
+)
+const meal =
+  '(?:(?:at |around )?(?:lunch(?:time)?|dinner|breakfast|(?:the )?close of business)|(?:just )?(?:before|after) (?:breakfast|lunch|dinner))'
+const withMeal = new RegExp('^(' + calendarDay + ') (' + meal + ')$')
+const mealFirst = new RegExp('^(' + meal + ') (?:on )?(' + calendarDay + ')$')
+const suggested = (day, time) => ({
+  values: [(day === 'this' ? 'today' : day) + ' at ' + time],
+  estimate: true,
+  hint: 'Suggested hour · You can choose a different time',
+})
+function estimateHour(s) {
+  if (/\bmid[ -]?night\b/.test(s)) return null
+  const period = daySegment.exec(s)
+  const swap = beforeDay.exec(s)
+  if (period || swap) {
+    const [, mid, day, which, name] = period || [null, null, swap[3], swap[1], swap[2]]
+    if (mid && which) return null
+    const index = mid ? 2 : which ? { early: 0, mid: 2, late: 3 }[which] : 1
+    return suggested(day, segments[name][index])
+  }
+  const part = withMeal.exec(s),
+    reversed = mealFirst.exec(s)
+  if (!part && !reversed) return null
+  const day = part?.[1] || reversed[2],
+    phrase = part?.[2] || reversed[1]
+  const mealTime = /breakfast/.test(phrase)
+    ? ['07:30', '08:00', '09:00']
+    : /lunch/.test(phrase)
+      ? ['11:30', '12:00', '13:00']
+      : /dinner/.test(phrase)
+        ? ['17:30', '18:30', '19:30']
+        : ['17:00', '17:00', '17:00']
+  return suggested(day, mealTime[/before/.test(phrase) ? 0 : /after/.test(phrase) ? 2 : 1])
+}
 function clockChoices(raw) {
   const input = raw.toLowerCase().trim().replace(/[.!]$/, '')
+  const slot = estimateHour(input.replace(/,?\s+please$/, '').replace(/^on /, ''))
+  if (slot) return slot
   const m = pair.exec(input)
   if (m) {
     const [, day, a, ap, b, bp, part] = m
@@ -127,6 +179,10 @@ function normalizeTime(raw) {
     .replace(/^at (?:the )?(start|end) of /, '$1 of ')
     .replace(/^the (start|end) of /, '$1 of ')
     .replace(/^(?:the )?day after tomorrow\b/, 'day after tomorrow')
+  value = value.replace(
+    /^((?:a )?(?:quarter|half|[a-z]+|\d{1,2}) (?:minutes? )?(?:past|after|before|to|till|until) (?:midnight|noon)) (tonight|tomorrow night|tomorrow|today)$/,
+    '$2 $1',
+  )
   const spoken = dayPart.exec(value)
   if (spoken) return (spoken[1] || 'this') + ' ' + spoken[3] + ' at ' + spoken[2]
   const reversed = reversePart.exec(value)

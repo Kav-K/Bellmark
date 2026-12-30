@@ -4,7 +4,7 @@
 
 const { textAllowed } = require('../reminders/limits')
 const { TEXT_CONSENT, DETAIL_CONSENT } = require('../phone/policy')
-const { DAY, HOUR } = require('../shared/constants')
+const { DAY } = require('../shared/constants')
 const { Problem, check, dict } = require('../shared/validation')
 
 async function phoneAction({
@@ -59,7 +59,7 @@ async function phoneAction({
       409,
     )
     check(textAllowed(limits), 'Text reminders are paused.', 409)
-    check(planner.hit(uid, 'text_signup', 4, HOUR), 'Please wait before signing up again.', 429)
+    check(planner.allow(uid, 'text_signup'), 'Please wait before signing up again.', 429)
     return privateResult(await phoneClient.texts({ ...body, ref, limits, zone: preferences.zone }))
   }
   check(
@@ -75,7 +75,7 @@ async function phoneAction({
       'Calling is paused. Check the delivery settings.',
       409,
     )
-    check(planner.hit(uid, 'phone_test', 4, HOUR), 'Please wait before testing again.', 429)
+    check(planner.allow(uid, 'phone_test'), 'Please wait before testing again.', 429)
     return privateResult(await phoneClient.sample({ kind: 'call', ref, limits, confirm: true }))
   }
   check(limits.verify, 'Phone setup is currently paused.', 503)
@@ -89,11 +89,7 @@ async function phoneAction({
     dict(body, ['number', 'confirm', 'channel'])
     check(body.channel === 'voice', 'Choose the verification call.', 409)
     rate(req, 'phone-code', 4)
-    check(
-      planner.hit(uid, 'request_phone', 5, HOUR),
-      'Please wait before requesting another code.',
-      429,
-    )
+    check(planner.allow(uid, 'request_phone'), 'Please wait before requesting another code.', 429)
     const result = await phoneClient.request({
       ref,
       channel: body.channel,
@@ -106,7 +102,7 @@ async function phoneAction({
   }
   if (route === '/api/phone/verify') {
     dict(body, ['code'])
-    check(planner.hit(uid, 'check_phone', 12, HOUR), 'Please try again later.', 429)
+    check(planner.allow(uid, 'check_phone'), 'Please try again later.', 429)
     return privateResult(await phoneClient.verify({ ref, code: body.code, zone: preferences.zone }))
   }
   throw new Problem('Unknown action.', 404)

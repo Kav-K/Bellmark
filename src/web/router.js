@@ -3,7 +3,7 @@
 // Keep public routes, owner access and authenticated writes distinct. Recheck the session after asynchronous work.
 
 const { revocation } = require('../discord/events')
-const { HOUR, ORIGIN, CALL_SPACING } = require('../shared/constants')
+const { ORIGIN, CALL_SPACING } = require('../shared/constants')
 const { same } = require('../shared/crypto')
 const { json, read } = require('../shared/rpc')
 const { proof } = require('../shared/runtime')
@@ -86,6 +86,22 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       throw new Problem('Not found.', 404)
     }
     check(!url.search, 'Unexpected request.', 400)
+    if (route === '/api/owner/users') {
+      const verify = () =>
+        check(
+          req.ownerAccess?.authenticated === true && req.ownerAccess.active?.() === true,
+          'Sign in with the content editor.',
+          401,
+        )
+      verify()
+      check(method === 'POST', 'Use the owner controls.', 405)
+      rate(req, 'owner-users', 60)
+      const payload = await read(req, 1024)
+      verify()
+      const result = await config.users(payload, 'remind')
+      verify()
+      return json(res, 200, result)
+    }
     if (route === '/api/admin') {
       check(req.ownerAccess?.authenticated === true, 'Sign in with the content editor.', 401)
       if (method === 'GET') return json(res, 200, await config.readState())
@@ -101,6 +117,8 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
     }
     if (route === '/api/me' && method === 'GET') {
       if (!session) return json(res, 200, { authenticated: false })
+      if (planner.access.read(session.uid)?.suspended)
+        return privateResult({ authenticated: true, suspended: true, csrf: session.csrf })
       const phone = await phoneProfile(session)
       check(auth.session(req) === session, 'Sign in again.', 401)
       return json(res, 200, { ...state(session), phone })
@@ -135,6 +153,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       }
       return json(res, 200, { authenticated: false })
     }
+    if (route !== '/api/phone/remove') planner.access.guard(uid)
     if (route === '/api/test') {
       check(
         planner.member(uid).installed,
@@ -142,7 +161,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
         409,
       )
       check(
-        planner.hit(uid, 'testdm', 2, HOUR) && planner.hit(uid, 'testday', 4),
+        planner.allow(uid, 'testdm') && planner.allow(uid, 'testday'),
         'You’ve already tested DMs recently.',
         429,
       )

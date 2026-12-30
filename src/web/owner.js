@@ -164,7 +164,10 @@ function ownerGate({ clock = Date.now, fetchImpl = fetch } = {}) {
         return json(res, 200, { authenticated: false })
       }
     }
-    req.ownerAccess = { authenticated: true }
+    req.ownerAccess = {
+      authenticated: true,
+      active: () => sessions.get(k) === s && clock() < s.end && clock() - s.last < 30 * MIN,
+    }
     next()
   }
   return {

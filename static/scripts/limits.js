@@ -205,7 +205,8 @@
   function paint(s) {
     snap = s
     dirty = false
-    $('summary').hidden = false
+    $('owner-views').hidden = false
+    $('summary').hidden = directory.active()
     renderSummary(s)
     fields.replaceChildren()
     for (const [key, [, min, max, label]] of Object.entries(s.expandedSpec || s.spec)) {
@@ -309,6 +310,7 @@
     if (!res.ok) throw Error(r.error || 'Update unavailable.')
     return r
   }
+  const directory = ownerUsers({ $, tag, network, monitor, text, date, onOverview: checkLive })
   async function refresh(save = false) {
     if (busy) return
     busy = true
@@ -324,7 +326,9 @@
       }
       token = s.csrf
       const r = await network(endpoint, body)
+      const first = !snap
       paint(r)
+      if (first && location.hash === '#users') directory.show()
       text('feedback', save ? 'Saved on both sites.' : '')
     } catch (e) {
       const message =
@@ -342,7 +346,7 @@
   // revision with data returned by a background request.
   let polling = false
   async function checkLive() {
-    if (document.hidden || !snap || busy || polling) return
+    if (document.hidden || !snap || busy || polling || directory.active()) return
     const old = snap
     polling = true
     try {
@@ -373,9 +377,11 @@
     if (dirty) refresh(true)
   }
   $('refresh').onclick = () => {
+    if (directory.active()) return directory.reload()
     if (!dirty || confirm('Discard your unsaved changes and refresh?')) refresh()
   }
   $('exit').onclick = async () => {
+    directory.clear()
     try {
       await network('/api/owner/logout', {})
       location.replace('/')

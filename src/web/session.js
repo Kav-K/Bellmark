@@ -42,7 +42,11 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
     const key = hash(raw),
       s = sessions.get(key)
     if (!s) return null
-    if (s.expire <= clock() || s.last < clock() - 2 * HOUR) {
+    if (
+      s.expire <= clock() ||
+      s.last < clock() - 2 * HOUR ||
+      s.access !== planner.access.sessionVersion(s.uid)
+    ) {
       sessions.delete(key)
       return null
     }
@@ -145,6 +149,7 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
       const token = id(32)
       sessions.set(hash(token), {
         uid,
+        access: planner.access.sessionVersion(uid),
         name: (user.global_name || user.username || 'Your account').slice(0, 50),
         csrf: id(32),
         last: clock(),

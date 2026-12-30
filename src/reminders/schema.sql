@@ -14,6 +14,26 @@ CREATE TABLE IF NOT EXISTS members (
   dmState TEXT DEFAULT 'unknown'
 );
 
+-- Owner actions use a random, installation-specific handle. A stale tab
+-- cannot act on a later installation. No Discord names are stored here.
+CREATE TABLE IF NOT EXISTS account_access (
+  uid TEXT PRIMARY KEY REFERENCES members(uid) ON DELETE CASCADE,
+  handle TEXT NOT NULL UNIQUE,
+  version INTEGER NOT NULL DEFAULT 1,
+  suspended INTEGER NOT NULL DEFAULT 0 CHECK(suspended IN (0,1)),
+  changed INTEGER,
+  via TEXT
+);
+CREATE INDEX IF NOT EXISTS suspended_accounts ON account_access(suspended,uid);
+CREATE INDEX IF NOT EXISTS by_join ON members(created DESC,uid);
+INSERT OR IGNORE INTO account_access(uid,handle)
+  SELECT uid, lower(hex(randomblob(16))) FROM members
+  WHERE NOT EXISTS (SELECT 1 FROM account_access a WHERE a.uid=members.uid);
+CREATE TRIGGER IF NOT EXISTS assign_account_handle AFTER INSERT ON members
+BEGIN
+  INSERT INTO account_access(uid,handle) VALUES(NEW.uid,lower(hex(randomblob(16))));
+END;
+
 -- Only the opt-out is stored. Delete it with the account.
 CREATE TABLE IF NOT EXISTS manual_time_help (
  uid TEXT PRIMARY KEY REFERENCES members ON DELETE CASCADE

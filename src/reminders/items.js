@@ -10,7 +10,7 @@ const { DAY, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
 const { bool, check, dict, text, validId } = require('../shared/validation')
 
-function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim }) {
+function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, guard }) {
   const { one, all, run, tx } = sql
   function read(uid, rid, version) {
     const reminder = validId(rid) && one('SELECT * FROM reminders WHERE id=? AND uid=?', rid, uid)
@@ -121,6 +121,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim }
     return project(read(reminder.uid, reminder.id))
   }
   function create(uid, input, src = null, submission) {
+    guard(uid)
     dict(input, ['note', 'when', 'rule', 'important', 'escalate', 'phone'])
     const preferences = member(uid)
     check(
@@ -182,6 +183,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim }
     })
   }
   function change(uid, input) {
+    guard(uid)
     dict(input, [
       'id',
       'version',

@@ -47,13 +47,23 @@ function preview(value, z, rule, now, snooze = null, prefer = false) {
       : prefer
         ? previewTime(s, z, repeat, now)
         : parseWhen(s, z, repeat, now)
+  // “Today at 12” without a period should never silently move to tomorrow
+  // at noon. Offer noon while it is future and the midnight ending today.
+  if (typeof value === 'string' && /^today (?:at )?12(?::00)?[.!]?$/i.test(value.trim())) {
+    const midnight = describe(calc('today at midnight'))
+    try {
+      const noon = describe(calc('today at noon'))
+      if (noon.due < midnight.due) return { ...noon, alternatives: [midnight] }
+    } catch {}
+    return { ...midnight, estimate: true }
+  }
   const pair = typeof value === 'string' && clockChoices(value)
   if (pair) {
     const times = pair.values.map((v) => describe(calc(v)))
     const first = times[0]
     if (pair.estimate) {
       first.estimate = true
-      first.hint = 'Halfway through your time window'
+      first.hint = pair.hint || 'Halfway through your time window'
     } else if (times[1].due !== first.due) first.alternatives = [times[1]]
     return first
   }
@@ -105,13 +115,23 @@ function preview(value, z, rule, now, snooze = null, prefer = false) {
   if (
     clock &&
     +clock[1] > 0 &&
-    /(?:^|\b(?:at|around|about|roughly)\s+)(?:[1-9]|1[0-2])(?::[0-5]\d)?$/i.test(raw) &&
+    /(?:^|\b(?:at|around|about|roughly|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\s+)(?:[1-9]|1[0-2])(?::[0-5]\d)?$/i.test(
+      raw,
+    ) &&
     !/\b(?:tonight|morning|afternoon|evening|night|noon|midnight)\b/i.test(raw) &&
     !/^\d{4}-/.test(raw) &&
     dt.hour <= 12 &&
     !result.delayMs
   )
     other(dt.set({ hour: (dt.hour + 12) % 24 }))
+  if (
+    /\b(?:tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/i.test(raw) &&
+    /\b(?:before|to|till|until|past|after) midnight\b/i.test(raw) &&
+    !/\bnight\b/i.test(raw) &&
+    result.rule === 'once'
+  ) {
+    other(dt.plus({ days: 1 }))
+  }
   if (/\b(?:workdays?|business days?)\b/i.test(raw))
     result.hint = 'Monday to Friday · Holidays included'
   if (choices.length) result.alternatives = choices

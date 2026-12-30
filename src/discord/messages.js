@@ -27,6 +27,7 @@ function messenger(planner, rest, key) {
     )
   }
   async function send(uid, body, nonce, ok = () => true) {
+    const access = planner.access.guard(uid)
     const recipient = planner.who(uid)
     const channel = await rest.post('/users/@me/channels', { body: { recipient_id: recipient } })
     check(
@@ -34,6 +35,12 @@ function messenger(planner, rest, key) {
         channel.type === 1 &&
         (!channel.recipients || channel.recipients.some((x) => x.id === recipient)),
       'Private channel unavailable.',
+    )
+    const latest = planner.access.guard(uid)
+    check(
+      access.handle === latest.handle && access.version === latest.version,
+      'This account changed.',
+      409,
     )
     if (!ok()) return null
     const reply = await rest.post('/channels/' + channel.id + '/messages', {

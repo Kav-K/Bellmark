@@ -8,7 +8,7 @@ const { classify, messenger } = require('./messages')
 const { api } = require('./registration')
 const { APP, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
-const { check } = require('../shared/validation')
+const { check, validSnow } = require('../shared/validation')
 
 const { WebSocketManager } = require('@discordjs/ws')
 function gateway(planner, token, key) {
@@ -58,6 +58,15 @@ function gateway(planner, token, key) {
   }
   return {
     status,
+    // Look up only an existing member selected by the scheduler. Never
+    // accept a Discord ID or arbitrary destination from a dashboard.
+    async lookup(uid) {
+      const discordId = planner.who(uid)
+      check(validSnow(discordId))
+      const user = await rest.get('/users/' + discordId)
+      check(user?.id === discordId && !user.bot)
+      return { username: user.username, display: user.global_name }
+    },
     dm: messages.dm,
     clean: messages.clean,
     async test(uid) {

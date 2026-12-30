@@ -41,8 +41,9 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
         )
       }
       const jobs = all(
-        `SELECT q.*,r.uid,r.next,w.joined FROM queue q
+        `SELECT q.*,r.uid,r.next,w.joined,r.due AS occurrence,a.changed AS accessChanged FROM queue q
          JOIN reminders r ON r.id=q.rid AND r.version=q.version
+         JOIN account_access a ON a.uid=r.uid
          LEFT JOIN call_wait w ON w.job=q.job
          WHERE q.state='waiting' AND q.at<=? AND (r.next IS NULL OR r.next>?)
            AND (q.ready<=? OR q.kind='call')
@@ -73,7 +74,11 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
           run('UPDATE queue SET state=? WHERE job=?', reason, job.job)
           inc(job.kind + '_' + reason)
         }
-        if (!preferences.enabled) {
+        // Even after a long outage, never replay a suspended occurrence.
+        if (
+          !preferences.enabled ||
+          (job.accessChanged != null && job.occurrence <= job.accessChanged)
+        ) {
           skip('paused')
           continue
         }
