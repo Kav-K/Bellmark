@@ -7,6 +7,7 @@ const {database,validateLimits}=require('./planner')
 const {MIN,HOUR,DAY,Problem,check,bool,text,id,vault,same,validId}=require('./util')
 const {DT,zone}=require('./time')
 const PROGRAM='Bellmark', MAX=10000000, CONSENT='2026-12-30.b'
+const VERIFY_RETRY_MS=15_000
 const RESERVED={verify:60000,sms:50000,call:60000}
 const validRef=r=>typeof r==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(r)
 const isVoice=(kind,channel)=>kind==='call'||kind==='verify'&&channel==='voice'
@@ -37,14 +38,17 @@ function bodyFor(kind,code,channel='sms',test=false){
     check(/^\d{6}$/.test(code))
     if(channel==='voice'){
       const names=['zero','one','two','three','four','five','six','seven','eight','nine']
-      const digits=[...code].map(d=>names[+d]).join(', ')
-      return '<Response><Say language="en-US" voice="woman">This is Bellmark. Your verification code is '+digits+'.</Say><Pause length="1"/><Say language="en-US" voice="woman">Again, '+digits+'. Enter this code only on Bellmark. Goodbye.</Say><Hangup/></Response>'
+      const digits=[...code].map(d=>names[+d])
+      const say=s=>'<Say language="en-US" voice="woman">'+s+'</Say>'
+      const pause='<Pause length="1"/>'
+      const triplets=say(digits.slice(0,3).join(', ')+'.')+pause+say(digits.slice(3).join(', ')+'.')
+      return '<Response>'+say('This is Bellmark. Your verification code is.')+triplets+pause+say('Again.')+triplets+say('Enter this code only on Bellmark. Goodbye.')+'<Hangup/></Response>'
     }
     return 'Bellmark: '+code+' is your phone verification code. Expires in 5 minutes. Never share it. Reply STOP to unsubscribe.'
   }
   if(test&&kind==='sms')return 'Bellmark: This is the one-time reminder test you requested. Your text alerts can reach this phone. Reply STOP to unsubscribe.'
   if(test&&kind==='call')return '<Response><Say language="en-US" voice="woman">This is Bellmark. This is the one-time important reminder test you requested. Your phone can receive Bellmark calls. Goodbye.</Say><Hangup/></Response>'
-  if(kind==='sms')return 'Bellmark: Your personal reminder is due. Open Discord to view it. Reply HELP for help or STOP to unsubscribe.'
+  if(kind==='sms')return 'Bellmark by Kaveen: Your personal reminder is due. Open Discord to view it. Reply HELP for help or STOP to unsubscribe.'
   check(kind==='call')
   return '<Response><Say language="en-US" voice="woman">This is Bellmark, calling with an important reminder you requested. Please check your private Discord messages. To stop these calls, turn off phone alerts at remind dot kaveen k dot com. Goodbye.</Say><Hangup/></Response>'
 }
@@ -129,10 +133,10 @@ function phoneStore(file,key,carrier,clock=Date.now){
   function profile(ref){
     valid(ref)
     const r=one('SELECT * FROM people WHERE ref=? AND until>?',ref,clock())
-    const code=one('SELECT expires FROM codes WHERE ref=? AND expires>?',ref,clock())
+    const code=one('SELECT expires,requested FROM codes WHERE ref=? AND expires>?',ref,clock())
     const since=clock()-DAY
     const recent=all("SELECT s.kind,s.at,s.state,d.channel,d.status,d.sample FROM spend s JOIN delivery_details d ON s.job=d.job WHERE s.ref=? AND s.at>? ORDER BY s.at DESC LIMIT 6",ref,since).map(o=>({...o,sample:!!o.sample}))
-    const base={smsEnabled,usSms,pending:code?.expires||null,recent}
+    const base={smsEnabled,usSms,pending:code?.expires||null,retryMs:code?Math.max(0,code.requested+VERIFY_RETRY_MS-clock()):0,recent}
     if(!r)return {...base,verified:false}
     const num=v.open('contact/'+ref,r.num),last=num.slice(-4),smsAvailable=smsEnabled&&canText(num,usSms)
     return {...base,verified:true,last,smsAvailable,sms:smsAvailable&&!!r.sms,calls:!!r.calls,urgent:!!r.urgent,zone:r.zone,until:r.until,pending:code?.expires||null}
@@ -165,7 +169,11 @@ function phoneStore(file,key,carrier,clock=Date.now){
     const ceiling={verify:limits.allVerify,sms:limits.allSms,call:limits.allCall}[kind]
     const usage=one('SELECT count(*) n,coalesce(sum(ref=? OR ph=?),0) AS personal,coalesce(sum(ip=?),0) AS network,max(CASE WHEN ref=? OR ph=? THEN at END) AS last FROM spend WHERE kind=? AND at>?',ref,ph,ip,ref,ph,kind,now-DAY)
     check(usage.n<ceiling&&usage.personal<limits[kind]&&(kind!=='verify'||usage.network<4),'Daily phone limit reached. You can still use Discord.',429)
-    if(usage.last)check(now-usage.last>=(kind==='call'?HOUR:kind==='verify'?120000:2*MIN),'Please wait before using phone delivery again.',429)
+    if(usage.last!=null){
+      const interval=kind==='call'?HOUR:kind==='verify'?VERIFY_RETRY_MS:2*MIN
+      const remaining=interval-(now-usage.last)
+      if(remaining>0)throw new Problem(kind==='verify'?'Try another verification call in '+Math.ceil(remaining/1000)+' seconds.':'Please wait before using phone delivery again.',429)
+    }
     check(!one('SELECT 1 FROM spend WHERE job=?',job),'Already reserved.',409)
     check(!one('SELECT 1 FROM suppressed WHERE ph=?',ph),'This number is opted out.',409)
     run("INSERT INTO spend(job,kind,ref,ph,ip,at,held,state,checks) VALUES (?,?,?,?,?,?,?,'reserved',0)",job,kind,ref,ph,ip,now,held)
@@ -213,21 +221,21 @@ function phoneStore(file,key,carrier,clock=Date.now){
     valid(ref);check(validRef(ip)&&confirm===true,'Confirm that you own this number and want a single verification code.')
     check(['sms','voice'].includes(channel),'Choose a verification method.')
     const num=destination(number),ph=v.tag('phone',num)
-    const job=id(),code=String(randomInt(0,1000000)).padStart(6,'0')
+    const requested=clock(),job=id(),code=String(randomInt(0,1000000)).padStart(6,'0')
     const mac=v.tag('code',ref+':'+job+':'+code)
     tx(()=>{
       check(!one('SELECT 1 FROM people WHERE ph=? AND ref<>? AND until>?',ph,ref,clock()),'Unable to verify this number. Try another number you own.',409)
       reserve({job,kind:'verify',ph,ref,ip,limits,num,channel})
       log(ref,ph,'requested-'+channel)
       run('DELETE FROM codes WHERE ph=? OR ref=?',ph,ref)
-      run('INSERT INTO codes VALUES (?,?,?,?,?,0,?,?)',ref,ph,v.seal('pending/'+ref,num),mac,clock()+5*MIN,clock(),job)
+      run('INSERT INTO codes VALUES (?,?,?,?,?,0,?,?)',ref,ph,v.seal('pending/'+ref,num),mac,requested+5*MIN,requested,job)
     })
     const state=await dispatch(job,'verify',num,code,channel)
     if(!['sent','accepted','uncertain'].includes(state)){
       run('DELETE FROM codes WHERE challenge=?',job)
       throw new Problem(state==='blocked'?'This number is opted out. Manage consent with your carrier.':'The provider could not send the code. Please use Discord for now.',503)
     }
-    return {pending:clock()+5*MIN,channel,uncertain:state==='uncertain'}
+    return {pending:requested+5*MIN,retryMs:Math.max(0,requested+VERIFY_RETRY_MS-clock()),channel,uncertain:state==='uncertain'}
   }
   function verify({ref,code,zone:z}){
     valid(ref);check(typeof code==='string'&&/^\d{6}$/.test(code),'Enter the six-digit code.')

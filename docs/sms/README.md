@@ -32,7 +32,7 @@ After saving, the page will show **Text reminders are on** and a confirmation wi
 
 **Example reminder**
 
-> Bellmark: Your personal reminder is due. Open Discord to view it. Reply HELP for help or STOP to unsubscribe.
+> Bellmark by Kaveen: Your personal reminder is due. Open Discord to view it. Reply HELP for help or STOP to unsubscribe.
 
 ## Stop or get help
 

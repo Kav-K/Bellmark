@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Produce a deterministic archive with no host configuration or secrets."""
+import base64
 import hashlib
 import io
 import json
@@ -31,6 +32,19 @@ def sha(raw):
 def output(meta):
     return (json.dumps(meta,sort_keys=True,ensure_ascii=True,separators=(',',':'))+'\n').encode()
 
+def embed_previews(root, html):
+    """Serve the three public examples on the consent page without third-party requests."""
+    for step in ('verify', 'before', 'after'):
+        source = root / 'docs' / 'sms' / (step + '.jpg')
+        check(source.is_file() and not source.is_symlink(), 'Missing sample screenshot')
+        image = source.read_bytes()
+        check(image.startswith(b'\xff\xd8') and image.endswith(b'\xff\xd9') and len(image) < 100_000,
+              'Expected a small JPEG sample')
+        placeholder = ('../docs/sms/' + source.name).encode()
+        check(html.count(placeholder) == 1, 'Check screenshot reference')
+        html = html.replace(placeholder, b'data:image/jpeg;base64,' + base64.b64encode(image))
+    return html
+
 def sources(root):
     paths = SOURCES + ['static/'+p for p in ASSETS]
     packages = json.loads((root/'package-lock.json').read_bytes())['packages']
@@ -49,7 +63,10 @@ def sources(root):
     for name in sorted(paths):
         f=root/name
         check(f.is_file() and not f.is_symlink(), 'Missing input '+name)
-        yield name,f.read_bytes()
+        raw = f.read_bytes()
+        if name == 'static/terms.html':
+            raw = embed_previews(root, raw)
+        yield name, raw
 
 def build(root,commit,out):
     check(re.fullmatch('[0-9a-f]{40}',commit),'Expected a full Git revision')

@@ -123,7 +123,7 @@ test('public text preview matches the disabled Settings form and never opts in a
   assert.match(form,/disabled>Save text preferences/)
   assert.match(privacy,/We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes/)
   assert.match(terms,/>SMS Terms</)
-  assert.match(terms,/docs\/sms\/README\.md/)
+  for(const step of ['verify','before','after'])assert.ok(terms.includes('../docs/sms/'+step+'.jpg'))
   assert.match(page,/id="code-agree" type="checkbox" required>/)
   assert.match(page,/id="calls" type="checkbox">/)
   assert.match(page,/id="test-call">Test important call/)
@@ -142,4 +142,14 @@ test('phone controls separate verification, an immediate test and opt-in for imp
   run('data.phone.calls=true;showPhoneOption()');assert.equal(get('per-phone').hidden,false)
   get('important').checked=false;get('important').onchange();assert.ok(get('per-phone').hidden)
   run('data.limits.phone=0;drawPrefs()');assert.ok(get('test-call').disabled)
+})
+
+test('a fresh challenge shows a short retry countdown',()=>{
+  const {get,run}=ui('calendar.js',()=>new Promise(()=>{}))
+  run('showRetryDelay(15000)')
+  assert.ok(get('retry-code').disabled)
+  assert.match(get('retry-code').textContent,/Try again in 1[45]s/)
+  run('showRetryDelay(0)')
+  assert.ok(!get('retry-code').disabled)
+  assert.match(get('retry-code').textContent,/change number/)
 })

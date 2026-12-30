@@ -194,6 +194,7 @@ function drawPrefs(){
   visible('choices',p.verified&&!p.unavailable)
   visible('code-form',can&&!p.verified&&!p.pending)
   visible('check-form',can&&!p.verified&&!!p.pending)
+  showRetryDelay(p.retryMs)
   for(const k of ['sms','calls','urgent'])$(k).checked=!!p[k]
   visible('urgent-row',!!p.calls)
   txt('phone-zone','Phone hours use '+(p.zone||tz())+'.'+(p.zone&&p.zone!==tz()?' Save phone choices to use '+tz()+'.':''))
@@ -217,9 +218,22 @@ on('test-dm',e=>run(e.currentTarget,async()=>{
   txt('test-result',r.result==='sent'?'Test sent. Check your DMs and message requests.':'Discord did not accept the DM. Check your privacy settings and open the Bellmark app conversation first.')
   await refresh(true)
 }))
+let retryTimer
+function showRetryDelay(ms=0){
+  clearTimeout(retryTimer)
+  const end=Date.now()+ms
+  const update=()=>{
+    const seconds=Math.max(0,Math.ceil((end-Date.now())/1000))
+    $('retry-code').disabled=seconds>0
+    txt('retry-code',seconds?'Try again in '+seconds+'s':'Try again or change number')
+    if(seconds)retryTimer=setTimeout(update,Math.min(1000,Math.max(1,end-Date.now())))
+  }
+  update()
+}
 submit('code-form',async()=>{
  const result=await api('phone/code',{channel:'voice',number:$('number').value,confirm:$('code-agree').checked})
- $('code-form').reset();visible('code-form',false);visible('check-form',true);$('code').focus()
+ $('code-form').reset();$('check-form').reset();visible('code-form',false);visible('check-form',true);$('code').focus()
+ showRetryDelay(result.retryMs)
  showReceipt({kind:'verify',at:Date.now(),state:result.uncertain?'uncertain':'accepted'})
  flash(result.uncertain?'The carrier hasn’t confirmed the call. Wait before trying again.':'Your verification call is on its way.')
 })
@@ -241,7 +255,7 @@ on('test-call',()=>notice('Call now?','Bellmark will call your verified number e
   const accepted=['sent','accepted'].includes(result.state)
   flash(accepted?'Test call requested. Check your phone.':result.state==='uncertain'?'The carrier did not confirm. Check status before retrying.':'Call unavailable. Check your number and call settings.',!accepted)
 }))
-on('retry-code',()=>{visible('code-form',true);visible('check-form',false);$('number').focus()})
+on('retry-code',()=>{$('check-form').reset();visible('code-form',true);visible('check-form',false);$('number').focus()})
 submit('check-form',async()=>{
  await api('phone/verify',{code:$('code').value});$('check-form').reset()
  await refresh(true);flash('Number verified. Choose the alerts you want, then save.')
