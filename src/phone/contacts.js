@@ -2,12 +2,12 @@
 
 // Verification, consent and suppression are separate states. Do not opt someone in when they verify.
 
-const { CONSENT, VERIFY_RETRY_MS, canText, valid } = require('./policy')
+const { CONSENT, DETAIL_CONSENT, VERIFY_RETRY_MS, canText, valid } = require('./policy')
 const { zone } = require('../reminders/time')
 const { DAY } = require('../shared/constants')
 const { bool, check } = require('../shared/validation')
 
-function createContacts({ sql, clock, v: storage, smsEnabled, usSms }) {
+function createContacts({ sql, clock, v: storage, smsEnabled, usSms, detailsEnabled }) {
   const { one, all, run, tx } = sql
   function log(ref, ph, event) {
     run(
@@ -73,6 +73,13 @@ function createContacts({ sql, clock, v: storage, smsEnabled, usSms }) {
       verified: true,
       last,
       smsAvailable,
+      detailsAvailable: detailsEnabled && smsAvailable,
+      detailed: !!(
+        detailsEnabled &&
+        person.sms &&
+        enrollment?.enabled &&
+        one('SELECT 1 FROM text_formats WHERE ref=? AND policy=?', ref, DETAIL_CONSENT)
+      ),
       sms: !!(person.sms && enrollment?.enabled),
       smsZone: enrollment?.zone || person.zone,
       smsPending: !!(enrollment && !enrollment.enabled && enrollment.requested > clock() - 120000),

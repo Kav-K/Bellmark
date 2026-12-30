@@ -11,6 +11,7 @@ const {
   usNotice,
   valid,
 } = require('./policy')
+const { MAX_PARTS } = require('./content')
 const { validateLimits } = require('../reminders/limits')
 const { DAY, HOUR, MIN } = require('../shared/constants')
 const { Problem, check, validId } = require('../shared/validation')
@@ -24,14 +25,29 @@ function createBudget({ sql, clock, smsEnabled, usSms, lines }) {
     )
     return { ...row, stopped: !!one('SELECT 1 FROM safe WHERE k=1') }
   }
-  function reserve({ job, kind, ref, ph, ip, limits, num, channel, test = false, signup = false }) {
+  function reserve({
+    job,
+    kind,
+    ref,
+    ph,
+    ip,
+    limits,
+    num,
+    channel,
+    test = false,
+    signup = false,
+    parts = 1,
+  }) {
     validateLimits(limits)
     valid(ref)
     check(validId(job) && Object.hasOwn(RESERVED, kind))
     check(channel === 'voice' || channel === 'sms')
     if (channel === 'sms') check(smsEnabled && canText(num, usSms), usNotice, 409)
+    check(
+      Number.isInteger(parts) && parts >= 1 && parts <= (kind === 'sms' && !signup ? MAX_PARTS : 1),
+    )
     const now = clock(),
-      held = reservation(kind, num, channel),
+      held = reservation(kind, num, channel) * parts,
       money = totals()
     check(!money.stopped && limits.phone === 1, 'Phone delivery is paused.', 503)
     check(

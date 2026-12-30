@@ -2,20 +2,68 @@
 
 // Only the dedicated, authenticated web form starts an SMS enrollment.
 // Neither a voice preference nor a carrier START keyword creates one.
-const { TEXT_CONSENT, valid } = require('./policy')
-const { zone } = require('../reminders/time')
-const { MIN } = require('../shared/constants')
+const { TEXT_CONSENT, DETAIL_CONSENT, valid } = require('./policy')
+const { zone, DT } = require('../reminders/time')
+const { MIN, PHONE_FRESH } = require('../shared/constants')
 const { id } = require('../shared/crypto')
-const { check, Problem } = require('../shared/validation')
+const { check, Problem, validId } = require('../shared/validation')
 
-function createTexts({ sql, clock, v, log, profile, reserve }) {
+function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled }) {
   const { one, run, tx } = sql
   function off(ref, ph, reason) {
     run('UPDATE people SET sms=0 WHERE ref=? AND ph=?', ref, ph)
     run('DELETE FROM text_signups WHERE ref=?', ref)
     log(ref, ph, reason)
   }
-  function prepare({ ref, enabled, confirm, policy, zone: tz, limits }) {
+  // Never expose the grant to the web client or Monitor. It changes on
+  // every explicit enable, even if a former account used the same number.
+  function permission({ ref, at }) {
+    valid(ref)
+    const now = clock()
+    if (!detailsEnabled || !Number.isSafeInteger(at) || at > now + 3000 || now - at > PHONE_FRESH)
+      return null
+    const item = one(
+      `SELECT f.grant_id, s.zone FROM text_formats f JOIN text_signups s USING(ref)
+       JOIN people p USING(ref) WHERE f.ref=? AND f.policy=? AND f.granted<=?
+       AND s.enabled<=? AND p.sms=1 AND p.until>?`,
+      ref,
+      DETAIL_CONSENT,
+      at,
+      at,
+      now,
+    )
+    if (!item || !validId(item.grant_id)) return null
+    for (const ms of [at, now]) {
+      const hour = DT(ms, item.zone).hour
+      if (hour < 8 || hour >= 21) return null
+    }
+    return item.grant_id
+  }
+  function writeFormat(ref, ph, details) {
+    if (details) {
+      check(detailsEnabled && details === DETAIL_CONSENT, 'Detailed texts are unavailable.', 409)
+      run('INSERT OR REPLACE INTO text_formats VALUES(?,?,?,?)', ref, id(), clock(), DETAIL_CONSENT)
+      log(ref, ph, 'details-on:' + DETAIL_CONSENT)
+    } else {
+      run('DELETE FROM text_formats WHERE ref=?', ref)
+      log(ref, ph, 'details-off')
+    }
+  }
+  function format({ ref, details, confirm }) {
+    valid(ref)
+    check(details === false || (details === DETAIL_CONSENT && confirm === true))
+    return tx(() => {
+      const contact = one(
+        'SELECT p.ph FROM people p JOIN text_signups s USING(ref) WHERE p.ref=? AND p.until>? AND p.sms=1 AND s.enabled IS NOT NULL',
+        ref,
+        clock(),
+      )
+      check(contact, 'Sign up for texts first.', 409)
+      writeFormat(ref, contact.ph, details)
+      return profile(ref)
+    })
+  }
+  function prepare({ ref, enabled, confirm, policy, zone: tz, limits, details = false }) {
     valid(ref)
     check(typeof enabled === 'boolean')
     return tx(() => {
@@ -31,6 +79,11 @@ function createTexts({ sql, clock, v, log, profile, reserve }) {
         409,
       )
       check(person && person.until > now, 'Verify your phone first.', 409)
+      check(
+        details === false || (detailsEnabled && details === DETAIL_CONSENT),
+        'Detailed texts are unavailable.',
+        409,
+      )
       const current = one('SELECT requested,enabled FROM text_signups WHERE ref=?', ref)
       if (person.sms && current?.enabled) return null
       check(
@@ -58,6 +111,7 @@ function createTexts({ sql, clock, v, log, profile, reserve }) {
         now,
         zone(tz),
       )
+      if (details) writeFormat(ref, person.ph, details)
       log(ref, person.ph, 'texts-requested:' + TEXT_CONSENT)
       return { job, num }
     })
@@ -102,6 +156,6 @@ function createTexts({ sql, clock, v, log, profile, reserve }) {
     }
     return profile(data.ref)
   }
-  return { save, receipt }
+  return { save, receipt, format, permission }
 }
 module.exports = { createTexts }

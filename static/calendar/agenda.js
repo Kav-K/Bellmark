@@ -149,7 +149,7 @@ function draw() {
       data.limits?.sms &&
       m.due > Date.now()
     )
-      notices.push(textPlan(m.due, m.phone))
+      notices.push(textPlan(m.due, m.phone, !!m.jump))
     if (data.phone?.calls && m.state.call === 'waiting' && m.callAt && m.callAt <= Date.now())
       notices.push('Call queued. Mark done to stop it.')
     if (data.phone?.calls && m.state.call === 'working') notices.push('Requesting call')

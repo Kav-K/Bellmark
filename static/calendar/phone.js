@@ -27,7 +27,7 @@ function callTime(at, zone = tz()) {
     zone,
   )
 }
-function textPlan(at, allowed) {
+function textPlan(at, allowed, jump = false) {
   const { phone, limits, preferences } = data
   if (!preferences.enabled) return 'Delivery is paused.'
   if (!allowed) return 'Discord only for this reminder.'
@@ -41,7 +41,12 @@ function textPlan(at, allowed) {
   )
   if (messages.length >= limits.sms || messages.some((r) => !r.signup && at - r.at < 120000))
     return 'Your text allowance is full at this time.'
-  return 'Text at ' + callTime(at, zone) + '. Shared limits apply.'
+  const contents = !phone.detailed
+    ? ''
+    : jump
+      ? ' Includes the Discord link.'
+      : ' Includes your note and schedule.'
+  return 'Text at ' + callTime(at, zone) + '.' + contents + ' Shared limits apply.'
 }
 function callPlan(at, allowed = true) {
   const { phone, limits, preferences } = data
@@ -247,6 +252,11 @@ function drawTexts(keepInput = false) {
   visible('text-choices', shown)
   if (!shown) return
   const available = !!(p.smsAvailable && l.phone && l.sms && m.enabled && m.installed)
+  const canChoose = !!(p.detailsAvailable && !p.smsPending && (available || p.detailed))
+  visible('text-mode', canChoose)
+  visible('save-format', canChoose && p.sms)
+  if (!keepInput || !canChoose) $('text-detail').checked = !!(canChoose && p.detailed)
+  if (canChoose && p.sms) textFormatChanged()
   visible('text-form', available && !p.sms && !p.smsPending)
   visible('text-off', p.sms || p.smsPending)
   if (!keepInput || p.sms || !available) $('text-agree').checked = false
@@ -254,7 +264,9 @@ function drawTexts(keepInput = false) {
     ? 'Sending your signup confirmation…'
     : p.sms
       ? available
-        ? 'Text reminders are on.'
+        ? p.detailed
+          ? 'Text reminders include details.'
+          : 'Text reminders are on.'
         : 'You’re subscribed. Text delivery is paused.'
       : !available
         ? 'Text signup is paused.'
@@ -278,11 +290,37 @@ function drawTexts(keepInput = false) {
       ', at least two minutes apart. Shared limits apply.',
   )
 }
+function textFormatChanged() {
+  if (!data?.phone) return
+  $('save-format').disabled = $('text-detail').checked === !!data.phone.detailed
+}
+$('text-detail').onchange = textFormatChanged
+function textFormat() {
+  return data.phone?.detailsAvailable && $('text-detail').checked ? 'bellmark-details-v1' : false
+}
+on('save-format', (e) =>
+  run(e.currentTarget, async () => {
+    const details = textFormat()
+    $('text-detail').disabled = true
+    try {
+      data.phone = await api('phone/format', { details, confirm: !!details })
+    } finally {
+      $('text-detail').disabled = false
+    }
+    drawTexts()
+    flash(
+      data.phone.detailed
+        ? 'Your upcoming texts will include details.'
+        : 'Your upcoming texts will be generic.',
+    )
+  }).finally(textFormatChanged),
+)
 submit('text-form', async () => {
   const result = await api('phone/texts', {
     enabled: true,
     confirm: $('text-agree').checked,
     policy: 'bellmark-sms-v1',
+    details: textFormat(),
   })
   data.phone = result
   drawTexts()

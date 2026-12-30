@@ -3,7 +3,7 @@
 // Validate phone actions after the web session and CSRF checks. Send only an opaque phone reference to the broker.
 
 const { textAllowed } = require('../reminders/limits')
-const { TEXT_CONSENT } = require('../phone/policy')
+const { TEXT_CONSENT, DETAIL_CONSENT } = require('../phone/policy')
 const { DAY, HOUR } = require('../shared/constants')
 const { Problem, check, dict } = require('../shared/validation')
 
@@ -28,13 +28,28 @@ async function phoneAction({
     check(!body.sms, 'Use the separate text agreement.', 409)
     return privateResult(await phoneClient.consent({ ...body, zone: preferences.zone, ref }))
   }
+  if (route === '/api/phone/format') {
+    dict(body, ['details', 'confirm'])
+    if (body.details !== false) {
+      check(body.details === DETAIL_CONSENT && body.confirm === true, 'Choose a text format.', 409)
+      check(
+        preferences.installed && preferences.enabled && textAllowed(limits),
+        'Text reminders are paused.',
+        409,
+      )
+    }
+    return privateResult(await phoneClient.format({ ...body, ref }))
+  }
   if (route === '/api/phone/texts') {
-    dict(body, ['enabled', 'confirm', 'policy'])
+    dict(body, ['enabled', 'confirm', 'policy', 'details'])
     // Keep opt-out available even when spending or new signups are paused.
     if (body.enabled === false)
       return privateResult(await phoneClient.texts({ ref, enabled: false }))
     check(
-      body.enabled === true && body.confirm === true && body.policy === TEXT_CONSENT,
+      body.enabled === true &&
+        body.confirm === true &&
+        body.policy === TEXT_CONSENT &&
+        (body.details === undefined || body.details === false || body.details === DETAIL_CONSENT),
       'Select the text agreement and save it separately.',
       409,
     )

@@ -1,6 +1,7 @@
 'use strict'
 
-// Only fixed, content-free templates can reach the provider. Never pass a note or jump link here.
+// Fixed templates for verification, voice, enrollment and discreet alerts.
+// Optional SMS details have a separate consent boundary in content.js.
 
 const { check } = require('../shared/validation')
 

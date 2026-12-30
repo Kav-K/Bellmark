@@ -26,6 +26,7 @@ function login(message) {
     $(k).replaceChildren()
   for (const k of ['source', 'open-test']) $(k).removeAttribute('href')
   $('text-agree').checked = false
+  $('text-detail').checked = false
   visible('open-test', false)
   visible('toast', false)
   if (message) txt('login-message', message)

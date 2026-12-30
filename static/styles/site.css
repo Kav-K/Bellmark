@@ -1649,6 +1649,20 @@ dialog h2 {
 .text-choices .stack .fine {
   margin: 0;
 }
+#text-mode {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper, #fffcf6);
+  padding: 14px 16px;
+  margin: 16px 0 10px;
+}
+#text-mode .fine {
+  margin: 6px 0 0;
+  line-height: 1.55;
+}
+#save-format {
+  margin-top: 12px;
+}
 #text-off {
   margin: 6px 0;
 }

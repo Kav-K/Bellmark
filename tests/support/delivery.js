@@ -41,6 +41,7 @@ async function scenario(
     at = '2027-01-04T17:00:00Z',
     limits = {},
     calls = true,
+    details = false,
     submit,
   } = {},
 ) {
@@ -98,7 +99,11 @@ async function scenario(
     return response(data)
   }
   const adapter = provider(
-    { ...settings, voiceNumbers: settings.voiceNumbers.slice(0, lines) },
+    {
+      ...settings,
+      smsDetailsApproved: details,
+      voiceNumbers: settings.voiceNumbers.slice(0, lines),
+    },
     mock,
   )
   const carrier = {
@@ -165,6 +170,7 @@ async function scenario(
           },
         },
         {
+          textPermission: async (ref, at) => ctx.b.textPermission({ ref, at }),
           send: async (d) => {
             requests.push(d)
             try {

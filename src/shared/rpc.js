@@ -108,19 +108,24 @@ function ask(action, data, socketPath = phoneSocket) {
     req.end(body)
   })
 }
-function phoneClient() {
+function phoneClient(socketPath = phoneSocket) {
+  const request = (action, payload) => ask(action, payload, socketPath)
   return {
-    profile: (ref) => ask('profile', { ref }),
-    request: (data) => ask('request', data),
-    sample: (data) => ask('sample', data),
-    verify: (data) => ask('verify', data),
-    consent: (data) => ask('consent', data),
-    texts: (data) => ask('texts', data),
-    remove: (ref) => ask('remove', { ref }),
-    measurement: () => ask('measurement', {}),
-    summary: () => ask('summary', {}),
-    async send({ ref, job, kind, at, limits }) {
-      const result = await ask('deliver', { ref, job, kind, at, limits })
+    profile: (ref) => request('profile', { ref }),
+    request: (data) => request('request', data),
+    sample: (data) => request('sample', data),
+    verify: (data) => request('verify', data),
+    consent: (data) => request('consent', data),
+    texts: (data) => request('texts', data),
+    format: (data) => request('format', data),
+    textPermission: async (ref, at) => (await request('textPermission', { ref, at })).grant,
+    remove: (ref) => request('remove', { ref }),
+    measurement: () => request('measurement', {}),
+    summary: () => request('summary', {}),
+    async send({ ref, job, kind, at, limits, detail, grant }) {
+      const message = { ref, job, kind, at, limits }
+      if (kind === 'sms' && grant && detail) Object.assign(message, { grant, detail })
+      const result = await request('deliver', message)
       return result.state
     },
   }

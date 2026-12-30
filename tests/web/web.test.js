@@ -323,3 +323,30 @@ test('the authenticated text signup route pins the account and disallows SMS OTP
   assert.equal((await enroll({ enabled: false })).code, 200)
   assert.deepEqual(invoked[1], { ref: p.phoneRef(uid), enabled: false })
 })
+
+test('detailed text settings require the authenticated recipient, a current opt-in and CSRF', async (t) => {
+  const { p, req, login, tel, uid } = await rig(t)
+  const h = await login()
+  await req('/api/preferences', 'POST', { zone: 'America/Toronto' }, h)
+  const writes = []
+  tel.format = async (input) => {
+    writes.push(input)
+    return { detailed: !!input.details }
+  }
+  const save = (body, headers = h) => req('/api/phone/format', 'POST', body, headers)
+  const grant = { details: 'bellmark-details-v1', confirm: true }
+  assert.equal((await save(grant)).code, 409)
+  const limits = { ...p.policy().limits, sms: 3, allSms: 12 }
+  p.setLimits({ rev: p.policy().rev, limits }, 'monitor')
+  assert.equal((await save(grant, { ...h, 'X-Bellmark-CSRF': 'wrong' })).code, 403)
+  for (const extra of [{ ref: id(32) }, { to: 'fake' }, { body: 'outbound text' }, { grant: id() }])
+    assert.equal((await save({ ...grant, ...extra })).code, 400)
+  for (const extra of [{ details: true }, { confirm: false }, { details: 'wrong' }])
+    assert.equal((await save({ ...grant, ...extra })).code, 409)
+  assert.equal(writes.length, 0)
+  assert.equal((await save(grant)).code, 200)
+  assert.deepEqual(writes[0], { ...grant, ref: p.phoneRef(uid) })
+  p.setLimits({ rev: p.policy().rev, limits: { ...limits, phone: 0 } }, 'remind')
+  assert.equal((await save({ details: false })).code, 200)
+  assert.deepEqual(writes[1], { details: false, ref: p.phoneRef(uid) })
+})

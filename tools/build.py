@@ -31,6 +31,7 @@ SOURCES = [
     "src/phone/billing.js",
     "src/phone/budget.js",
     "src/phone/contacts.js",
+    "src/phone/content.js",
     "src/phone/delivery.js",
     "src/phone/lines.js",
     "src/phone/policy.js",
@@ -91,6 +92,17 @@ def output(meta):
 
 
 def sources(root):
+    # A new runtime module must be reviewed and explicitly listed. Otherwise
+    # tests against the checkout can pass while the released service fails.
+    runtime = {
+        p.relative_to(root).as_posix()
+        for p in (root / "src").rglob("*")
+        if p.suffix in (".js", ".sql")
+    }
+    check(
+        runtime == {p for p in SOURCES if p.startswith("src/")},
+        "Runtime source list differs from the release allowlist",
+    )
     public = {"static/" + name: raw for name, raw in assets(root).items()}
     paths = SOURCES + list(public)
     packages = json.loads((root / "package-lock.json").read_bytes())["packages"]

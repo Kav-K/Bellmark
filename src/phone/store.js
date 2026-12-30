@@ -10,8 +10,8 @@ const { createVerification } = require('./verification')
 const { vault } = require('../shared/crypto')
 const { database } = require('../shared/sqlite')
 
-// A separate Unix-socket service. No Discord credentials, content, message links,
-// or Discord IDs are accepted. Only fixed verification and reminder templates.
+// A separate Unix-socket service. No Discord credentials or message bodies.
+// An optional SMS detail grant is bound to the verified text enrollment.
 const schema = require('node:fs').readFileSync(
   require('node:path').join(__dirname, 'schema.sql'),
   'utf8',
@@ -22,17 +22,19 @@ function phoneStore(file, key, carrier, clock = Date.now) {
   const { db, one, all } = sql
   db.exec(schema)
   const smsEnabled = carrier.smsEnabled === true,
-    usSms = smsEnabled && carrier.usSms === true
+    usSms = smsEnabled && carrier.usSms === true,
+    detailsEnabled = smsEnabled && carrier.detailsEnabled === true
   const { log, profile, block, consent, remove } = createContacts({
     sql,
     v: storage,
     clock,
     smsEnabled,
     usSms,
+    detailsEnabled,
   })
   const lines = createLines({ sql, clock, count: carrier.voiceCount ?? 1 })
   const { reserve, totals } = createBudget({ sql, clock, smsEnabled, usSms, lines })
-  const texts = createTexts({ sql, clock, v: storage, log, profile, reserve })
+  const texts = createTexts({ sql, clock, v: storage, log, profile, reserve, detailsEnabled })
   const { dispatch, flush, reconcile, summary } = createReceipts({
     sql,
     v: storage,
@@ -54,7 +56,15 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     dispatch,
     reserve,
   })
-  const { send, sample } = createDelivery({ sql, v: storage, clock, reserve, log, dispatch })
+  const { send, sample } = createDelivery({
+    sql,
+    v: storage,
+    clock,
+    reserve,
+    log,
+    dispatch,
+    permission: texts.permission,
+  })
   return {
     db,
     all,
@@ -65,6 +75,8 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     verify,
     consent,
     texts: (data) => texts.save(data, dispatch),
+    format: texts.format,
+    textPermission: texts.permission,
     voiceDue: lines.due,
     remove,
     send,

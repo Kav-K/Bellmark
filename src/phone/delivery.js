@@ -3,13 +3,14 @@
 // One-time tests require confirmation. Scheduled calls also check consent, freshness and local quiet hours.
 
 const { valid } = require('./policy')
+const { detailedText, smsParts } = require('./content')
 const { DT } = require('../reminders/time')
 const { CALL_WINDOW, PHONE_FRESH } = require('../shared/constants')
 const { LinesBusy } = require('./lines')
 const { id } = require('../shared/crypto')
 const { Problem, check, validId } = require('../shared/validation')
 
-function createDelivery({ sql, v: storage, clock, reserve, log, dispatch }) {
+function createDelivery({ sql, v: storage, clock, reserve, log, dispatch, permission }) {
   const { one, tx } = sql
   function send(data) {
     return deliver(data, false)
@@ -18,7 +19,7 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch }) {
     check(confirm === true && kind === 'call', 'Confirm this single test call.')
     return deliver({ ref, kind, job: id(), at: clock(), limits }, true)
   }
-  async function deliver({ kind, ref, job, at, limits }, test) {
+  async function deliver({ kind, ref, job, at, limits, detail, grant }, test) {
     valid(ref)
     check(validId(job) && ['sms', 'call'].includes(kind) && Number.isSafeInteger(at))
     const now = clock()
@@ -50,9 +51,27 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch }) {
         }
         const num = storage.open('contact/' + ref, user.num)
         const channel = kind === 'call' ? 'voice' : 'sms'
-        const slot = reserve({ kind, ref, job, ph: user.ph, ip: null, limits, num, channel, test })
+        // Re-read the enrollment inside this reservation. A stale grant
+        // can never move its payload to a new or opted-out recipient.
+        const content =
+          kind === 'sms' && validId(grant) && permission({ ref, at }) === grant
+            ? { detail, at }
+            : null
+        const parts = content ? smsParts(detailedText(detail, at)) : 1
+        const slot = reserve({
+          kind,
+          ref,
+          job,
+          ph: user.ph,
+          ip: null,
+          limits,
+          num,
+          channel,
+          test,
+          parts,
+        })
         if (test) log(ref, user.ph, 'single-' + kind)
-        return { num, channel, slot }
+        return { num, channel, slot, content }
       })
     } catch (e) {
       if (!test && e instanceof LinesBusy) return { state: 'line_busy' }
@@ -60,7 +79,19 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch }) {
       throw e
     }
     if (phone.state) return phone
-    return { state: await dispatch(job, kind, phone.num, null, phone.channel, test, phone.slot) }
+    return {
+      state: await dispatch(
+        job,
+        kind,
+        phone.num,
+        null,
+        phone.channel,
+        test,
+        phone.slot,
+        false,
+        phone.content,
+      ),
+    }
   }
   return { send, sample }
 }

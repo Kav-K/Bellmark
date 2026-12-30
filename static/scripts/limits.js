@@ -49,6 +49,14 @@
       'Active reminders': s.active,
       'Overdue jobs': s.overdue,
       'Verified phones': phone?.verified ?? 'Unavailable',
+      'Text delivery': !phone
+        ? 'Unavailable'
+        : !phone.smsEnabled || !s.limits.phone || !s.limits.sms || !s.limits.allSms || phone.stopped
+          ? 'Paused'
+          : phone.smsDetails
+            ? 'Optional details'
+            : 'Generic only',
+      'Reported SMS segments': phone?.smsParts ?? 'Unavailable',
       'Voice lines in use': phone?.line
         ? phone.line.occupied + ' of ' + phone.line.capacity
         : 'Unavailable',

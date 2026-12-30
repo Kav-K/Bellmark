@@ -116,3 +116,12 @@ CREATE TABLE IF NOT EXISTS text_stops (
 CREATE TABLE IF NOT EXISTS confirmations (
   job TEXT PRIMARY KEY REFERENCES spend(job) ON DELETE CASCADE
 );
+
+-- An optional detail grant belongs only to the current text enrollment.
+-- A new opt-in or number starts without access to the user's notes.
+CREATE TABLE IF NOT EXISTS text_formats (
+  ref TEXT PRIMARY KEY REFERENCES text_signups(ref) ON DELETE CASCADE,
+  grant_id TEXT NOT NULL,
+  granted INTEGER NOT NULL,
+  policy TEXT NOT NULL
+);

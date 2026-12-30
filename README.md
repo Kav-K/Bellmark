@@ -26,14 +26,14 @@ Calendar schedules use the saved IANA time zone. The time preview shows the exac
 
 Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. You can verify a US or Canadian number by voice and request one test call without subscribing. A separate opt-in permits automated calls only for important reminders. Calls use a fixed announcement. Choose the due time or a delay of five or fifteen minutes. Test calls use the same allowance as scheduled calls. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details. If multiple calls are due, [the queue](docs/architecture.md#simultaneous-calls) uses both voice numbers and keeps eligible reminders in order. A busy line can add up to ten minutes.
 
-For a text when a reminder is due, open [Settings](https://remind.kaveenk.com/app#settings), verify your number by call, then choose **Text reminders → Save text preferences**. You’ll receive a signup confirmation. Calls and texts are optional and have separate consent. Texts contain no reminder details. You can choose Discord only on a reminder or use `phone: False` in /remind. Reply STOP to unsubscribe or HELP for assistance. [SMS terms and signup](https://remind.kaveenk.com/terms#sms).
+For a text when a reminder is due, open [Settings](https://remind.kaveenk.com/app#settings), verify your number by call, then choose **Text reminders → Save text preferences**. You’ll receive a signup confirmation. Calls and texts are optional and have separate consent. Texts are generic by default. If **Include details in my texts** is available and you select it, a message reminder includes its Discord jump link. A typed reminder includes your note, local due time, priority and repeat schedule. Only choose this if you’re comfortable sharing those details with the phone provider and showing them on your phone. You can choose Discord only on a reminder or use `phone: False` in /remind. Reply STOP to unsubscribe or HELP for assistance. [SMS terms and signup](https://remind.kaveenk.com/terms#sms).
 
 ## What the service receives
 
 - The app registers [user-install commands](src/discord/commands.js) and connects to [Discord’s Gateway](src/discord/gateway.js) with zero Gateway intents. It doesn’t subscribe to message history. Signing in asks for `identify`. Installation adds `applications.commands`.
 - Discord can include the selected message in an interaction. [The intake boundary](src/discord/intake.js) passes on the link identifiers and skips the resolved content, author and files. [A test](tests/discord/privacy.test.js) throws if any of those properties are accessed.
 - Your own note and the link are encrypted in the [scheduler](src/reminders/items.js). The service reads them for your calendar and delivery. This is server-side encryption. Anyone with full control of the server could change the software.
-- [Phone delivery](src/phone/delivery.js) runs separately, using an opaque account reference. The phone process receives neither your note nor your Discord ID. [Cost reporting](src/phone/billing.js) uses provider receipts and usage totals. The [owner UI](static/scripts/limits.js) receives aggregate counts and policy settings.
+- [Phone delivery](src/phone/delivery.js) runs separately, using an opaque account reference. Calls and generic texts need no notes or links. [Detailed texts](src/phone/content.js) require a separate, current opt-in and an approved sender configuration. The broker can then receive the Discord message reference or your own note and schedule for that delivery. It never gets the body of the Discord message you selected. [Cost reporting](src/phone/billing.js) uses provider receipts and usage totals. The [owner UI](static/scripts/limits.js) receives aggregate counts and policy settings.
 - You can clear your account under **Settings**. A verified [Discord revocation event](src/discord/events.js) also cancels jobs, closes web sessions and schedules removal of phone enrollment. Read the [retention details](static/pages/privacy.html) before sharing sensitive material. Discord, the host and the delivery provider have their own trust boundaries.
 
 ## Verify a release
@@ -52,7 +52,7 @@ The public [verification instructions](VERIFY.md) cover GitHub-signed build prov
 | --- | --- |
 | [src/discord](src/discord) | Allowed input fields, commands, private controls and bot messages |
 | [src/reminders](src/reminders) | Time zones, repeats, account preferences, quotas and the delivery queue |
-| [src/phone](src/phone) | Number verification, consent, voice queue, text signup, fixed templates and receipts |
+| [src/phone](src/phone) | Number verification, consent, voice queue, text signup, text formats and receipts |
 | [src/web](src/web) | Sign-in, HTTP routes and owner controls |
 | [src/shared](src/shared) | Storage, validation, private sockets and runtime integrity checks |
 | [static](static) | Calendar controls, pages, styles and bundled fonts |

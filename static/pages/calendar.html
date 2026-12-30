@@ -156,7 +156,8 @@
                     Enable reminder delivery
                   </label>
                   <p class="fine">
-                    Turning delivery off pauses DMs and calls. Missed alerts won’t be sent later.
+                    Turning delivery off pauses DMs, texts and calls. Missed alerts won’t be sent
+                    later.
                   </p>
                   <button class="primary">Save settings</button>
                 </form>
@@ -270,6 +271,26 @@
                   <h4 id="text-heading">Text reminders</h4>
                   <p id="text-status" role="status"></p>
                   <p class="fine" id="text-hours"></p>
+                  <section id="text-mode" aria-label="Message content" hidden>
+                    <label class="checkbox">
+                      <input
+                        id="text-detail"
+                        type="checkbox"
+                        autocomplete="off"
+                        aria-describedby="text-disclosure"
+                      />
+                      <strong>Include details in my texts</strong>
+                    </label>
+                    <p id="text-disclosure" class="fine">
+                      Send a Discord link for saved messages, or my note and schedule for other
+                      reminders. This includes alerts I’ve already set. Twilio and my carrier can
+                      see these details. They may appear on my lock screen. Long texts may use
+                      several SMS segments.
+                    </p>
+                    <button class="border-button" type="button" id="save-format" hidden>
+                      Save text format
+                    </button>
+                  </section>
                   <form id="text-form" class="stack" hidden>
                     <label class="checkbox">
                       <input id="text-agree" type="checkbox" autocomplete="off" required />
@@ -298,7 +319,7 @@
                   </button>
                 </div>
                 <p class="fine">
-                  Texts and calls never include your note or message link.
+                  Calls are always generic. Texts are generic unless you explicitly choose details.
                   <a href="/terms">Terms</a>
                   ·
                   <a href="/privacy">Privacy</a>

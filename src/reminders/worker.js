@@ -22,6 +22,21 @@ function scheduler(planner, discord, phone) {
           at: job.at,
           limits: planner.policy().limits,
         }
+        // Discreet alerts and calls never open or forward the reminder.
+        // Re-check the lease after the broker round trip. Do not send a
+        // stale note if the owner pressed Done or edited it in the meantime.
+        if (job.kind === 'sms' && phone.textPermission && planner.isCurrent(job)) {
+          const grant = await phone.textPermission(delivery.ref, job.at)
+          if (grant && planner.isCurrent(job)) {
+            const reminder = planner.read(job.uid, job.rid, job.version)
+            const { src, note } = planner.details(reminder)
+            const important = !!reminder.important
+            delivery.grant = grant
+            delivery.detail = src
+              ? { src, important }
+              : { note, important, zone: reminder.zone, rule: reminder.rule }
+          }
+        }
         if (planner.isCurrent(job)) state = await phone.send(delivery)
       } else {
         const reminder = planner.current(job)

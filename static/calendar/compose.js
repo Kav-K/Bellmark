@@ -24,7 +24,10 @@ function showPhoneOption() {
       : 'Call my verified number if still unacknowledged',
   )
   visible('planned-text', texts)
-  txt('planned-text', texts ? textPlan(working?.previewDue, $('use-phone').checked) : '')
+  txt(
+    'planned-text',
+    texts ? textPlan(working?.previewDue, $('use-phone').checked, working?.hasJump) : '',
+  )
   visible('planned-call', important)
   const due = working?.previewDue
   const at = due ? due + (data?.preferences?.callDelay ?? 5) * 60000 : null
@@ -204,7 +207,15 @@ function openForm(payload = {}) {
   const jump = draft?.jump || item?.jump
   const editing = !!(item || draft?.edit)
   const original = item || data.items.find((x) => x.id === draft?.nap?.id)
-  working = { token, item, nap, original, rule: nap ? 'once' : info.rule || 'once', change: 0 }
+  working = {
+    token,
+    item,
+    nap,
+    original,
+    hasJump: !!jump,
+    rule: nap ? 'once' : info.rule || 'once',
+    change: 0,
+  }
   txt('compose-title', nap ? 'Snooze reminder' : editing ? 'Reschedule' : 'New reminder')
   txt('save', nap ? 'Snooze' : editing ? 'Save changes' : 'Set reminder')
   visible('source', !!jump)

@@ -409,3 +409,33 @@ test('a disconnected calendar save reuses the form identifier on retry', async (
   assert.match(keys[0], /^[A-Za-z0-9_-]{22}$/)
   assert.equal(keys[0], keys[1])
 })
+
+test('SMS details stay hidden until approved and unchecked until separately chosen', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={preferences:{zone:'America/Toronto',installed:true,enabled:true},limits:{phone:1,call:3,verify:2,sms:3},phone:{verified:true,until:Date.parse('2027-02-01T00:00Z'),smsAvailable:true,sms:false,calls:false,recent:[]}};drawPrefs()",
+  )
+  assert.equal(get('text-mode').hidden, true)
+  assert.equal(run('textFormat()'), false)
+  run('data.phone.detailsAvailable=true;drawPrefs()')
+  assert.equal(get('text-mode').hidden, false)
+  assert.equal(get('text-detail').checked, false)
+  assert.equal(get('text-agree').checked, false)
+  assert.equal(get('save-format').hidden, true)
+  get('text-detail').checked = true
+  assert.equal(run('textFormat()'), 'bellmark-details-v1')
+  assert.equal(get('text-agree').checked, false)
+  run('data.phone.sms=true;data.phone.detailed=true;drawPrefs()')
+  assert.equal(get('text-detail').checked, true)
+  assert.equal(get('save-format').hidden, false)
+  assert.equal(get('save-format').disabled, true)
+  get('text-detail').checked = false
+  get('text-detail').onchange()
+  assert.equal(get('save-format').disabled, false)
+  assert.match(run("textPlan(Date.parse('2027-01-04T17:01Z'),true,true)"), /Discord link/)
+  assert.match(run("textPlan(Date.parse('2027-01-04T17:01Z'),true,false)"), /note and schedule/)
+  assert.doesNotMatch(run("textPlan(Date.parse('2027-01-04T17:01Z'),false,true)"), /Discord link/)
+  run('data.phone.sms=false;data.phone.detailed=false;drawPrefs()')
+  assert.equal(get('text-detail').checked, false)
+  assert.equal(get('text-agree').checked, false)
+})

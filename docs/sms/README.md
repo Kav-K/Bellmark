@@ -22,9 +22,13 @@ After verification, open Text reminders. The box starts unchecked. To subscribe,
 
 ## 3. Check the confirmation
 
-After saving, the page shows **Text reminders are on** and a confirmation goes to the verified number. Only reminders you schedule yourself can then trigger text alerts. They contain no original Discord message, private note or jump link.
+After saving, the page shows **Text reminders are on** and a confirmation goes to the verified number. Only reminders you schedule yourself can then trigger text alerts. By default, alerts contain no private note or jump link. They never contain the original Discord message.
 
 ![Confirmation after saving, with an option to turn off text reminders](after.jpg)
+
+**Optional text format**
+
+Where available, **Include details in my texts** starts unchecked. The user can separately choose to receive a Discord jump link for a message reminder, or their own typed note and schedule for a command or calendar reminder. This sends that information to Twilio and the mobile carrier. It may be visible on a lock screen. The user can clear this option and choose **Save text format** to go back to generic alerts. Availability depends on the sender's campaign approval.
 
 **Confirmation text**
 

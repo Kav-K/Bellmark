@@ -13,7 +13,7 @@ flowchart LR
     G --> H[Discord DM]
     G --> I[Private phone socket]
     I --> J[(Phone broker)]
-    J --> K[Fixed call or text template]
+    J --> K[Voice template or approved text format]
     J --> L[Cost receipts]
 ```
 
@@ -48,11 +48,19 @@ A final call status frees its slot even if the price is pending. Ringing and con
 
 [Text enrollment](../src/phone/texts.js) uses a separate unchecked agreement. The broker signs up only a verified contact, holds the cost of a confirmation, then records acceptance against that exact signup. Removing the phone, opting out or receiving a failed confirmation cancels enrollment. Late receipts cannot revive a removed signup.
 
-Every text specifies the [registered From number and Messaging Service](https://www.twilio.com/docs/messaging/api/message-resource). The alternate voice number is never used for SMS. Texts use one fixed segment and contain no links or reminder text. The confirmation and reminder share the same spend and text ceilings. Confirmation retries are at least ten minutes apart. Scheduled texts are at least two minutes apart. Twilio processes STOP and HELP directly. The website can lag a carrier opt-out until a blocked receipt arrives. A [21610 rejection](https://www.twilio.com/docs/api/errors/21610) switches off SMS for that number without changing calls. Users can turn off texts immediately in Settings.
+Every text specifies the [registered From number and Messaging Service](https://www.twilio.com/docs/messaging/api/message-resource). The alternate voice number is never used for SMS. Signup and generic alerts use a single fixed segment. The default format excludes notes and links. The confirmation and reminder share the same spend and text ceilings. Confirmation retries are at least ten minutes apart. Scheduled texts are at least two minutes apart. Twilio processes STOP and HELP directly. The website can lag a carrier opt-out until a blocked receipt arrives. A [21610 rejection](https://www.twilio.com/docs/api/errors/21610) switches off SMS for that number without changing calls. Users can turn off texts immediately in Settings.
+
+### Optional detail sharing
+
+[Text permissions](../src/phone/texts.js) require both an approved sender configuration and a separate affirmative choice bound to one verified enrollment. The scheduler checks that choice over a private socket. It checks the job version again before opening the encrypted note, then forwards a typed value only for that SMS. A message reminder carries the guild (or `@me`), channel and message IDs. The [formatter](../src/phone/content.js) constructs a canonical Discord jump URL and never copies the selected message. A typed reminder carries the user's note, local time zone, priority and repeat rule. The due time comes from the queue.
+
+The broker rechecks the grant, time, owner and enrollment in the spending transaction. Disabling details invalidates the grant. Opt-out, verification expiry, account removal or replacing a number also removes it. No body, account name, Discord login token or message reference is written to the phone ledger. The broker requests body redaction from Twilio for detailed messages. The mobile carrier and receiving device can still see the SMS.
+
+A single notification may span [several segments](https://www.twilio.com/docs/glossary/what-sms-character-limit). The broker counts GSM extended characters and UTF-16 units, reserves the whole estimated cost and records actual segment counts. Over-budget attempts skip SMS. They leave the Discord channel independent.
 
 ## Delivery privacy and accounting
 
-The worker can check the call lease without decrypting the reminder. It sends an opaque phone reference, a job ID, kind, scheduled time and limits across a [private socket](../src/shared/rpc.js). The [broker](../src/phone/store.js) owns the phone key and the [separate phone database](../src/phone/schema.sql). [Delivery](../src/phone/delivery.js) checks current consent and freshness. [Budget](../src/phone/budget.js) reserves funds before [Twilio](../src/phone/twilio.js) receives a [fixed template](../src/phone/templates.js). The carrier receives the phone number and generic delivery instructions. Reminder text and Discord identifiers stay out of that request.
+The worker can check the call lease without decrypting the reminder. It sends an opaque phone reference, a job ID, kind, scheduled time and limits across a [private socket](../src/shared/rpc.js). The [broker](../src/phone/store.js) owns the phone key and the [separate phone database](../src/phone/schema.sql). [Delivery](../src/phone/delivery.js) checks current consent and freshness. [Budget](../src/phone/budget.js) reserves funds before sending anything to [Twilio](../src/phone/twilio.js). [Fixed templates](../src/phone/templates.js) handle all calls, confirmation texts and generic alerts. Only the optional SMS flow above can share details.
 
 An uncertain submission retains its reservation. [Reconciliation](../src/phone/receipts.js) checks known provider receipts without resubmitting the call. [Billing](../src/phone/billing.js) exports provider usage through the deployment's accounting adapter. The private [limits interface](../src/web/admin.js) reports aggregates. Verification is always by voice.
 

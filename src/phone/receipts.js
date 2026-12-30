@@ -34,7 +34,8 @@ function createReceipts({
           ? result.price
           : (spend.price ?? null)
       let held = spend.held
-      if (result.invalidPrice || (price !== null && price > held)) {
+      const excessParts = spend.kind === 'sms' && result.segments > Math.floor(held / RESERVED.sms)
+      if (result.invalidPrice || excessParts || (price !== null && price > held)) {
         run("INSERT OR REPLACE INTO safe VALUES(1,'price review')")
         held = Math.max(held, price || 0)
       }
@@ -119,10 +120,20 @@ function createReceipts({
       )
     }
   }
-  async function dispatch(job, kind, num, code, channel, test = false, slot, signup = false) {
+  async function dispatch(
+    job,
+    kind,
+    num,
+    code,
+    channel,
+    test = false,
+    slot,
+    signup = false,
+    content = null,
+  ) {
     let result
     try {
-      result = await carrier.submit(kind, num, code, channel, test, slot, signup)
+      result = await carrier.submit(kind, num, code, channel, test, slot, signup, content)
     } catch {
       result = { state: 'uncertain' }
     }
@@ -148,7 +159,8 @@ function createReceipts({
           one('SELECT channel FROM delivery_details WHERE job=?', row.job)?.channel ||
           (row.kind === 'call' ? 'voice' : 'sms')
         const sid = storage.open('provider/' + row.job, row.sid)
-        const result = await carrier.query(row.kind, sid, channel, row.slot ?? 0)
+        const parts = row.kind === 'sms' ? Math.floor(row.held / RESERVED.sms) : 1
+        const result = await carrier.query(row.kind, sid, channel, row.slot ?? 0, parts)
         if (result.sid !== sid || !isSid(row.kind, result.sid, channel)) throw Error('No receipt')
         record(row.job, result)
       } catch {
@@ -168,6 +180,8 @@ function createReceipts({
     return {
       ...totals(),
       line: lines.status(),
+      smsDetails: carrier.detailsEnabled === true,
+      smsParts: one('SELECT coalesce(sum(segments),0) n FROM billing WHERE segments>0').n,
       usSms,
       smsEnabled,
       pendingExport: one('SELECT count(*) n FROM billing WHERE reported<revision').n,
