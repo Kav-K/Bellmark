@@ -3,13 +3,14 @@
 // Authorize the actor, reject duplicates, then route commands, button clicks and modal submissions.
 
 const {
-  actions,
+  detailCard,
+  editModal,
+  line,
   btn,
   confirm,
   custom,
   durations,
   label,
-  line,
   link,
   manageButton,
   marker,
@@ -83,6 +84,12 @@ function interact(planner, interaction) {
         [row(link('Account help', ORIGIN + '/app'))],
       )
     if (
+      interaction.type === 2 &&
+      payload.name === 'manage' &&
+      !String(options.request ?? '').trim()
+    )
+      return privateList(planner, uid)
+    if (
       (interaction.type === 2 && payload.name === 'manage') ||
       ([3, 5].includes(interaction.type) && /^mgr/.test(payload.custom_id))
     )
@@ -128,23 +135,58 @@ function interact(planner, interaction) {
     let [act, key, rev] = String(payload.custom_id || '').split(':')
     if (interaction.type === 5) {
       const fields = values(payload.components)
+      if (act === 'details') {
+        const previous = planner.project(planner.read(uid, key, +rev))
+        const choice = (name) => {
+          check(typeof fields[name] === 'boolean', 'A setting was missing. Reopen Edit details.')
+          return fields[name]
+        }
+        check(
+          typeof fields.repeat === 'string' && typeof fields.note === 'string',
+          'Reopen Edit details.',
+        )
+        const input = {
+          id: key,
+          version: +rev,
+          action: 'edit',
+          note: fields.note.trim(),
+          rule: fields.repeat,
+          important: choice('important'),
+          escalate: choice('escalate'),
+          phone: choice('phone'),
+        }
+        if (
+          input.note === previous.note &&
+          ['rule', 'important', 'escalate', 'phone'].every((k) => previous[k] === input[k])
+        )
+          return detailCard(planner, uid, previous, 'No changes')
+        const updated = planner.change(uid, input)
+        return detailCard(planner, uid, updated, 'Saved · time unchanged')
+      }
       if (act === 'nap') {
         const snoozeAt = fields.when?.trim() || fields.choice
         return save({ nap: { id: key, version: +rev }, input: { when: snoozeAt } })
       }
       check(act === 'form', 'Reopen the reminder.')
       const draft = planner.readDraft(uid, key, true)
+      check(!draft.management && draft.input, 'Reopen the reminder.')
+      delete draft.keepBoth
       delete draft.picks
       delete draft.canAsk
       const important = fields.important === true || fields.important === 'true'
       if (!!draft.input.important !== important) delete draft.input.escalate
       Object.assign(draft.input, {
         note: fields.note?.trim() || '',
-        when: fields.when?.trim() || fields.choice || '1h',
+        when: fields.when?.trim() || fields.choice || (draft.edit ? 'keep' : '1h'),
         rule: fields.repeat || 'once',
         important,
       })
       if (draft.edit && draft.input.escalate === undefined) draft.input.escalate = important
+      if (draft.edit && draft.input.when === 'keep') {
+        const { when, ...unchangedTime } = draft.input
+        const updated = planner.change(uid, { ...draft.edit, ...unchangedTime, action: 'edit' })
+        return detailCard(planner, uid, updated, 'Saved · time unchanged')
+      }
       return save(draft)
     }
     if (['pick', 'assist', 'discard'].includes(act)) return choose(act, key, rev)
@@ -186,22 +228,17 @@ function interact(planner, interaction) {
     }
     const record = planner.read(uid, key, +rev),
       reminder = planner.project(record)
-    if (act === 'item')
-      return response(
-        '**Reminder**\n' +
-          line(reminder) +
-          '\n' +
-          (reminder.rule === 'once' ? '' : 'Done advances one occurrence. ') +
-          (reminder.phone
-            ? 'Uses your saved phone preferences. Only important reminders can trigger calls.'
-            : 'Discord only.'),
-        actions(reminder, true),
-      )
+    if (act === 'item') return detailCard(planner, uid, reminder)
+    if (act === 'edit') {
+      if (reminder.due <= planner.clock())
+        return detailCard(planner, uid, reminder, 'Reschedule this past reminder before editing')
+      return editModal(reminder)
+    }
     if (act === 'confirm')
       return response(
         reminder.rule === 'once'
-          ? 'Cancel this reminder?'
-          : 'Cancel this reminder and all future occurrences?',
+          ? 'Cancel this reminder?\n' + line(reminder)
+          : 'Cancel this reminder and all future occurrences?\n' + line(reminder),
         [
           row(
             btn('Yes, cancel', 'cancel:' + marker(reminder), 4),

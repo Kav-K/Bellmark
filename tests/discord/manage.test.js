@@ -257,3 +257,138 @@ test('Empty days are quiet, DST uses local midnight, lengthy notes stay inside D
   assert.ok(report.content.length < 2000)
   assert.match(report.content, /5 more/)
 })
+
+test('Manual management works with no AI, in both commands, for user DMs, bot DMs and servers', (t) => {
+  const { p, uid, dispatch, press, form } = clockRig(t)
+  p.timeClient = null
+  const src = { guild: '@me', channel: '330000000000000003', message: '320000000000000001' }
+  const original = p.create(uid, { ...base, rule: 'weekly', phone: false }, src)
+  const manual = dispatch(2, { type: 1, name: 'manage', options: [] })
+  assert.deepEqual(manual, dispatch(2, { type: 1, name: 'reminders' }))
+  assert.equal(manual.data.flags, 64)
+  const menu = manual.data.components[0].components[0]
+  const card = dispatch(3, { custom_id: menu.custom_id, values: [menu.options[0].value] })
+  const edit = option(card, 'edit')
+  assert.ok(edit)
+  const modal = press(edit)
+  assert.equal(modal.type, 9)
+  assert.deepEqual(
+    modal.data.components.map((x) => x.component.custom_id),
+    ['note', 'repeat', 'important', 'escalate', 'phone'],
+  )
+  assert.equal(modal.data.components.at(-1).component.default, false)
+  assert.equal(press(edit, other).type, 4)
+  const answers = {
+    note: 'Revised note',
+    repeat: 'weekly',
+    important: true,
+    escalate: false,
+    phone: false,
+  }
+  const saved = form(modal.data.custom_id, answers)
+  assert.match(saved.data.content, /time unchanged/)
+  assert.match(saved.data.content, /Discord only/)
+  const changed = p.list(uid)[0]
+  assert.equal(changed.due, original.due)
+  assert.equal(changed.next, original.next)
+  assert.equal(changed.jump, original.jump)
+  assert.equal(changed.important, true)
+  assert.equal(changed.phone, false)
+  assert.equal(changed.note, answers.note)
+  assert.equal(changed.callAt, null)
+  assert.equal(changed.escalate, false)
+  assert.match(form(modal.data.custom_id, answers).data.content, /changed/)
+  assert.equal(p.list(uid)[0].version, changed.version)
+  assert.equal(p.one("SELECT count(*) n FROM hits WHERE kind='time-suggest'").n, 0)
+})
+test('An edit requires all settings, no changes leave the version alone, and keep-time survives a snooze', (t) => {
+  const { p, uid, press, form } = clockRig(t)
+  const first = p.create(uid, { ...base, rule: 'weekly', important: true, phone: true })
+  const snoozed = p.change(uid, {
+    action: 'snooze',
+    id: first.id,
+    version: first.version,
+    when: '1h',
+  })
+  const mark = snoozed.id + ':' + snoozed.version
+  const modal = press('edit:' + mark)
+  const fields = { note: base.note, repeat: 'weekly', important: true, escalate: true }
+  assert.match(form(modal.data.custom_id, fields).data.content, /missing/)
+  assert.match(form(modal.data.custom_id, { ...fields, phone: true }).data.content, /No changes/)
+  assert.equal(p.list(uid)[0].version, snoozed.version)
+  const move = press('move:' + mark)
+  assert.equal(move.data.components[0].component.options.find((o) => o.default).value, 'keep')
+  const card = form(move.data.custom_id, { ...fields, note: 'Bring the books', choice: 'keep' })
+  const item = p.list(uid)[0]
+  assert.match(card.data.content, /time unchanged/)
+  assert.equal(item.due, snoozed.due)
+  assert.equal(item.next, first.next)
+  assert.equal(item.phone, true)
+  const disable = press(option(card, 'edit'))
+  form(disable.data.custom_id, { ...fields, repeat: 'daily', phone: false, escalate: false })
+  const last = p.list(uid)[0]
+  assert.equal(last.rule, 'daily')
+  assert.equal(last.phone, false)
+  assert.equal(last.callAt, null)
+  assert.equal(
+    p.one(
+      "SELECT count(*) n FROM queue WHERE rid=? AND version=? AND kind IN('call','sms','again1','again2')",
+      last.id,
+      last.version,
+    ).n,
+    0,
+  )
+})
+test('Manual management honors installation ownership across guilds and bot DMs, including older components', (t) => {
+  const { intake } = require('../../src/discord/intake')
+  const { interact } = require('../../src/discord/interactions')
+  const { p, uid, interaction } = clockRig(t)
+  const item = p.create(uid, base)
+  for (const context of [0, 1, 2]) {
+    const call = (type, data, actor) => {
+      const raw = interaction(type, data, actor)
+      raw.context = context
+      if (context === 0) raw.guild_id = '350000000000000001'
+      if (context === 1 && type === 3) delete raw.authorizing_integration_owners
+      return interact(p, intake(raw))
+    }
+    const r = call(2, { type: 1, name: 'manage' })
+    const select = r.data.components[0].components[0]
+    const data = { custom_id: 'choose', values: [select.options[0].value] }
+    assert.doesNotMatch(call(3, data, other).data.content, /Library/)
+    const card = call(3, data)
+    assert.match(card.data.content, /Library books/)
+    assert.equal(card.data.flags, 64)
+    const confirm = call(3, { custom_id: option(card, 'confirm') })
+    assert.match(confirm.data.content, /Library books/)
+    const kept = call(3, { custom_id: option(confirm, 'item') })
+    assert.ok(option(kept, 'edit'))
+    assert.equal(p.list(uid)[0].id, item.id)
+  }
+})
+test('Manual lists paginate and every button row and modal fits Discord component limits', (t) => {
+  const { p, uid, press, dispatch } = clockRig(t)
+  for (let i = 0; i < 8; i++)
+    p.create(uid, { note: '*'.repeat(237) + i, when: '2027-01-01T1' + i + ':00', phone: false })
+  let page = dispatch(2, { type: 1, name: 'manage' })
+  for (let i = 1; i <= 2; i++) {
+    assert.match(page.data.content, new RegExp('Page ' + i + ' of 2'))
+    assert.ok(page.data.content.length <= 2000)
+    assert.ok(page.data.components.every((row) => row.components.length <= 5))
+    const menu = page.data.components[0].components[0]
+    assert.ok(
+      menu.options.every(
+        (o) => o.label.length <= 100 && o.description.length <= 100 && o.value.length <= 100,
+      ),
+    )
+    const card = dispatch(3, { custom_id: 'choose', values: [menu.options[0].value] })
+    const modal = press(option(card, 'edit'))
+    assert.equal(modal.data.components.length, 5)
+    assert.ok(
+      modal.data.components.every(
+        (x) => x.label.length <= 45 && (!x.description || x.description.length <= 100),
+      ),
+    )
+    if (i === 1) page = press('list:1')
+  }
+})

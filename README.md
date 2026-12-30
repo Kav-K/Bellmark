@@ -17,13 +17,16 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 | --- | --- |
 | `/remind` | `thing:Send the draft when:next Friday at 4pm` |
 | `/remind` with one input | `thing:Water the plants every Sunday at 9am` |
+| `/manage` without a request | Open the same private controls as `/reminders`. No AI request. |
 | `/manage` | `request:Move my two design reviews to next Friday at 3pm` |
 | `/reminders` | List and manage reminders in a private response |
 | `/timezone` | `timezone:America/Toronto` |
 | `/setup` | Choose follow-ups, test DMs or set `briefing:8:00 AM` |
 | `/version` | Compare the bot’s running commit with the website and GitHub |
 
-**Changing several reminders.** Start with `/manage`. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. Review up to ten changes at a time and choose **Apply** or **Discard**. Create, edit, snooze, complete, cancel or find reminders. New reminders from this command use Discord only. A changed list invalidates the proposal.
+**Manual controls.** In `/reminders` or `/manage`, select a reminder. **Edit details** changes the note, repeat, priority, follow-ups or phone permission without moving it. **Reschedule** moves it. **Snooze** moves only this occurrence. No web login is required. The phone switch uses only existing consent.
+
+**Changing several reminders.** Start with `/manage request:` and describe the changes. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. Review up to ten changes at a time and choose **Apply** or **Discard**. Create, edit, snooze, complete, cancel or find reminders. New reminders from this command use Discord only. A changed list invalidates the proposal.
 
 **Your morning.** Pick an hour from 5 to 11 AM in your saved time zone. One private DM lists upcoming reminders for that day when there are any. Choose **Off** to stop.
 

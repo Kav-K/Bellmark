@@ -76,7 +76,12 @@ const appLink = (path, label = 'Open calendar') => link(label, ORIGIN + '/app' +
 const menuButton = (reminder) => btn('Manage', 'item:' + marker(reminder))
 function scheduleModal(token, initial = {}, edit = false) {
   return modal(edit ? 'Reschedule reminder' : 'Remind me', 'form:' + token, [
-    label('When?', select('choice', durations, '1h')),
+    label(
+      'When?',
+      edit
+        ? select('choice', [['keep', 'Keep the scheduled time'], ...durations], 'keep')
+        : select('choice', durations, '1h'),
+    ),
     custom(initial),
     label(
       edit ? 'Reminder' : 'A note for yourself',
@@ -89,6 +94,56 @@ function scheduleModal(token, initial = {}, edit = false) {
       'Use your important notification settings, including calls if enabled.',
     ),
   ])
+}
+// The manual editor has no time input. An edit must leave even a repeated
+// wall-clock hour, a snoozed occurrence and its series anchor untouched.
+function editModal(reminder) {
+  const local = clockInfo(reminder.due, reminder.zone)
+  const toggle = (labelText, key, description) =>
+    label(labelText, { type: 23, custom_id: key, default: reminder[key] }, description)
+  return modal('Edit reminder details', 'details:' + marker(reminder), [
+    label(
+      'Reminder',
+      field('note', 'Your reminder', 240, !reminder.jump, reminder.note),
+      'Time stays at ' + local.clock + ' on ' + local.date + '. Use Reschedule to move it.',
+    ),
+    repeatPicker(reminder),
+    toggle(
+      'Important',
+      'important',
+      'Allows a call if phone alerts and important calls are enabled.',
+    ),
+    toggle(
+      'Follow-up DMs',
+      'escalate',
+      'Use your saved follow-up schedule until you mark this done.',
+    ),
+    toggle(
+      'Allow phone alerts',
+      'phone',
+      'Use your existing text and call settings. Uncheck for Discord only.',
+    ),
+  ])
+}
+function detailCard(planner, uid, reminder, heading = 'Reminder') {
+  const local = clockInfo(reminder.due, reminder.zone)
+  const lines = [
+    '**' + heading + '**',
+    title(reminder),
+    '**' + local.date + '** · ' + local.clock + ' · ' + reminder.zone,
+    rel(reminder.due) + ' · ' + options[reminder.rule] + (reminder.important ? ' · Important' : ''),
+    reminder.phone
+      ? reminder.important
+        ? 'Texts and calls if enabled.'
+        : 'Texts if enabled. Calls are off.'
+      : 'Discord only.',
+  ]
+  if (reminder.escalate && planner.member(uid).follow)
+    lines.push('Follow-up DMs if unacknowledged.')
+  if (reminder.rule !== 'once')
+    lines.push('Done advances one occurrence. Cancel series removes future reminders.')
+  if (!planner.member(uid).enabled) lines.push('Delivery is paused. Use /setup to resume.')
+  return response(lines.join('\n'), actions(reminder, true))
 }
 function values(components) {
   const out = Object.create(null)
@@ -108,9 +163,11 @@ function actions(reminder, manager = false) {
       jump(reminder),
     ),
   ]
+  if (!manager) a.push(row(menuButton(reminder), manageButton()))
   if (manager)
     a.push(
       row(
+        btn('Edit details', 'edit:' + mark, 1),
         btn(reminder.rule === 'once' ? 'Cancel reminder' : 'Cancel series', 'confirm:' + mark, 4),
         manageButton(),
         appLink('#item=' + reminder.id, 'Edit on the web'),
@@ -180,6 +237,7 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
   return response(lines.join('\n'), [
     row(
       menuButton(reminder),
+      btn('Edit details', 'edit:' + marker(reminder)),
       btn('Reschedule', 'move:' + marker(reminder)),
       jump(reminder),
       setupButton(),
@@ -192,7 +250,7 @@ function privateList(planner, uid, page = 0) {
   page = Math.max(0, Math.min(maxPage, Number(page) || 0)) | 0
   if (!items.length)
     return response(
-      '**Your list is clear.**\nUse /remind, or choose **Apps → Bellmark → Remind me** on a message.',
+      '**Your list is clear.**\nUse New reminder or choose **Apps → Bellmark → Remind me** on a message.',
       [row(btn('New reminder', 'new', 1), setupButton(), appLink())],
     )
   const slice = items.slice(4 * page, 4 * page + 4)
@@ -200,7 +258,8 @@ function privateList(planner, uid, page = 0) {
     '**My reminders** · ' +
       items.length +
       (maxPage ? ' · Page ' + (page + 1) + ' of ' + (maxPage + 1) : '') +
-      (planner.member(uid).enabled ? '' : ' · Delivery paused'),
+      (planner.member(uid).enabled ? '' : ' · Delivery paused') +
+      '\nChoose a reminder below to edit its details, move it, snooze or mark it done.',
   ]
   const list = []
   for (const [i, reminder] of slice.entries()) {
@@ -302,6 +361,8 @@ module.exports = {
   setupButton,
   manageButton,
   scheduleModal,
+  editModal,
+  detailCard,
   values,
   actions,
   delivery,

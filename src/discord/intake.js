@@ -16,7 +16,16 @@ const commandFields = new Set([
   'timezone',
   'followups',
 ])
-const formFields = new Set(['answer', 'when', 'choice', 'note', 'repeat', 'important'])
+const formFields = new Set([
+  'answer',
+  'when',
+  'choice',
+  'note',
+  'repeat',
+  'important',
+  'phone',
+  'escalate',
+])
 function intake(raw) {
   const user = raw.member?.user || raw.user
   const data = raw.data || {}

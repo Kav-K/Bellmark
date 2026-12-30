@@ -69,7 +69,7 @@ function rig(t) {
 }
 test('personal commands are global on all 3 surfaces. No bot permissions requested', () => {
   assert.equal(commands.length, 7)
-  assert.ok(commands.find((c) => c.name === 'manage' && c.options[0].required))
+  assert.ok(commands.find((c) => c.name === 'manage' && c.options[0].required === false))
   for (const c of commands) {
     assert.deepEqual(c.integration_types, [1])
     assert.deepEqual(c.contexts, [0, 1, 2])

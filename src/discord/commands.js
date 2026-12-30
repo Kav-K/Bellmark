@@ -48,10 +48,10 @@ const commands = [
   {
     type: 1,
     name: 'manage',
-    description: 'Privately plan changes in plain language. Review before saving.',
+    description: 'Manage reminders privately. Leave request empty for manual controls.',
     options: [
-      opt('request', 'What should change? Review sharing with OpenAI before continuing.', {
-        required: true,
+      opt('request', 'Optional AI request. You can review what goes to OpenAI first.', {
+        required: false,
         max_length: 500,
       }),
     ],
