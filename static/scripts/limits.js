@@ -1,0 +1,266 @@
+'use strict'
+;(() => {
+  const $ = (n) => document.getElementById(n),
+    monitor = document.body.dataset.surface === 'monitor'
+  const endpoint = monitor ? '/api/bellmark' : '/api/admin',
+    csrfHeader = monitor ? 'x-status-csrf' : 'x-owner-csrf'
+  const fields = $('fields'),
+    button = $('submit')
+  let snap = null,
+    token = '',
+    busy = false,
+    dirty = false
+  const fmt = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 5,
+  })
+  const cash = (amount) => fmt.format(amount / 1e6)
+  const date = (a) => new Date(a).toLocaleString()
+  const text = (id, value) => ($(id).textContent = String(value))
+  function tag(name, value) {
+    const item = document.createElement(name)
+    if (value != null) item.textContent = String(value)
+    return item
+  }
+  function row(root, values) {
+    const tr = tag('tr')
+    for (const v of values) tr.append(tag('td', v))
+    $(root).append(tr)
+  }
+  function block(root, values) {
+    $(root).replaceChildren()
+    for (const [name, val] of Object.entries(values)) {
+      const el = tag('div')
+      el.append(tag('span', name), tag('strong', val))
+      $(root).append(el)
+    }
+  }
+  function paint(s) {
+    snap = s
+    dirty = false
+    $('summary').hidden = false
+    const g = s.gateway,
+      phone = s.phone
+    block('meters', {
+      'Discord gateway': g.connected ? 'Connected' : 'Reconnecting',
+      Accounts: s.people,
+      'Active reminders': s.active,
+      'Overdue jobs': s.overdue,
+      'Verified phones': phone?.verified ?? 'Unavailable',
+    })
+    $('charges').replaceChildren()
+    $('daily-table').replaceChildren()
+    if (phone) {
+      const cap = s.limits.capCents * 10000
+      text('amount', cash(phone.committed) + ' reserved of ' + cash(cap))
+      text(
+        'left',
+        cash(Math.max(0, cap - phone.committed)) +
+          ' remaining · ' +
+          cash(phone.billed) +
+          ' reported by Twilio',
+      )
+      text('daily', cash(phone.day) + ' / ' + cash(s.limits.dayCents * 10000) + ' in the last day')
+      $('progress').value = cap ? Math.min(100, (phone.committed * 100) / cap) : 100
+      for (const [kind, label] of Object.entries({
+        verify: 'Verification calls',
+        sms: 'Reminder texts',
+        call: 'Important and test calls',
+      })) {
+        const b = phone.byKind.find((r) => r.kind === kind) || {}
+        row('charges', [
+          label,
+          b.n || 0,
+          b.priced || 0,
+          b.n && !b.priced ? 'Pending' : cash(b.billed || 0),
+          cash(b.held || 0),
+          b.failed || 0,
+        ])
+      }
+      text(
+        'accounting',
+        (phone.stopped
+          ? 'Provider rate check required. Phone sending stopped. '
+          : s.limits.phone
+            ? ''
+            : 'Phone sending is paused. ') +
+          cash(phone.unpriced) +
+          ' reserved without a confirmed price · ' +
+          (phone.pendingExport || 0) +
+          ' awaiting export · ' +
+          date(phone.asOf),
+      )
+      for (const r of phone.byDay)
+        row('daily-table', [
+          new Date(r.day * 86400000).toISOString().slice(0, 10),
+          r.n,
+          cash(r.billed),
+          cash(r.held),
+        ])
+      if (!phone.byDay.length) row('daily-table', ['No attempts in the past month', '—', '—', '—'])
+    } else {
+      text('amount', 'Phone ledger unavailable')
+      text('left', 'Check the service before changing phone limits.')
+      text('daily', '')
+      text('accounting', '')
+      $('progress').removeAttribute('value')
+    }
+    fields.replaceChildren()
+    for (const [key, [, min, max, label]] of Object.entries(s.spec)) {
+      if (['active', 'phone', 'allVerify'].includes(key))
+        fields.append(
+          tag(
+            'h3',
+            key === 'active'
+              ? 'Discord'
+              : key === 'phone'
+                ? 'Phone alerts'
+                : 'Shared daily limits and budget',
+          ),
+        )
+      const wrap = tag('label'),
+        input = tag('input')
+      input.name = key
+      if (key === 'phone') {
+        input.type = 'checkbox'
+        input.checked = !!s.limits[key]
+      } else {
+        input.type = 'number'
+        input.min = min
+        input.max = max
+        input.step = 1
+        input.value = s.limits[key]
+        input.readOnly = min === max
+        input.required = true
+      }
+      wrap.append(tag('span', label), input)
+      if (key !== 'phone') wrap.append(tag('small', min + '–' + max))
+      fields.append(wrap)
+    }
+    text(
+      'stamp',
+      'Version ' +
+        s.rev +
+        ' · ' +
+        (s.via === 'initial'
+          ? 'Initial settings'
+          : s.via === 'monitor'
+            ? 'Saved in Monitor'
+            : 'Saved in Remind') +
+        ' · ' +
+        date(s.changed),
+    )
+    $('changes').replaceChildren()
+    for (const v of s.history)
+      $('changes').append(
+        tag(
+          'li',
+          date(v.at) + ' · ' + v.via + ' · ' + v.touched.map((k) => s.spec[k]?.[3] || k).join(', '),
+        ),
+      )
+    if (!s.history.length) $('changes').append(tag('li', 'No changes yet.'))
+    const m = s.metrics
+    block('totals', {
+      New: m.created || 0,
+      'DMs sent': (m.dm_sent || 0) + (m.again1_sent || 0) + (m.again2_sent || 0),
+      'DMs blocked': m.dm_blocked || 0,
+      'DM failures': (m.dm_failed || 0) + (m.dm_missed || 0),
+      Completed: m.done || 0,
+      Snoozed: m.snooze || 0,
+      Moved: (m.edit || 0) + (m.reschedule || 0),
+      Cancelled: m.cancel || 0,
+    })
+    text('status', 'Updated ' + date(Date.now()) + ' · Shared by Monitor and Remind')
+    button.disabled = $('discard').disabled = true
+  }
+  function values() {
+    return Object.fromEntries(
+      Array.from(fields.querySelectorAll('input')).map((i) => [
+        i.name,
+        i.type === 'checkbox' ? +i.checked : i.valueAsNumber,
+      ]),
+    )
+  }
+  fields.oninput = () => {
+    dirty = Object.entries(values()).some(([k, v]) => v !== snap.limits[k])
+    button.disabled = $('discard').disabled = !dirty || busy
+    text('feedback', dirty ? 'Unsaved changes' : '')
+  }
+  async function network(route, body) {
+    const res = await fetch(route, {
+      method: body ? 'POST' : 'GET',
+      cache: 'no-store',
+      redirect: 'error',
+      credentials: 'same-origin',
+      headers: body ? { [csrfHeader]: token, 'Content-Type': 'application/json' } : {},
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (res.status === 401) {
+      document.body.replaceChildren()
+      location.replace('/owner/login')
+      throw Error('Sign in again.')
+    }
+    const r = await res.json()
+    if (!res.ok) throw Error(r.error || 'Update unavailable.')
+    return r
+  }
+  async function refresh(save = false) {
+    if (busy) return
+    busy = true
+    const body = save ? { limits: values(), rev: snap.rev } : null
+    for (const i of fields.querySelectorAll('input')) i.disabled = true
+    button.disabled = $('discard').disabled = $('refresh').disabled = true
+    text('feedback', save ? 'Saving…' : '')
+    try {
+      const s = await network('/api/owner/session')
+      if (!s.authenticated || !s.csrf) {
+        location.replace('/owner/login')
+        return
+      }
+      token = s.csrf
+      const r = await network(endpoint, body)
+      paint(r)
+      text('feedback', save ? 'Saved on both sites.' : '')
+    } catch (e) {
+      const message =
+        e.name === 'TypeError' ? 'Service unavailable. Refresh before retrying.' : e.message
+      text('status', message)
+      text('feedback', message)
+    } finally {
+      busy = false
+      button.disabled = $('discard').disabled = !dirty
+      $('refresh').disabled = false
+      for (const i of fields.querySelectorAll('input')) i.disabled = false
+    }
+  }
+  $('discard').onclick = () => {
+    paint(snap)
+    text('feedback', 'Changes discarded.')
+  }
+  $('controls').onsubmit = (e) => {
+    e.preventDefault()
+    if (dirty) refresh(true)
+  }
+  $('refresh').onclick = () => {
+    if (!dirty || confirm('Discard your unsaved changes and refresh?')) refresh()
+  }
+  $('exit').onclick = async () => {
+    try {
+      await network('/api/owner/logout', {})
+      location.replace('/')
+    } catch {
+      text('status', 'Unable to sign out. Please try again.')
+    }
+  }
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) location.reload()
+  })
+  if (monitor) {
+    $('home').href = '/console'
+    text('home', '← Monitor')
+  }
+  refresh()
+})()

@@ -25,7 +25,7 @@ jobs:
         run: npm ci --ignore-scripts --omit=dev --no-fund --no-audit
       - name: Validate source and run isolated tests
         run: |
-          for file in *.js static/*.js; do node --check "$file"; done
+          git ls-files -z -- "*.js" | xargs -0 -n 1 node --check
           npm test
           git diff --exit-code
       - name: Build twice and require an identical release

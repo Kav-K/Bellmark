@@ -1,0 +1,111 @@
+// Sign-in state, navigation and refresh. Ignore responses from older requests.
+for (const b of document.querySelectorAll('[data-close]'))
+  b.onclick = () => b.closest('dialog').close()
+function login(message) {
+  loadID++
+  currentMonth = undefined
+  chosen = ''
+  for (const d of document.querySelectorAll('dialog[open]')) d.close()
+  for (const k of ['note', 'search', 'phrase', 'date', 'time']) $(k).value = ''
+  for (const el of document.querySelectorAll('#settings input'))
+    if (!['checkbox', 'radio'].includes(el.type)) el.value = ''
+  for (const k of [
+    'list',
+    'days',
+    'identity',
+    'phone-info',
+    'phone-receipt',
+    'call-slot',
+    'planned-call',
+    'test-result',
+    'confirm-detail',
+  ])
+    $(k).replaceChildren()
+  for (const k of ['source', 'open-test']) $(k).removeAttribute('href')
+  visible('open-test', false)
+  visible('toast', false)
+  if (message) txt('login-message', message)
+  data = null
+  for (const id of ['loading', 'dashboard', 'signout']) visible(id, false)
+  visible('login', true)
+}
+function navigate(mode, push = true) {
+  view = mode
+  const settings = mode === 'settings'
+  visible('main-grid', !settings)
+  visible('settings', settings)
+  visible('onboard', !settings && !data.preferences.zone)
+  visible('prefs-btn', !settings)
+  if (push) history.replaceState(null, '', '/app' + (settings ? '#settings' : ''))
+  if (settings) drawPrefs()
+}
+on('prefs-btn', () => navigate('settings'))
+on('back', () => navigate('list'))
+on('time-zone-link', () => navigate('settings'))
+on('signout', (e) =>
+  run(e.currentTarget, async () => {
+    await api('logout', {})
+    location.replace('/')
+  }),
+)
+on('erase', () =>
+  notice(
+    'Delete your account?',
+    'All your reminders and phone preferences will be removed. This also signs you out everywhere.',
+    'Delete my account',
+    async () => {
+      await api('delete', { confirm: true })
+      location.replace('/app?signin=deleted')
+    },
+  ),
+)
+async function refresh(full = false) {
+  const which = ++loadID,
+    result = await api('me')
+  if (which !== loadID) return
+  if (!result.authenticated) {
+    login()
+    return
+  }
+  const oldzone = data?.preferences?.zone
+  data = result
+  visible('loading', false)
+  visible('login', false)
+  visible('signout', true)
+  visible('dashboard', true)
+  if (!currentMonth || oldzone !== tz()) {
+    currentMonth = parts(Date.now()).day.slice(0, 7)
+    if (oldzone) chosen = ''
+  }
+  txt('identity', data.name)
+  txt('time-zone-link', tz().replaceAll('_', ' ') + '  ↗')
+  txt(
+    'capacity',
+    data.items.length +
+      ' of ' +
+      data.limits.active +
+      ' active · up to ' +
+      data.limits.create +
+      ' new per day',
+  )
+  $('new').disabled = !data.preferences.installed
+  const warnings = []
+  if (!data.preferences.installed)
+    warnings.push('Add Bellmark to your Discord account, then use /setup.')
+  if (!data.preferences.enabled) warnings.push('Delivery is paused. You can resume it in Settings.')
+  if (!data.live) warnings.push('Discord is reconnecting. Your reminders are safely queued.')
+  if (data.preferences.dmState === 'blocked')
+    warnings.push(
+      'Discord blocked your last DM. Check your privacy settings and try a test DM in Settings.',
+    )
+  txt('connection', warnings.join(' '))
+  visible('connection', warnings.length > 0)
+  if (!data.preferences.installed) {
+    const a = node('a', 'textlink', 'Add to Discord ↗')
+    a.href = '/connect'
+    $('connection').append(' ', a)
+  }
+  if (full) drawPrefs()
+  visible('onboard', view === 'list' && !data.preferences.zone)
+  draw()
+}

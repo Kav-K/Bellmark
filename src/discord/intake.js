@@ -1,0 +1,59 @@
+'use strict'
+
+// This is the only handoff from Discord's Gateway to the application. Keep a
+// positive list. Never copy an interaction wholesale, even for diagnostics.
+// No message object (including the resolved target), attachment, author of the
+// selected message, channel contents, guild name, or profile goes downstream.
+const commandFields = new Set([
+  'thing',
+  'when',
+  'important',
+  'repeat',
+  'phone',
+  'escalate',
+  'timezone',
+  'followups',
+])
+const formFields = new Set(['when', 'choice', 'note', 'repeat', 'important'])
+function intake(raw) {
+  const user = raw.member?.user || raw.user
+  const data = raw.data || {}
+  const event = {
+    id: raw.id,
+    type: raw.type,
+    application_id: raw.application_id,
+    // Discord requires this one-use reply handle. It is never persisted.
+    token: raw.token,
+    context: raw.context,
+    channel_id: raw.channel_id,
+    guild_id: raw.guild_id,
+    user: { id: user?.id, bot: !!user?.bot },
+    authorizing_integration_owners: { 1: raw.authorizing_integration_owners?.['1'] },
+    data: { type: data.type, name: data.name },
+  }
+  if (raw.type === 2 && data.type === 3) {
+    event.data.target_id = data.target_id
+  } else if (raw.type === 2 || raw.type === 4) {
+    event.data.options = (data.options || [])
+      .filter((o) => commandFields.has(o.name))
+      .map((o) => ({ name: o.name, value: o.value, focused: !!o.focused }))
+  } else if (raw.type === 3) {
+    event.data.custom_id = data.custom_id
+    event.data.values = data.values?.slice(0, 1)
+  } else if (raw.type === 5) {
+    event.data.custom_id = data.custom_id
+    event.data.components = []
+    for (const row of data.components || []) {
+      const c = row.component || row.components?.[0] || row
+      if (formFields.has(c.custom_id))
+        event.data.components.push({
+          custom_id: c.custom_id,
+          value: c.value,
+          values: c.values?.slice(0, 1),
+        })
+    }
+  }
+  return event
+}
+
+module.exports = { intake }

@@ -1,0 +1,54 @@
+// Resume a draft after sign-in and refresh only while the calendar is idle.
+async function start() {
+  const result = new URL(location.href).searchParams.get('signin')
+  const problem = {
+    expired: 'Your sign-in expired. Start again below.',
+    cancelled: 'Sign-in cancelled. You can start again.',
+    deleted: 'Your schedule and account were removed.',
+    invalid: 'Discord could not complete sign-in. Please retry.',
+  }[result]
+  const valid = /^#(?:settings|(?:draft|item)=[A-Za-z0-9_-]{22})$/
+  let dest = location.hash
+  if (valid.test(dest))
+    try {
+      sessionStorage.setItem(
+        'bellmark-return',
+        JSON.stringify({ dest, until: Date.now() + 20 * MIN_MS }),
+      )
+    } catch {}
+  if (problem) history.replaceState(null, '', '/app')
+  await refresh(true)
+  if (!data) return login(problem)
+  try {
+    const d = JSON.parse(sessionStorage.getItem('bellmark-return'))
+    if (!dest && d?.until > Date.now() && valid.test(d.dest)) dest = d.dest
+    sessionStorage.removeItem('bellmark-return')
+  } catch {}
+  setupNext = !data.preferences.zone
+  if (dest === '#settings') return navigate('settings')
+  navigate('list', false)
+  if (dest.startsWith('#draft=')) {
+    const token = dest.slice(7),
+      draft = await api('draft', { token })
+    const item = draft.nap ? data.items.find((i) => i.id === draft.nap.id) : null
+    if (draft.nap && (!item || item.version !== draft.nap.version))
+      throw Error('This reminder has already changed.')
+    openForm({ token, draft, nap: !!draft.nap })
+  } else if (dest.startsWith('#item=')) {
+    const item = data.items.find((i) => i.id === dest.slice(6))
+    if (item) openForm({ item })
+  }
+}
+start().catch((e) => {
+  if (!data) login('Unable to open your session. Please sign in again.')
+  flash(e.message, true)
+})
+function updateIfIdle() {
+  if (data && !document.hidden && view === 'list' && !document.querySelector('dialog[open]'))
+    refresh().catch(() => {})
+}
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload()
+})
+document.addEventListener('visibilitychange', updateIfIdle)
+setInterval(updateIfIdle, 45000)

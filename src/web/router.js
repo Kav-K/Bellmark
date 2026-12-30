@@ -1,0 +1,154 @@
+'use strict'
+
+// Keep public routes, owner access and authenticated writes distinct. Recheck the session after asynchronous work.
+
+const { revocation } = require('../discord/events')
+const { HOUR, ORIGIN } = require('../shared/constants')
+const { same } = require('../shared/crypto')
+const { json, read } = require('../shared/rpc')
+const { proof } = require('../shared/runtime')
+const { Problem, check } = require('../shared/validation')
+const { createAssets } = require('./assets')
+const { calendarAction } = require('./calendar')
+const { phoneAction } = require('./phone')
+const { createThrottle } = require('./throttle')
+
+function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth, sendTest, key }) {
+  const file = createAssets()
+  const { network, rate } = createThrottle(planner, key)
+  function state(session) {
+    return {
+      authenticated: true,
+      name: session.name,
+      csrf: session.csrf,
+      preferences: planner.member(session.uid),
+      items: planner.list(session.uid),
+      limits: publicPolicy(),
+      live: discord.status().connected,
+    }
+  }
+  function publicPolicy() {
+    const { active, create, dm, repeats, phone, verify, sms, call } = planner.policy().limits
+    return { active, create, dm, repeats, phone, verify, sms, call }
+  }
+  async function phoneProfile(session) {
+    return phoneClient.profile(planner.phoneRef(session.uid)).catch(() => ({ unavailable: true }))
+  }
+  async function action(req, res, url) {
+    const route = url.pathname,
+      method = req.method
+    if (route === '/discord/events') {
+      rate(req, 'discord-events', 100)
+      return revocation(req, res, planner, auth, discord.eventKey?.())
+    }
+    if (route === '/build.json') {
+      check(method === 'GET' || method === 'HEAD', 'Use GET.', 405)
+      const challenge = url.searchParams.get('challenge')
+      check(
+        !url.search ||
+          ([...url.searchParams.keys()].join() === 'challenge' && /^[0-9a-f]{32}$/.test(challenge)),
+        'Invalid challenge.',
+      )
+      rate(req, 'release', 40)
+      const current = planner.measure?.(),
+        peer = await phoneClient.measurement?.().catch(() => null)
+      const result = proof(current, peer, discord.status().connected, challenge)
+      return json(res, result.checked ? 200 : 503, result)
+    }
+    if (route === '/connect' || route === '/signin') {
+      check(method === 'GET' && !url.search)
+      rate(req, 'auth', 15)
+      return auth.start(req, res, route === '/connect')
+    }
+    if (route === '/discord/callback') {
+      check(method === 'GET')
+      rate(req, 'return', 25)
+      return auth.finish(req, res, url)
+    }
+    if (!route.startsWith('/api/')) {
+      if (['GET', 'HEAD'].includes(method)) return file(req, res, route)
+      throw new Problem('Not found.', 404)
+    }
+    check(!url.search, 'Unexpected request.', 400)
+    if (route === '/api/admin') {
+      check(req.ownerAccess?.authenticated === true, 'Sign in with the content editor.', 401)
+      if (method === 'GET') return json(res, 200, await config.readState())
+      check(method === 'POST', 'Method not supported.', 405)
+      return json(res, 200, await config.edit(await read(req), 'remind'))
+    }
+    const session = auth.session(req)
+    // Do not return private data from an in-flight request after a different
+    // session (or Discord itself) has revoked access while awaiting I/O.
+    function privateResult(value) {
+      check(session && auth.session(req) === session, 'Sign in again.', 401)
+      return json(res, 200, value)
+    }
+    if (route === '/api/me' && method === 'GET') {
+      if (!session) return json(res, 200, { authenticated: false })
+      const phone = await phoneProfile(session)
+      check(auth.session(req) === session, 'Sign in again.', 401)
+      return json(res, 200, { ...state(session), phone })
+    }
+    check(session, 'Sign in with Discord.', 401)
+    check(method === 'POST', 'Method not supported.', 405)
+    check(
+      req.headers.origin === ORIGIN &&
+        (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin') &&
+        same(session.csrf, req.headers['x-bellmark-csrf']),
+      'Refresh the page and try again.',
+      403,
+    )
+    rate(req, 'write', 100)
+    const body = await read(req),
+      uid = session.uid
+    check(auth.session(req) === session, 'Sign in again.', 401)
+    if (route === '/api/logout') {
+      auth.logout(req, res)
+      return json(res, 200, { authenticated: false })
+    }
+    if (route === '/api/delete') {
+      check(body.confirm === true)
+      planner.purge(uid)
+      auth.revoke(uid)
+      auth.logout(req, res)
+      try {
+        await phoneClient.remove(planner.phoneRef(uid))
+        planner.run('DELETE FROM erase_phone WHERE uid=?', uid)
+      } catch {
+        planner.inc('phone_purge_error')
+      }
+      return json(res, 200, { authenticated: false })
+    }
+    if (route === '/api/test') {
+      check(
+        planner.member(uid).installed,
+        'Add Bellmark to your account and use /setup first.',
+        409,
+      )
+      check(
+        planner.hit(uid, 'testdm', 2, HOUR) && planner.hit(uid, 'testday', 4),
+        'You’ve already tested DMs recently.',
+        429,
+      )
+      const sent = await sendTest(uid)
+      return privateResult(typeof sent === 'string' ? { result: sent } : sent)
+    }
+    if (route.startsWith('/api/phone/')) {
+      return phoneAction({
+        req,
+        r: route,
+        body,
+        uid,
+        p: planner,
+        tel: phoneClient,
+        rate,
+        network,
+        privateResult,
+      })
+    }
+    return calendarAction({ p: planner, r: route, req, uid, body, res, rate })
+  }
+  return action
+}
+
+module.exports = { createRouter }

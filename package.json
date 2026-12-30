@@ -7,8 +7,11 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test tests/*.test.js",
-    "build": "python3 tools/build.py"
+    "test": "node --test",
+    "build": "python3 -B tools/build.py",
+    "build:web": "python3 -B tools/assets.py dist/static",
+    "format:check": "npm exec --yes --ignore-scripts --package=prettier@3.10.3 -- prettier --check .",
+    "format": "npm exec --yes --ignore-scripts --package=prettier@3.10.3 -- prettier --write ."
   },
   "type": "commonjs",
   "dependencies": {

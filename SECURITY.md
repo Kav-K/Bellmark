@@ -4,4 +4,4 @@ Use [GitHub private vulnerability reporting](https://github.com/Kav-K/Bellmark/s
 
 Include the affected build, an approximate time in UTC and a minimal reproduction using your own synthetic data. Remove message links, account identifiers, phone numbers, cookies, authorization codes, tokens and actual reminder content.
 
-The supported deployment is the release identified by the [live version report](https://remind.kaveenk.com/build.json). See [verification limits](VERIFY.md) and [data handling](static/privacy.html).
+The supported deployment is the release identified by the [live version report](https://remind.kaveenk.com/build.json). See [verification limits](VERIFY.md) and [data handling](static/pages/privacy.html).

@@ -1,0 +1,107 @@
+-- Scheduler state. Identity, drafts and reminder bodies are sealed before insertion.
+-- Existing databases keep their data. Use an explicit migration for future changes.
+
+CREATE TABLE IF NOT EXISTS members (
+  uid TEXT PRIMARY KEY,
+  identity TEXT NOT NULL,
+  zone TEXT,
+  installed INTEGER DEFAULT 0,
+  enabled INTEGER DEFAULT 1,
+  follow INTEGER DEFAULT 2,
+  callDelay INTEGER DEFAULT 5,
+  created INTEGER,
+  seen INTEGER,
+  dmState TEXT DEFAULT 'unknown'
+);
+
+CREATE TABLE IF NOT EXISTS reminders (
+  id TEXT PRIMARY KEY,
+  uid TEXT NOT NULL REFERENCES members ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  created INTEGER NOT NULL,
+  due INTEGER NOT NULL,
+  anchor INTEGER NOT NULL,
+  zone TEXT NOT NULL,
+  rule TEXT NOT NULL,
+  next INTEGER,
+  important INTEGER NOT NULL,
+  escalate INTEGER NOT NULL,
+  phone INTEGER NOT NULL,
+  erase INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS by_user ON reminders(uid,due);
+
+CREATE INDEX IF NOT EXISTS by_next ON reminders(next);
+
+CREATE INDEX IF NOT EXISTS by_erase ON reminders(erase);
+
+CREATE TABLE IF NOT EXISTS queue (
+  job TEXT PRIMARY KEY,
+  rid TEXT NOT NULL REFERENCES reminders ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  ready INTEGER NOT NULL,
+  tries INTEGER DEFAULT 0,
+  state TEXT NOT NULL,
+  lease INTEGER,
+  UNIQUE(rid,version,kind)
+);
+
+CREATE INDEX IF NOT EXISTS due_queue ON queue(state,ready);
+
+CREATE TABLE IF NOT EXISTS drafts (
+  id TEXT PRIMARY KEY,
+  uid TEXT REFERENCES members ON DELETE CASCADE,
+  body TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS drafts_user ON drafts(uid,expires);
+
+CREATE TABLE IF NOT EXISTS hits (
+  uid TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS quotas ON hits(uid,kind,at);
+
+CREATE TABLE IF NOT EXISTS counts (
+  day INTEGER,
+  name TEXT,
+  n INTEGER,
+  PRIMARY KEY(day,name)
+);
+
+CREATE TABLE IF NOT EXISTS handled (
+  tag TEXT PRIMARY KEY,
+  expire INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS erase_phone (
+  uid TEXT PRIMARY KEY,
+  requested INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS grants (
+  uid TEXT PRIMARY KEY REFERENCES members(uid) ON DELETE CASCADE,
+  at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS policy (
+  k INTEGER PRIMARY KEY,
+  rev INTEGER,
+  config TEXT,
+  changed INTEGER,
+  via TEXT
+);
+
+CREATE TABLE IF NOT EXISTS revisions (
+  rev INTEGER PRIMARY KEY,
+  via TEXT,
+  at INTEGER,
+  touched TEXT
+);

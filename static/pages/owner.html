@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Bellmark limits and costs · Owner</title>
+    <link rel="stylesheet" href="/admin/limits.css" />
+    <script data-cfasync="false" src="/admin/limits.js" defer></script>
+  </head>
+  <body data-surface="remind">
+    <header>
+      <a href="/" id="home">← Bellmark</a>
+      <span>Owner access</span>
+      <button type="button" id="exit">Sign out</button>
+    </header>
+    <main>
+      <div class="top">
+        <div>
+          <h1>Bellmark</h1>
+          <p>Reminder limits and phone spending</p>
+        </div>
+        <button id="refresh">Refresh</button>
+      </div>
+      <div id="status" role="status">Reading service status…</div>
+      <div id="summary" hidden>
+        <div id="meters"></div>
+        <section>
+          <h2>Phone budget</h2>
+          <div class="line">
+            <div>
+              <strong id="amount"></strong>
+              <div id="left"></div>
+            </div>
+            <div id="daily"></div>
+          </div>
+          <progress id="progress" max="100" value="0" aria-label="Budget reserved"></progress>
+          <p>
+            Bellmark reserves funds before each attempt. The total includes a buffer for carrier
+            fees, taxes and uncertain delivery. Only reported charges go into the cost ledger as
+            priced usage.
+          </p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Channel</th>
+                  <th>Attempts</th>
+                  <th>Priced</th>
+                  <th>Provider USD</th>
+                  <th>Reserved USD</th>
+                  <th>Failed</th>
+                </tr>
+              </thead>
+              <tbody id="charges"></tbody>
+            </table>
+          </div>
+          <p id="accounting"></p>
+          <details>
+            <summary>Daily cost history · UTC</summary>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Day</th>
+                    <th>Attempts</th>
+                    <th>Provider USD</th>
+                    <th>Reserved USD</th>
+                  </tr>
+                </thead>
+                <tbody id="daily-table"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+        <section>
+          <h2>Limits</h2>
+          <p>
+            Changes apply to everyone, including existing queues. Days are rolling 24-hour windows.
+            Reducing the total below existing reservations pauses new paid sends. The US$10 lifetime
+            ceiling cannot be raised here.
+          </p>
+          <form id="controls">
+            <div id="fields"></div>
+            <div class="save">
+              <button id="submit" disabled type="submit">Save limits</button>
+              <button type="button" id="discard" disabled>Discard</button>
+              <span id="feedback" role="status"></span>
+            </div>
+          </form>
+          <p id="stamp"></p>
+          <details>
+            <summary>Recent changes</summary>
+            <ul id="changes"></ul>
+          </details>
+        </section>
+        <section>
+          <h2>Delivery in the last seven UTC days</h2>
+          <div id="totals"></div>
+          <p>
+            This view contains totals only. Account details, reminder notes, links and phone numbers
+            stay out of the dashboard.
+          </p>
+        </section>
+      </div>
+      <div class="foot">
+        <a href="https://monitor.kaveenk.com/remind" rel="noreferrer">Monitor controls ↗</a>
+        <a href="https://remind.kaveenk.com/admin" rel="noreferrer">Remind owner page ↗</a>
+        <a href="https://monitor.kaveenk.com/costs" rel="noreferrer">Cost report ↗</a>
+      </div>
+    </main>
+  </body>
+</html>

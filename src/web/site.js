@@ -1,0 +1,75 @@
+'use strict'
+
+// Reject ambiguous paths before dispatch. Only the owner middleware can grant dashboard access.
+
+const { ORIGIN } = require('../shared/constants')
+const { json } = require('../shared/rpc')
+const { Problem, check } = require('../shared/validation')
+const { admin } = require('./admin')
+const { headers } = require('./http')
+const { createRouter } = require('./router')
+const { authenticator } = require('./session')
+
+const http = require('node:http')
+function site({
+  p: planner,
+  gw: discord,
+  tel: phoneClient,
+  owner,
+  config = admin(planner, discord, phoneClient),
+  key,
+  fetchImpl = fetch,
+  sendTest,
+}) {
+  const auth = authenticator({ planner: planner, fetchImpl })
+  const action = createRouter({
+    p: planner,
+    gw: discord,
+    tel: phoneClient,
+    config,
+    auth,
+    sendTest,
+    key,
+  })
+  const server = http.createServer(
+    { headersTimeout: 10000, requestTimeout: 16000, maxHeaderSize: 16384 },
+    (req, res) => {
+      headers(res)
+      function fail(e) {
+        if (res.headersSent || res.destroyed) return
+        if (!(e instanceof Problem)) planner.inc('web_error')
+        json(res, e instanceof Problem ? e.status : 503, {
+          error: e instanceof Problem ? e.message : 'Temporarily unavailable. Please try again.',
+        })
+      }
+      try {
+        check(req.headers.host === 'remind.kaveenk.com', 'Use the correct hostname.', 403)
+        check(
+          req.url?.startsWith('/') && !req.url.startsWith('//') && req.url.length < 4096,
+          'Invalid path.',
+        )
+        const url = new URL(req.url, ORIGIN)
+        check(
+          url.origin === ORIGIN &&
+            url.pathname === req.url.split('?')[0] &&
+            !/%|\\/i.test(url.pathname),
+          'Invalid path.',
+        )
+        const own =
+          url.pathname.startsWith('/owner/') ||
+          url.pathname.startsWith('/api/owner/') ||
+          url.pathname === '/api/admin' ||
+          url.pathname === '/admin' ||
+          url.pathname.startsWith('/admin/')
+        if (own) owner.middleware(req, res, () => action(req, res, url).catch(fail))
+        else void action(req, res, url).catch(fail)
+      } catch (e) {
+        fail(e)
+      }
+    },
+  )
+  server.maxConnections = 128
+  return { server, auth }
+}
+
+module.exports = { site }

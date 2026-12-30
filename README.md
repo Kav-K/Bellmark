@@ -24,15 +24,15 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 
 Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. An explicit time skipped by the spring clock change requires a different choice. A repeated clock time uses the earlier occurrence. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
 
-Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. You can verify a US or Canadian number by voice and request one test call without subscribing. A separate opt-in permits automated calls only for important reminders. They never read your note aloud. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details. SMS is disabled in the scheduler and carrier service. [Preview the planned SMS consent flow](https://remind.kaveenk.com/terms#sms).
+Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. You can verify a US or Canadian number by voice and request one test call without subscribing. A separate opt-in permits automated calls only for important reminders. Calls use a fixed announcement. Choose the due time or a delay of five or fifteen minutes. Test calls use the same allowance as scheduled calls. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details. SMS is disabled in the scheduler and carrier service. [Preview the planned SMS consent flow](https://remind.kaveenk.com/terms#sms).
 
 ## What the service receives
 
-- The app registers [user-install commands](discord.js) and connects to [Discord’s Gateway](gateway.js) with zero Gateway intents. It doesn’t subscribe to message history. Signing in asks for `identify`. Installation adds `applications.commands`.
-- Discord can include the selected message in an interaction. [The intake boundary](intake.js) passes on the link identifiers and skips the resolved content, author and files. [A test](tests/privacy.test.js) throws if any of those properties are accessed.
-- Your own note and the link are encrypted in the [scheduler](planner.js). The service reads them for your calendar and delivery. This is server-side encryption. Anyone with full control of the server could change the software.
-- [Phone delivery](phone.js) runs separately, using an opaque account reference. The phone process receives neither your note nor your Discord ID. [Cost reporting](billing.js) uses provider receipts and usage totals. The [owner UI](static/limits.js) receives aggregate counts and policy settings.
-- You can clear your account under **Settings**. A verified [Discord revocation event](events.js) also cancels jobs, closes web sessions and schedules removal of phone enrollment. Read the [retention details](static/privacy.html) before sharing sensitive material. Discord, the host and the delivery provider have their own trust boundaries.
+- The app registers [user-install commands](src/discord/commands.js) and connects to [Discord’s Gateway](src/discord/gateway.js) with zero Gateway intents. It doesn’t subscribe to message history. Signing in asks for `identify`. Installation adds `applications.commands`.
+- Discord can include the selected message in an interaction. [The intake boundary](src/discord/intake.js) passes on the link identifiers and skips the resolved content, author and files. [A test](tests/discord/privacy.test.js) throws if any of those properties are accessed.
+- Your own note and the link are encrypted in the [scheduler](src/reminders/items.js). The service reads them for your calendar and delivery. This is server-side encryption. Anyone with full control of the server could change the software.
+- [Phone delivery](src/phone/delivery.js) runs separately, using an opaque account reference. The phone process receives neither your note nor your Discord ID. [Cost reporting](src/phone/billing.js) uses provider receipts and usage totals. The [owner UI](static/scripts/limits.js) receives aggregate counts and policy settings.
+- You can clear your account under **Settings**. A verified [Discord revocation event](src/discord/events.js) also cancels jobs, closes web sessions and schedules removal of phone enrollment. Read the [retention details](static/pages/privacy.html) before sharing sensitive material. Discord, the host and the delivery provider have their own trust boundaries.
 
 ## Verify a release
 
@@ -41,6 +41,20 @@ Important reminders default to follow-up DMs after five and fifteen minutes if s
 [Builds](https://github.com/Kav-K/Bellmark/actions/workflows/release.yml) · [Releases](https://github.com/Kav-K/Bellmark/releases) · [Live checks](https://github.com/Kav-K/Bellmark/actions/workflows/live.yml)
 
 The public [verification instructions](VERIFY.md) cover GitHub-signed build provenance, independent rebuilds, exact public file comparisons and what these checks cannot establish. The [running version](https://remind.kaveenk.com/build.json) comes from the active processes. A successful build alone is not a deployment.
+
+## Explore the source
+
+[Follow one reminder through the system](docs/architecture.md) · [Contribute and run focused tests](CONTRIBUTING.md)
+
+| Directory | What to look for |
+| --- | --- |
+| [src/discord](src/discord) | Allowed input fields, commands, private controls and bot messages |
+| [src/reminders](src/reminders) | Time zones, repeats, account preferences, quotas and the delivery queue |
+| [src/phone](src/phone) | Number verification, consent, fixed voice scripts and receipt reconciliation |
+| [src/web](src/web) | Sign-in, HTTP routes and owner controls |
+| [src/shared](src/shared) | Storage, validation, private sockets and runtime integrity checks |
+| [static](static) | Calendar controls, pages, styles and bundled fonts |
+| [tests](tests) and [tools](tools) | Offline tests, deterministic packaging and independent release checks |
 
 ## Development
 
@@ -56,4 +70,4 @@ Tests use synthetic Discord interactions, local HTTP fixtures, disposable databa
 
 ## License
 
-Bellmark code is available under the [MIT license](LICENSE). The bundled [DM Sans](static/DM-Sans-OFL.txt) and [Fraunces](static/Fraunces-OFL.txt) fonts keep their Open Font Licenses. Third-party dependencies retain their own licenses. Discord’s marks belong to Discord. Bellmark is independent of Discord.
+Bellmark code is available under the [MIT license](LICENSE). The bundled [DM Sans](static/assets/DM-Sans-OFL.txt) and [Fraunces](static/assets/Fraunces-OFL.txt) fonts keep their Open Font Licenses. Third-party dependencies retain their own licenses. Discord’s marks belong to Discord. Bellmark is independent of Discord.

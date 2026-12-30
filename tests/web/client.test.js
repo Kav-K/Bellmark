@@ -1,0 +1,309 @@
+'use strict'
+
+const { options, previewTime } = require('../../src/reminders/time')
+
+const { test } = require('node:test'),
+  assert = require('node:assert/strict')
+const vm = require('node:vm'),
+  fs = require('node:fs'),
+  path = require('node:path')
+
+const { webRoot } = require('../support/web-root')
+// The production scripts run in a private test realm with fake controls.
+// No user credentials, external requests, or timer waits.
+function ui(script, fetch) {
+  const map = new Map()
+  function get(id) {
+    if (!map.has(id))
+      map.set(id, {
+        classList: new Set(),
+        hidden: false,
+        value: '',
+        textContent: '',
+        add() {},
+        focus() {},
+        select() {},
+        removeAttribute(k) {
+          delete this[k]
+        },
+        setAttribute(k, v) {
+          this[k] = v
+        },
+        addEventListener() {},
+        querySelectorAll: () => [],
+      })
+    const node = map.get(id)
+    node.classList.remove = (k) => node.classList.delete(k)
+    return node
+  }
+  const date = get('dateButton'),
+    type = get('typeButton')
+  date.dataset = { time: 'date' }
+  type.dataset = { time: 'type' }
+  get('repeat').options = Object.entries(options).map(([value, text]) => ({ value, text }))
+  get('presets').querySelectorAll = () => [date, type]
+  const context = vm.createContext({
+    document: { getElementById: get, querySelectorAll: () => [], addEventListener() {} },
+    window: { addEventListener() {} },
+    setInterval() {},
+    setTimeout() {},
+    clearTimeout() {},
+    crypto,
+    URL,
+    AbortSignal,
+    fetch,
+    location: { href: 'https://remind.kaveenk.com/app', hash: '' },
+    Option: class {},
+  })
+  vm.runInContext(fs.readFileSync(path.join(webRoot, script), 'utf8'), context, {
+    filename: script,
+  })
+  return { get, run: (source) => vm.runInContext(source, context) }
+}
+function editor() {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run("data={preferences:{zone:'America/Toronto'}};working={rule:'once',nap:false,change:0}")
+  const pending = []
+  const input = (phrase) => {
+    get('phrase').value = phrase
+    get('phrase').oninput()
+    return run('working.read()')
+  }
+  const deliver = (i) => pending[i]()
+  const now = Date.parse('2026-12-30T10:04:10Z')
+  const install = run('fn=>{api=fn}')
+  install(
+    (route, b) =>
+      new Promise((resolve) => {
+        assert.equal(route, 'preview')
+        pending.push(() => resolve(previewTime(b.when, 'America/Toronto', b.rule, now)))
+      }),
+  )
+  return { get, run, pending, input, deliver }
+}
+test('a late response cannot override a new phrase, and the picker flushes only one preview', async () => {
+  const { get, run, pending, input, deliver } = editor()
+  const old = input('every day at 7am')
+  const current = input('every weekday at 9am')
+  const switchToDate = get('dateButton').onclick()
+  assert.equal(pending.length, 2)
+  deliver(1)
+  await current
+  await switchToDate
+  assert.equal(get('date').value, '2026-12-30')
+  assert.equal(get('time').value, '09:00')
+  assert.equal(get('repeat').value, 'weekdays')
+  const again = run('working.read()')
+  deliver(2)
+  await again
+  deliver(0)
+  assert.equal(await old, null)
+  assert.match(get('preview').textContent, /9:00 AM EST · Weekdays/)
+  await get('typeButton').onclick()
+  assert.equal(get('phrase').value, '2026-12-30 09:00')
+})
+test('replacing a phrase resets inferred repeats and a manual Once uses the first matching date', async () => {
+  const { get, run, input, deliver } = editor()
+  let p = input('every Friday at 4pm')
+  deliver(0)
+  await p
+  assert.equal(get('repeat').value, 'weekly')
+  p = input('in 2 hours')
+  deliver(1)
+  await p
+  assert.equal(get('repeat').value, 'once')
+  p = input('every Friday at 4pm')
+  deliver(2)
+  await p
+  get('repeat').value = 'once'
+  await get('repeat').onchange()
+  assert.equal(get('date-wrap').hidden, false)
+  assert.equal(get('repeat').value, 'once')
+  assert.equal(run('typedTime()'), '2027-01-01T16:00')
+  p = run('working.read()')
+  deliver(3)
+  assert.equal((await p).rule, 'once')
+})
+test('the public verifier requires a successful rebuild and live comparison for this exact commit', async () => {
+  const commit = '1'.repeat(40),
+    bundle = 'a'.repeat(64),
+    manifest = 'b'.repeat(64),
+    requests = []
+  const run = {
+    id: 55,
+    path: '.github/workflows/live.yml',
+    head_sha: commit,
+    head_branch: 'main',
+    head_repository: { full_name: 'Kav-K/Bellmark' },
+    event: 'push',
+    status: 'completed',
+    conclusion: 'success',
+  }
+  const stepNames = [
+    'Rebuild the public commit',
+    'Compare the rebuilt archive',
+    'Check the attested archive',
+  ]
+  const job = {
+    name: 'compare',
+    head_sha: commit,
+    conclusion: 'success',
+    completed_at: '2026-12-30T04:02:00Z',
+    steps: stepNames.map((name) => ({ name, conclusion: 'success' })),
+  }
+  const assets = [
+    { name: 'bellmark.tar', digest: 'sha256:' + bundle },
+    { name: 'release.json', digest: 'sha256:' + manifest },
+    { name: 'bellmark.sigstore.json' },
+  ]
+  const { get } = ui('verify.js', async (url, opts) => {
+    requests.push([url, opts])
+    let value
+    if (url.startsWith('/build.json?'))
+      value = {
+        commit,
+        phoneCommit: commit,
+        checked: true,
+        gateway: true,
+        files: 77,
+        challenge: url.split('=')[1],
+        manifestSHA256: manifest,
+        bundleSHA256: bundle,
+        webAndBotCheckedAt: Date.now(),
+        phoneCheckedAt: Date.now(),
+      }
+    else if (url.endsWith('/commits/main')) value = { sha: commit }
+    else if (url.endsWith('/releases/tags/build-' + commit)) value = { assets }
+    else if (url.includes('/workflows/live.yml/runs?head_sha=' + commit))
+      value = { workflow_runs: [run] }
+    else if (url.includes('/runs/55/jobs')) value = { jobs: [job] }
+    return { ok: !!value, json: async () => value }
+  })
+  await new Promise((r) => setImmediate(r))
+  assert.equal(requests.length, 1)
+  assert.match(requests[0][0], /^\/build.json/)
+  const check = () => get('compare').onclick()
+  await check()
+  assert.ok(get('observation').classList.has('pass'))
+  assert.equal(get('report').href, 'https://github.com/Kav-K/Bellmark/actions/runs/55')
+  job.steps[0].conclusion = 'skipped'
+  await check()
+  assert.ok(!get('observation').classList.has('pass'))
+  job.steps[0].conclusion = 'success'
+  run.head_sha = '2'.repeat(40)
+  await check()
+  assert.ok(get('report').hidden)
+  assert.ok(!get('observation').classList.has('pass'))
+  run.head_sha = commit
+  run.conclusion = 'failure'
+  await check()
+  assert.match(get('observation').textContent, /did not pass/)
+  assets[0].digest = 'sha256:' + manifest
+  await check()
+  assert.ok(!get('result').classList.has('pass'))
+  assert.ok(get('report').hidden)
+  for (const [, o] of requests) {
+    assert.equal(o.credentials, 'omit')
+    assert.equal(o.referrerPolicy, 'no-referrer')
+  }
+})
+
+test('public text preview matches the disabled Settings form and never opts in a caller', () => {
+  const read = (f) =>
+    fs
+      .readFileSync(path.join(webRoot, f + '.html'), 'utf8')
+      .replace(/\s+/g, ' ')
+      .replace(/\s*\/?>/g, '>')
+      .replace(/>\s+/g, '>')
+      .replace(/\s+</g, '<')
+  const terms = read('terms'),
+    page = read('calendar'),
+    privacy = read('privacy')
+  const form = page.match(/<div class="sms-example".*?<\/div>/)[0]
+  assert.ok(terms.includes(form))
+  assert.match(terms, /id="sms"/)
+  for (const text of [
+    'recurring automated Bellmark',
+    'Frequency varies',
+    'Message and data rates may apply',
+    'STOP',
+    'HELP',
+    'optional',
+    '/privacy',
+    '/terms',
+  ])
+    assert.ok(form.includes(text))
+  assert.match(form, /<input type="checkbox" disabled>/)
+  assert.doesNotMatch(form, / checked|<form/)
+  assert.match(form, /disabled>Save text preferences/)
+  assert.match(
+    privacy,
+    /We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes/,
+  )
+  assert.match(terms, />SMS Terms</)
+  assert.equal(terms.match(/data:image\/jpeg;base64,/g)?.length, 3)
+  assert.match(page, /id="code-agree" type="checkbox" required>/)
+  assert.match(page, /id="calls" type="checkbox">/)
+  assert.match(page, /id="test-call">Test important call/)
+  assert.match(page, /one automated Bellmark call now/)
+})
+test('phone controls separate verification, an immediate test and opt-in for important reminders', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={preferences:{zone:'America/Toronto',installed:true,enabled:true},limits:{phone:1,call:1,verify:2},phone:{verified:false}};drawPrefs()",
+  )
+  assert.ok(!get('code-form').hidden && get('choices').hidden && get('test-call').disabled)
+  run('data.phone.pending=1;drawPrefs()')
+  assert.ok(get('code-form').hidden && !get('check-form').hidden)
+  run(
+    "data.phone={last:'0100',until:Date.now()+1e6,verified:true,calls:false,recent:[{kind:'verify',channel:'voice',at:Date.now(),status:'completed'}]};drawPrefs()",
+  )
+  assert.match(get('phone-receipt').textContent, /Verification call · completed/)
+  assert.ok(!get('choices').hidden && !get('test-call').disabled && !get('calls').checked)
+  get('important').checked = true
+  get('important').onchange()
+  assert.ok(get('per-phone').hidden)
+  run('data.phone.calls=true;showPhoneOption()')
+  assert.equal(get('per-phone').hidden, false)
+  get('important').checked = false
+  get('important').onchange()
+  assert.ok(get('per-phone').hidden)
+  run('data.limits.phone=0;drawPrefs()')
+  assert.ok(get('test-call').disabled)
+})
+
+test('a fresh challenge shows a short retry countdown', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run('showRetryDelay(15000)')
+  assert.ok(get('retry-code').disabled)
+  assert.match(get('retry-code').textContent, /Try again in 1[45]s/)
+  run('showRetryDelay(0)')
+  assert.ok(!get('retry-code').disabled)
+  assert.match(get('retry-code').textContent, /change number/)
+})
+
+test('call preview explains quiet hours, expiry, opt-in and test-call allowance', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={preferences:{zone:'America/Toronto',enabled:true,installed:true},limits:{phone:1,call:1},phone:{verified:true,calls:true,until:Date.parse('2027-03-01T00:00Z'),recent:[]}}",
+  )
+  const plan = (iso) => run("callPlan(Date.parse('" + iso + "'))")
+  assert.match(plan('2027-01-04T13:59Z'), /quiet hours/)
+  assert.match(plan('2027-01-04T14:00Z'), /^Call at/)
+  assert.match(plan('2027-01-09T14:59Z'), /quiet hours/)
+  assert.match(plan('2027-01-09T15:00Z'), /^Call at/)
+  assert.match(plan('2027-01-09T23:00Z'), /quiet hours/)
+  run('data.phone.urgent=true')
+  assert.match(plan('2027-01-09T23:00Z'), /^Call at/)
+  assert.match(plan('2027-03-01T00:00Z'), /expires/)
+  run('data.phone.calls=false')
+  assert.match(plan('2027-01-04T14:00Z'), /verify/)
+  run(
+    "data.phone.calls=true; data.phone.recent=[{at:Date.now(),kind:'call',sample:true}];updateCallSlot()",
+  )
+  assert.equal(get('test-call').disabled, true)
+  assert.match(get('call-slot').textContent, /Test calls count/)
+  run('data.phone.recent[0].at -= 2*phoneHour; data.limits.call=2; updateCallSlot()')
+  assert.equal(get('test-call').disabled, false)
+  assert.equal(get('call-slot').hidden, true)
+})

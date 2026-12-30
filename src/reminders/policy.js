@@ -1,0 +1,105 @@
+'use strict'
+
+// Guard concurrent dashboard writes by revision. Only the names of changed limits enter history.
+
+const { LIMITS, SMS_ENABLED, defaults, validateLimits } = require('./limits')
+const { DAY, MIN } = require('../shared/constants')
+const { check, dict } = require('../shared/validation')
+
+function createPolicy({ sql, v: storage, clock }) {
+  const { one, run, all, tx } = sql
+  run(
+    'INSERT OR IGNORE INTO policy VALUES (1,1,?,?,?)',
+    JSON.stringify(defaults),
+    clock(),
+    'initial',
+  )
+  function policy() {
+    const { config, ...row } = one('SELECT rev,config,via,changed FROM policy WHERE k=1')
+    return {
+      ...row,
+      limits: validateLimits({
+        ...defaults,
+        ...JSON.parse(config),
+        ...(!SMS_ENABLED && { sms: 0, allSms: 0 }),
+      }),
+    }
+  }
+  function setLimits(data, via) {
+    dict(data, ['rev', 'limits'])
+    validateLimits(data.limits)
+    check(['monitor', 'remind'].includes(via))
+    return tx(() => {
+      const current = policy()
+      check(data.rev === current.rev, 'Limits changed in another tab. Reload before saving.', 409)
+      const keys = Object.keys(LIMITS).filter((k) => current.limits[k] !== data.limits[k])
+      if (keys.length) {
+        const now = clock()
+        run(
+          'UPDATE policy SET rev=rev+1,config=?,via=?,changed=? WHERE k=1',
+          JSON.stringify(data.limits),
+          via,
+          now,
+        )
+        run(
+          'INSERT INTO revisions VALUES(?,?,?,?)',
+          current.rev + 1,
+          via,
+          now,
+          JSON.stringify(keys),
+        )
+      }
+      return policy()
+    })
+  }
+  function inc(name, n = 1) {
+    run(
+      'INSERT INTO counts VALUES(?,?,?) ON CONFLICT(day,name) DO UPDATE SET n=n+excluded.n',
+      Math.floor(clock() / DAY),
+      name,
+      n,
+    )
+  }
+  function claim(tag) {
+    return !!run(
+      'INSERT OR IGNORE INTO handled VALUES(?,?)',
+      storage.tag('interaction', tag),
+      clock() + 30 * MIN,
+    ).changes
+  }
+  function hit(uid, kind, limit, period = DAY, add = true) {
+    const used = one(
+      'SELECT count(*) AS n FROM hits WHERE uid=? AND kind=? AND at>?',
+      uid,
+      kind,
+      clock() - period,
+    ).n
+    if (used >= limit) return false
+    if (add) run('INSERT INTO hits VALUES(?,?,?)', uid, kind, clock())
+    return true
+  }
+  function summary() {
+    const now = clock(),
+      since = Math.floor(now / DAY) - 6
+    const metrics = Object.fromEntries(
+      all('SELECT name,sum(n) n FROM counts WHERE day>=? GROUP BY name', since).map((x) => [
+        x.name,
+        x.n,
+      ]),
+    )
+    return {
+      ...policy(),
+      spec: LIMITS,
+      metrics,
+      people: one('SELECT count(*) n FROM members WHERE installed=1').n,
+      active: one('SELECT count(*) n FROM reminders').n,
+      overdue: one("SELECT count(*) n FROM queue WHERE state='waiting' AND ready<?", now - MIN).n,
+      history: all('SELECT rev,via,at,touched FROM revisions ORDER BY rev DESC LIMIT 5').map(
+        (r) => ({ ...r, touched: JSON.parse(r.touched) }),
+      ),
+    }
+  }
+  return { policy, setLimits, claim, hit, inc, summary }
+}
+
+module.exports = { createPolicy }
