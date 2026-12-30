@@ -99,6 +99,9 @@ def read_payload(folder, commit):
         "src/shared/runtime.js",
         "tools/publish.js",
         "phone-service.js",
+        "time-service.js",
+        "src/assistant/request.js",
+        "src/assistant/ledger.js",
         "static/index.html",
         "package-lock.json",
     ]:

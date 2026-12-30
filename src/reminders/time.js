@@ -7,6 +7,7 @@ const { check, text } = require('../shared/validation')
 
 const { DateTime, IANAZone } = require('luxon')
 const chrono = require('chrono-node')
+const { wallClock } = require('./wall-clock')
 const localZones = [
   'UTC',
   'America/Toronto',
@@ -100,16 +101,21 @@ function delayMinutes(value) {
   }
   return n && Number.isFinite(total) ? total : null
 }
-function asLocal(fields, z, strict = true) {
+function asLocal(fields, z, strict = true, after = -Infinity) {
   const dt = DateTime.fromObject(fields, { zone: z })
   check(dt.isValid, 'That date or time does not exist.')
   if (strict)
     check(
-      dt.hour === fields.hour && dt.minute === fields.minute && dt.day === fields.day,
+      dt.year === fields.year &&
+        dt.month === fields.month &&
+        dt.hour === fields.hour &&
+        dt.minute === fields.minute &&
+        dt.day === fields.day,
       'That time is skipped by daylight saving. Choose another time.',
     )
   const possible = dt.getPossibleOffsets().sort((a, b) => a.ts - b.ts)
-  return possible[0]
+  // A wall clock can still be ahead in the second half of a repeated hour.
+  return possible.find((d) => d.ts >= after + 15000) ?? possible[0]
 }
 function bounds(ms, now) {
   check(
@@ -129,6 +135,11 @@ function normalizePhrase(value) {
     .replace(/,?\s+please$/i, '')
     .trim()
     .replace(/^each\s+/i, 'every ')
+  const halfHours =
+    /^(?:in )?(an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+) (?:hours? and a half|and a half hours?)(?: from now| later)?$/i.exec(
+      phrase,
+    )
+  if (halfHours) return halfHours[1] + 'h 30m'
   const ordinal = phrase.match(
     /^(?:on )?(?:the )?(\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth) of (?:each|every) month\b(.*)$/i,
   )
@@ -202,11 +213,13 @@ function recurrenceInput(value, selected) {
 function localSchedule(value, z, ms) {
   const ref = DT(ms, z)
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
+  const secondFold = value.endsWith(' [second]')
+  if (secondFold) value = value.slice(0, -9)
   const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:T| (?:at )?)(\d{1,2}):(\d{2})(?::(\d{2}))?$/i)
   if (iso) {
     const [, year, month, day, hour, minute, second] = iso
     check(+hour < 24 && +minute < 60 && !(+second >= 60), 'Please use a valid time.')
-    return asLocal(
+    const dt = asLocal(
       {
         year: +year,
         month: +month,
@@ -217,7 +230,20 @@ function localSchedule(value, z, ms) {
       },
       z,
     )
+    if (!secondFold)
+      return (
+        dt
+          .getPossibleOffsets()
+          .sort((a, b) => a.ts - b.ts)
+          .find((d) => d.ts >= ms + 15000) ?? dt
+      )
+    const choices = dt.getPossibleOffsets().sort((a, b) => a.ts - b.ts)
+    check(choices.length === 2, 'That clock only occurs once. Choose the date again.')
+    return choices[1]
   }
+  check(!secondFold, 'Choose the date again.')
+  const matched = wallClock(value, ref, (fields) => asLocal(fields, z, true, ms))
+  if (matched) return matched
   value = value
     .replace(/^on /i, '')
     .replace(/^tmr(?:w)?\b/i, 'tomorrow')
@@ -232,7 +258,12 @@ function localSchedule(value, z, ms) {
   const base = Date.UTC(ref.year, ref.month - 1, ref.day, ref.hour, ref.minute, ref.second)
   // Parse a synthetic UTC wall clock first. Resolve its calendar fields in the user's
   // zone *on the requested date*, even if the offset changes between now and then.
-  check(!/\b(?:last|previous|yesterday|ago)\b/i.test(value), 'Choose a future time.')
+  check(
+    !/\b(?:last (?:week|month|year|night|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?! (?:of|in) )|previous|yesterday|ago)\b/i.test(
+      value,
+    ),
+    'Choose a future time.',
+  )
   const vals = chrono.parse(value, { instant: new Date(base), timezone: 0 }, { forwardDate: true })
   const bad =
     'Try “in 20 minutes”, “next Friday at 4pm” or “2027-05-17 16:00”. Use your saved time zone.'
@@ -272,8 +303,18 @@ function localSchedule(value, z, ms) {
     minute: hours && !dateOnly ? c.get('minute') || 0 : 0,
     second: 0,
   }
+  if (/\bmidnight$/i.test(value)) {
+    fields.hour = 0
+    fields.minute = 0
+  }
+  if (/\b(?:noon|midday)$/i.test(value)) {
+    fields.hour = 12
+    fields.minute = 0
+  }
   check(fields.hour >= 0 && fields.hour < 24 && fields.minute >= 0 && fields.minute < 60, bad)
-  let dt = asLocal(fields, z)
+  let dt = asLocal(fields, z, true, ms)
+  if (/^(?:today|tonight|this (?:morning|evening|afternoon|night))\b/i.test(value))
+    check(dt.hasSame(ref, 'day'), 'That time has passed today. Pick a later time or tomorrow.')
   if (dt.ts <= ms && !c.isCertain('day') && !c.isCertain('month') && c.isCertain('weekday'))
     dt = dt.plus({ weeks: 1 })
   if (
@@ -390,8 +431,11 @@ function nextAfter(row, after) {
     let dt = first.plus(delta)
     if ((rule === 'weekdays' && dt.weekday > 5) || (rule === 'weekends' && dt.weekday <= 5))
       continue
-    if (dt.getPossibleOffsets().length > 1)
-      dt = dt.getPossibleOffsets().sort((a, b) => a.ts - b.ts)[0]
+    if (dt.getPossibleOffsets().length > 1) {
+      const fold = first.getPossibleOffsets().sort((a, b) => a.ts - b.ts)
+      const later = fold.length === 2 && first.ts === fold[1].ts
+      dt = dt.getPossibleOffsets().sort((a, b) => a.ts - b.ts)[later ? 1 : 0]
+    }
     if (dt.ts > after) return dt.ts
   }
   throw Error('Bad recurrence')

@@ -2,6 +2,7 @@
 
 // Web and Discord process. The phone broker runs under a separate operating system identity.
 
+const { timeClient } = require('./src/assistant/access')
 const { gateway } = require('./src/discord/gateway')
 const { planner } = require('./src/reminders/planner')
 const { scheduler } = require('./src/reminders/worker')
@@ -32,6 +33,7 @@ async function boot() {
   const key = credential('storage')
   const reminders = planner('/var/lib/bellmark/schedule.sqlite', key)
   reminders.measure = measurement
+  reminders.timeClient = timeClient()
   const discord = gateway(reminders, credential('discord').toString('utf8').trim(), key)
   const phone = phoneClient(),
     ownerControls = admin(reminders, discord, phone)

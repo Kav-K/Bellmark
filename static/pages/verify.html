@@ -63,6 +63,25 @@
           from Discord also triggers removal.
         </li>
         <li>
+          <strong>How a time is read</strong>
+          Common phrases stay on Bellmark. The
+          <a
+            data-code="src/assistant/access.js"
+            href="https://github.com/Kav-K/Bellmark/blob/main/src/assistant/access.js"
+          >
+            time filter
+          </a>
+          and isolated
+          <a
+            data-code="src/assistant/request.js"
+            href="https://github.com/Kav-K/Bellmark/blob/main/src/assistant/request.js"
+          >
+            OpenAI request
+          </a>
+          separate the time field and local calendar from the note, Discord IDs and message link.
+          You choose whether to save a suggestion.
+        </li>
+        <li>
           <strong>When it’s due</strong>
           Discord gets a private reminder. You can independently enable texts for due reminders and
           calls for unacknowledged important reminders. The
@@ -144,10 +163,10 @@
         and compare the files the website serves.
       </p>
       <p>
-        The web server and phone worker check their installed files at startup and every five
-        minutes. The record above is their own report. A matching report and a signed archive
-        provide evidence of a release. They can’t rule out a dishonest operator or prove how every
-        request was handled.
+        The web server, phone worker and time service check their installed files at startup and
+        every five minutes. The record above is their own report. A matching report and a signed
+        archive provide evidence of a release. They can’t rule out a dishonest operator or prove how
+        every request was handled.
       </p>
     </main>
     <footer class="foot">

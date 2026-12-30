@@ -21,8 +21,11 @@ function monitorState(state) {
 }
 function admin(planner, discord, phoneClient) {
   const readState = async () => {
-    const phone = await phoneClient.summary().catch(() => null)
-    const state = { ...planner.summary(), gateway: discord.status(), phone }
+    const [phone, assistant] = await Promise.all([
+      phoneClient.summary().catch(() => null),
+      planner.timeClient?.summary().catch(() => null),
+    ])
+    const state = { ...planner.summary(), gateway: discord.status(), phone, assistant }
     return { ...state, capacity: capacity(state) }
   }
   async function edit(body, via) {

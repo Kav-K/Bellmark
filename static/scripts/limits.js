@@ -44,7 +44,7 @@
     const headings = {
       ok: 'All active allowances are below 75%.',
       warn: 'Approaching a limit',
-      critical: 'Check delivery capacity',
+      critical: 'Check remaining capacity',
       full: 'A limit has been reached',
       past: 'Recent peaks',
       unavailable: 'Usage unavailable. Refresh to check before changing limits.',
@@ -63,7 +63,7 @@
     }
     const area = $('allowances')
     area.replaceChildren()
-    for (const r of capacity?.rows || []) {
+    for (const r of [...(capacity?.rows || []), ...(capacity?.timeRows || [])]) {
       const item = tag('div'),
         bar = tag('progress')
       item.dataset.level = r.level
@@ -79,7 +79,42 @@
       s.phone ? 'Checked ' + new Date(s.phone.asOf).toLocaleTimeString() : 'No current reading',
     )
   }
+  function timeSpending(s) {
+    const root = $('time-service')
+    if (!root) return
+    root.hidden = !Object.hasOwn(s.limits, 'ai')
+    if (root.hidden) return
+    const a = s.assistant
+    if (!a) {
+      text('time-model', 'Unavailable')
+      $('time-meters').replaceChildren()
+      text('time-costs', 'Unable to read the time ledger. Check again before changing the budget.')
+      return
+    }
+    const usd = (n) => fmt.format(n / 1e9)
+    text('time-model', a.model)
+    block('time-meters', {
+      'Requests · 24 hours': a.recent,
+      'Answers · 24 hours': a.answered,
+      'OpenAI · 24 hours': usd(a.dayCharged),
+      'OpenAI · lifetime': usd(a.charged),
+      'Unsettled holds': usd(Math.max(0, a.committed - a.charged)),
+      'Awaiting export': Math.max(0, a.pending - a.running),
+    })
+    text(
+      'time-costs',
+      a.requests.toLocaleString() +
+        ' requests to date · ' +
+        a.input.toLocaleString() +
+        ' input tokens · ' +
+        a.output.toLocaleString() +
+        ' output tokens · ' +
+        a.issues +
+        ' issues in 24 hours',
+    )
+  }
   function renderSummary(s) {
+    timeSpending(s)
     paintUsage(s)
     const g = s.gateway,
       phone = s.phone
@@ -174,7 +209,7 @@
     renderSummary(s)
     fields.replaceChildren()
     for (const [key, [, min, max, label]] of Object.entries(s.expandedSpec || s.spec)) {
-      if (['active', 'phone', 'allVerify'].includes(key))
+      if (['active', 'phone', 'allVerify', 'ai'].includes(key))
         fields.append(
           tag(
             'h3',
@@ -182,7 +217,9 @@
               ? 'Discord'
               : key === 'phone'
                 ? 'Phone alerts'
-                : 'Shared daily limits and budget',
+                : key === 'ai'
+                  ? 'Time suggestions · OpenAI'
+                  : 'Shared daily limits and phone budget',
           ),
         )
       const wrap = tag('label'),

@@ -15,7 +15,17 @@ flowchart LR
     I --> J[(Phone broker)]
     J --> K[Voice template or approved text format]
     J --> L[Cost receipts]
+    C --> M[Time field filter]
+    E --> M
+    M --> N[Isolated time service]
+    N --> O[OpenAI]
+    N --> L
+    O --> P[Local validation and private preview]
+    P --> Q[User confirms exact time]
+    Q --> F
 ```
+
+The optional [time suggestion path](time-suggestions.md) starts only when local parsing fails. It cannot read the note or the selected message. Local time entry, the calendar picker and delivery have no provider dependency.
 
 ## A message becomes a reminder
 

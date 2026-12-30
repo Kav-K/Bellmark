@@ -365,3 +365,70 @@ test('detailed text settings require the authenticated recipient, a current opt-
   assert.equal((await save({ details: false })).code, 200)
   assert.deepEqual(writes[1], { details: false, ref: p.phoneRef(uid) })
 })
+
+test('only an authenticated and intentional time request can leave the calendar', async (t) => {
+  const { p, req, login, uid } = await rig(t)
+  const { phrase, limits, answer } = require('../support/time')
+  const log = []
+  p.timeClient = {
+    suggest: async (d) => {
+      log.push(d)
+      return answer()
+    },
+  }
+  p.setLimits({ rev: 1, limits: { ...defaults, ...limits } }, 'monitor')
+  const path = '/api/time-suggestions'
+  const fields = { when: phrase, rule: 'once' }
+  assert.equal((await req(path, 'POST', fields)).code, 401)
+  const headers = await login()
+  const post = (name, body) => req('/api/' + name, 'POST', body, headers)
+  await post('preferences', { zone: 'America/Toronto', timeHelp: false })
+  for (const edit of [{ Origin: 'https://example.com' }, { 'X-Bellmark-CSRF': 'bad' }])
+    assert.equal((await req(path, 'POST', fields, { ...headers, ...edit })).code, 403)
+  assert.equal((await post('time-suggestions', { ...fields, note: 'private' })).code, 400)
+  assert.equal((await post('time-suggestions', { ...fields, uid })).code, 400)
+  assert.equal((await post('preview', fields)).obj().canAsk, true)
+  const preview = (await post('preview', { when: 'today at midnight', rule: 'once' })).obj()
+  assert.equal(preview.exact, '2026-12-31T00:00:00')
+  assert.match(preview.hint, /Midnight between/)
+  const local = (await post('time-suggestions', { when: 'in 20 minutes', rule: 'once' })).obj()
+  assert.equal(local.choices[0].delayMs, 1200000)
+  assert.equal(log.length, 0)
+  const result = (await post('time-suggestions', fields)).obj()
+  assert.equal(result.choices[0].source, 'assistant')
+  assert.equal(log.length, 1)
+  assert.equal(p.list(uid).length, 0)
+  assert.deepEqual(log[0].limits, limits)
+  assert.equal(log[0].time.phrase, phrase)
+  assert.equal(JSON.stringify(log).includes(uid), false)
+  const request = {
+    expectedZone: preview.zone,
+    input: { when: preview.exact, note: 'Calendar date' },
+    once: id(),
+  }
+  await post('preferences', { zone: 'America/Vancouver' })
+  assert.equal((await post('create', request)).code, 409)
+  await post('preferences', { zone: 'America/Toronto' })
+  assert.equal((await post('create', request)).obj().item.due, preview.due)
+  assert.equal((await post('create', request)).code, 409)
+  assert.equal(p.list(uid).length, 1)
+  assert.equal(p.member(uid).timeHelp, false)
+})
+test('signing out during a suggestion hides its response and preserves the empty calendar', async (t) => {
+  const { p, req, login, uid } = await rig(t)
+  const { phrase, limits, answer } = require('../support/time')
+  const h = await login()
+  const post = (name, body) => req('/api/' + name, 'POST', body, h)
+  p.setLimits({ rev: 1, limits: { ...defaults, ...limits } }, 'monitor')
+  await post('preferences', { zone: 'America/Toronto' })
+  p.timeClient = {
+    suggest: async () => {
+      await post('logout', {})
+      return answer()
+    },
+  }
+  const reply = await post('time-suggestions', { when: phrase, rule: 'once' })
+  assert.equal(reply.code, 401)
+  assert.doesNotMatch(reply.body, /2027-01-05/)
+  assert.equal(p.list(uid).length, 0)
+})

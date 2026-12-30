@@ -9,6 +9,7 @@ const { json, read } = require('../shared/rpc')
 const { proof } = require('../shared/runtime')
 const { Problem, check } = require('../shared/validation')
 const { createAssets } = require('./assets')
+const { enabled: timeEnabled } = require('../assistant/policy')
 const { calendarAction } = require('./calendar')
 const { phoneAction } = require('./phone')
 const { createThrottle } = require('./throttle')
@@ -40,6 +41,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       sms: allSms ? sms : 0,
       call: allCall ? call : 0,
       callSpacingMs: CALL_SPACING,
+      timeHelp: !!planner.timeClient && timeEnabled(planner.policy().limits),
     }
   }
   async function phoneProfile(session) {
@@ -61,9 +63,12 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
         'Invalid challenge.',
       )
       rate(req, 'release', 40)
-      const current = planner.measure?.(),
-        peer = await phoneClient.measurement?.().catch(() => null)
-      const result = proof(current, peer, discord.status().connected, challenge)
+      const current = planner.measure?.()
+      const [peer, timing] = await Promise.all([
+        phoneClient.measurement?.().catch(() => null),
+        planner.timeClient?.measurement?.().catch(() => null),
+      ])
+      const result = proof(current, peer, timing, discord.status().connected, challenge)
       return json(res, result.checked ? 200 : 503, result)
     }
     if (route === '/connect' || route === '/signin') {
@@ -157,7 +162,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
         privateResult,
       })
     }
-    return calendarAction({ p: planner, r: route, req, uid, body, res, rate })
+    return calendarAction({ p: planner, r: route, req, uid, body, res, rate, privateResult })
   }
   return action
 }

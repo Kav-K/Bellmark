@@ -45,10 +45,11 @@ function typedTime() {
   return $('date-wrap').hidden
     ? $('phrase').value.trim()
     : $('date').value && $('time').value
-      ? $('date').value + 'T' + $('time').value
+      ? $('date').value + 'T' + $('time').value + (working?.secondFold ? ' [second]' : '')
       : ''
 }
-function pickInstant(due) {
+function pickInstant(due, exact = '') {
+  working.secondFold = !!exact.endsWith(' [second]')
   const date = parts(due)
   $('date').value = date.day
   const seconds = new Date(due).getUTCSeconds()
@@ -86,6 +87,10 @@ function preview() {
     form = working,
     when = typedTime(),
     rule = form.rule
+  resetReading()
+  $('save').disabled = false
+  form.resolved = null
+  form.canAsk = false
   form.previewDue = null
   form.delayMs = null
   txt('time-announcement', '')
@@ -105,22 +110,36 @@ function preview() {
         ...(m && { snooze: { id: m.id, version: m.version } }),
       })
       if (n !== previewID || form !== working) return null
+      if (t.unresolved) {
+        $('save').disabled = true
+        form.canAsk = t.canAsk
+        wallWarning(
+          t.canAsk ? 'I need a little more context. Pick a date or ask for suggestions.' : t.reason,
+        )
+        if (t.canAsk) visible('ask-time', true)
+        if (t.choices?.length) showTimeChoices(t.choices)
+        return null
+      }
+      form.resolved = t
       form.previewDue = t.due
       showPhoneOption()
       $('repeat').value = t.rule
       const repeat = Array.from($('repeat').options).find((o) => o.value === t.rule)?.text
       form.suffix =
-        (t.rule === 'once' ? '' : ' · ' + repeat) +
-        (t.ambiguous ? ' · First occurrence before the clocks change' : '')
+        (t.rule === 'once' ? '' : ' · ' + repeat) + (t.ambiguous && t.hint ? ' · ' + t.hint : '')
       form.delayMs = t.delayMs
       if (form.delayMs) tickPreview()
-      else txt('preview', t.label + form.suffix)
+      else {
+        txt('preview', t.label + (t.hint ? ' · ' + t.hint : '') + (t.ambiguous ? '' : form.suffix))
+        drawReading(t)
+      }
       // Announce the result of typing, not every second on the ticking clock.
       txt('time-announcement', $('preview').textContent)
       return t
     } catch (e) {
       if (previewID === n) {
-        txt('preview', e.message)
+        $('save').disabled = true
+        wallWarning(e.message)
         txt('time-announcement', e.message)
       }
       return null
@@ -149,6 +168,7 @@ function mode(date) {
 for (const b of $('presets').querySelectorAll('button'))
   b.onclick = async () => {
     const choice = b.dataset.time
+    working.source = null
     if (choice === 'type') {
       if (!$('date-wrap').hidden) $('phrase').value = typedTime().replace('T', ' ')
       mode(false)
@@ -163,7 +183,7 @@ for (const b of $('presets').querySelectorAll('button'))
       if (read !== working?.read) return
       if (t) {
         tickPreview()
-        pickInstant(working.previewDue ?? t.due)
+        pickInstant(working.previewDue ?? t.due, t.exact)
         working.rule = t.rule
       }
       mode(true)
@@ -172,8 +192,16 @@ for (const b of $('presets').querySelectorAll('button'))
     $('phrase').value = choice
     mode(false)
   }
-$('phrase').oninput = () => mode(false)
-for (const n of ['date', 'time']) $(n).oninput = preview
+$('phrase').oninput = () => {
+  working.source = null
+  mode(false)
+}
+for (const n of ['date', 'time'])
+  $(n).oninput = () => {
+    working.source = null
+    working.secondFold = false
+    preview()
+  }
 $('repeat').onchange = async () => {
   const form = working,
     read = form.read,
@@ -186,7 +214,7 @@ $('repeat').onchange = async () => {
   form.rule = choice
   if (t?.fromPhrase && t.rule !== choice) {
     tickPreview()
-    pickInstant(working.previewDue ?? t.due)
+    pickInstant(working.previewDue ?? t.due, t.exact)
     mode(true)
   } else preview()
 }
@@ -230,7 +258,12 @@ function openForm(payload = {}) {
   $('time').value = !item && chosen && chosen !== parts(Date.now()).day ? '09:00' : date.time
   $('phrase').value = nap ? '10m' : info.when && info.when !== 'picker' ? info.when : '1h'
   $('time').step = '60'
-  if (item?.due > Date.now() + MIN_MS && !nap) pickInstant(item.due)
+  if (item?.due > Date.now() + MIN_MS && !nap)
+    pickInstant(item.due, item.zone === tz() ? item.exact : undefined)
+  if (draft?.initial && !item) {
+    pickInstant(draft.initial.due, draft.initial.exact)
+    working.rule = draft.initial.rule
+  }
   $('important').checked = !!info.important
   $('escalate').checked = info.escalate ?? !!info.important
   const n = Math.min(data.preferences.follow, data.limits.repeats)
@@ -246,7 +279,14 @@ function openForm(payload = {}) {
   $('use-phone').checked = info.phone !== false
   showPhoneOption()
   visible('form-error', false)
-  mode(!!((item && !nap) || (chosen && !nap) || (draft && (!info.when || info.when === 'picker'))))
+  mode(
+    !!(
+      draft?.initial ||
+      (item && !nap) ||
+      (chosen && !nap) ||
+      (draft && (!info.when || info.when === 'picker'))
+    ),
+  )
   $('compose').showModal()
   $('compose').scrollTop = 0
   if (!nap && !editing) $('note').focus({ preventScroll: true })
@@ -270,13 +310,18 @@ submit('form', async () => {
   const resolved = await read()
   if (read !== working?.read || change !== working.change) return
   if (!resolved) {
-    preview()
-    throw Error('Confirm a valid time before saving.')
+    if ($('date-wrap').hidden && $('ask-time').hidden && $('time-options').hidden)
+      $('phrase').focus()
+    throw Error('Confirm a time before saving.')
   }
+  // Use the exact previewed wall time across midnight. Only elapsed delays
+  // should continue to move while the composer stays open.
+  const when = resolved.delayMs ? typedTime() : resolved.exact || typedTime()
+  const expectedZone = resolved.zone || data.preferences.zone
   const input = nap
-    ? { when: typedTime() }
+    ? { when }
     : {
-        when: typedTime(),
+        when,
         rule: resolved.rule,
         note: $('note').value.trim(),
         important: $('important').checked,
@@ -289,9 +334,10 @@ submit('form', async () => {
         id: item.id,
         version: item.version,
         action: nap ? 'snooze' : 'edit',
+        expectedZone,
         ...input,
       })
-    : await api('create', { draft: token, input, once: (working.once ??= once()) })
+    : await api('create', { draft: token, input, expectedZone, once: (working.once ??= once()) })
   $('compose').close()
   resetFinder()
   chosen = ''

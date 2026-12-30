@@ -7,10 +7,14 @@ const { options } = require('../reminders/time')
 const every = Object.entries(options).map(([value, name]) => ({ value, name }))
 const boolOpt = (name, description) => ({ type: 5, name, description })
 const opt = (name, description, extra = {}) => ({ type: 3, name, description, ...extra })
-const timing = opt('when', 'Try in 25 minutes, next Friday at 4pm, or every Monday at 9am', {
-  autocomplete: true,
-  max_length: 100,
-})
+const timing = opt(
+  'when',
+  'Time only · today at midnight or after lunch Friday · OpenAI may suggest a time',
+  {
+    autocomplete: true,
+    max_length: 100,
+  },
+)
 const zoneOption = opt('timezone', 'Your city or time zone, such as America/Toronto', {
   autocomplete: true,
   max_length: 65,

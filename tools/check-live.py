@@ -110,7 +110,8 @@ def main():
             and result["repository"] == REPO
             and result["checked"] is True
             and result["gateway"] is True
-            and result["phoneCommit"] == args.commit,
+            and result["phoneCommit"] == args.commit
+            and result["timeCommit"] == args.commit,
             "No fresh measurement",
         )
         require(
@@ -118,7 +119,7 @@ def main():
             "Live release and attested archive differ",
         )
         require(result["files"] == len(files) - 1, "File count mismatch")
-        for name in ("webAndBotCheckedAt", "phoneCheckedAt"):
+        for name in ("webAndBotCheckedAt", "phoneCheckedAt", "timeCheckedAt"):
             age = time.time() * 1000 - result[name]
             require(-30000 <= age < 7 * 60000, "Stale measurement for " + name)
         return result

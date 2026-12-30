@@ -18,7 +18,7 @@
       <div class="top">
         <div>
           <h1>Bellmark</h1>
-          <p>Reminder limits and phone spending</p>
+          <p>Reminder limits and spending</p>
         </div>
         <button id="refresh">Refresh</button>
       </div>
@@ -26,18 +26,31 @@
       <div id="summary" hidden>
         <section id="capacity" aria-labelledby="capacity-heading">
           <div class="line">
-            <h2 id="capacity-heading">Delivery limits</h2>
+            <h2 id="capacity-heading">Delivery and time limits</h2>
             <small id="usage-time"></small>
           </div>
           <div id="usage-status" role="status" aria-live="polite"></div>
           <div id="allowances"></div>
           <p>
-            Rolling 24 hours, except the lifetime budget. Warnings start at 75% and become urgent at
+            Rolling 24 hours, except lifetime budgets. Warnings start at 75% and become urgent at
             90%. A recent peak stays visible for 24 hours. Personal figures show the highest usage
             without identifying anyone.
           </p>
         </section>
         <div id="meters"></div>
+        <section id="time-service" aria-labelledby="time-heading" hidden>
+          <div class="line">
+            <h2 id="time-heading">Time suggestions</h2>
+            <small id="time-model"></small>
+          </div>
+          <div id="time-meters"></div>
+          <p id="time-costs"></p>
+          <p>
+            Only OpenAI requests use this allowance. Local phrases and the date picker keep working.
+            Each request reserves its maximum cost until its token usage arrives. The phone budget
+            is separate.
+          </p>
+        </section>
         <section>
           <h2>Phone budget</h2>
           <div class="line">

@@ -2,6 +2,7 @@
 
 // Build private responses, reminder cards and modals. Never allow note text to trigger mentions.
 
+const { clockInfo } = require('../reminders/interpretation')
 const { options } = require('../reminders/time')
 const { ORIGIN } = require('../shared/constants')
 
@@ -56,14 +57,15 @@ const durations = [
   ['1h', 'In 1 hour'],
   ['3h', 'In 3 hours'],
   ['tomorrow at 9am', 'Tomorrow at 9 AM'],
+  ['today at midnight', 'Midnight tonight'],
   ['in 1 week', 'In 1 week'],
   picker(),
 ]
 const custom = (v = {}) =>
   label(
     'Or type a time',
-    field('when', 'next Friday at 4pm', 100, false, v.when || ''),
-    'A typed time overrides the choice above.',
+    field('when', 'Tonight at midnight or after lunch Friday', 100, false, v.when || ''),
+    'Overrides the preset. OpenAI may suggest a time. Leave personal details in the note.',
   )
 const repeatPicker = (v) =>
   label('Repeat', select('repeat', Object.entries(options), v.rule || 'once'))
@@ -146,7 +148,15 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
   const preferences = planner.member(uid),
     limits = planner.policy().limits
   const count = reminder.escalate ? Math.min(limits.repeats, preferences.follow) : 0
-  const lines = ['**' + message + '** · ' + rel(reminder.due), line(reminder)]
+  const zone = message === 'Snoozed' ? preferences.zone || reminder.zone : reminder.zone
+  const local = clockInfo(reminder.due, zone)
+  const lines = [
+    '**' + message + '** · ' + rel(reminder.due),
+    title(reminder),
+    '**' + local.date + '**\n' + local.clock + ' · ' + zone + flag(reminder),
+    ...(local.hint ? [local.hint] : []),
+    'On your device · ' + when(reminder.due),
+  ]
   if (count)
     lines.push(
       'If unacknowledged, I’ll DM again after ' +
@@ -242,6 +252,13 @@ function setup(planner, uid) {
         'One follow-up DM after 5 minutes.',
         'Follow-up DMs after 5 and 15 minutes.',
       ][Math.min(preferences.follow, planner.policy().limits.repeats)] +
+      (planner.timeClient && planner.policy().limits.ai
+        ? '\nTime help · ' +
+          (preferences.timeHelp
+            ? 'OpenAI can suggest times for unfamiliar calendar phrases.'
+            : 'Ask before using OpenAI.') +
+          ' Change this in Settings.'
+        : '') +
       '\nSend a test DM to confirm delivery. Verify your number by call in Settings. You can choose reminder texts and important calls separately.' +
       (preferences.enabled ? '' : '\n**All delivery is paused.**'),
     [
@@ -266,6 +283,7 @@ function draftResponse(planner, uid, draft, reason) {
 
 module.exports = {
   row,
+  plain,
   btn,
   link,
   label,

@@ -2,6 +2,7 @@
 
 // Limits are shared by the web and Monitor control panels. Amounts here are US cents.
 
+const { AI_FIELDS } = require('../assistant/policy')
 const { check, dict } = require('../shared/validation')
 
 // Fresh installs have no texting allowance. Both daily limits, an approved
@@ -23,6 +24,7 @@ const LIMITS = {
   allCall: [6, 0, 150, 'Important and test calls across the app / day'],
   dayCents: [150, 0, 2200, 'Phone budget / rolling day (US cents)'],
   capCents: [1000, 0, 2500, 'Total phone budget (US cents)'],
+  ...AI_FIELDS,
 }
 const defaults = Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, v[0]]))
 function validateLimits(limits) {

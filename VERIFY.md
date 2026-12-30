@@ -4,7 +4,7 @@ There are three separate questions you can check.
 
 1. Did GitHub’s hosted runner build the archive from this exact commit?
 2. Do the public pages and assets your connection receives match the archive?
-3. Are the bot, web server and phone service reporting the same measured files?
+3. Are the bot, web server, phone service and time service reporting the same measured files?
 
 ## Without installing anything
 
@@ -52,6 +52,6 @@ The builder uses an explicit source list and locked npm packages. It fixes file 
 
 ## Limits of verification
 
-The [build workflow](.github/workflows/release.yml) has no deployment credentials. A separate operator verifies a signed artifact before installing it. Each process hashes its own files at startup and every five minutes. It refuses missing or unlisted files and exits if a check fails. The version endpoint reports a match only with a current Discord connection and agreeing measurements from both services.
+The [build workflow](.github/workflows/release.yml) has no deployment credentials. A separate operator verifies a signed artifact before installing it. Each process hashes its own files at startup and every five minutes. It refuses missing or unlisted files and exits if a check fails. The version endpoint reports a match only with a current Discord connection and agreeing measurements from all three processes. The server and bot share a process. The phone and time workers each measure their own files.
 
 GitHub can attest an artifact. The public bytes can be independently observed. A conventional server cannot prove from inside itself that it never ran another process, served other code to someone else or copied data. A privileged operator, compromised host or intermediary could misrepresent a runtime report. The reports are software checks, without hardware-backed runtime attestation. The OS, Node binary, reverse proxy, credentials, external accounting libraries, delivery providers, and private traffic are outside the signed archive. Audit [the intake boundary](src/discord/intake.js), [permissions](src/discord/commands.js), [data handling](static/pages/privacy.html) and the actions at the specific commit you trust.

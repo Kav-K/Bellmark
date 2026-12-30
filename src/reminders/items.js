@@ -4,7 +4,8 @@
 
 const { sourceUrl } = require('../discord/links')
 const { textAllowed } = require('./limits')
-const { nextAfter, options, parseWhen, snoozeTime } = require('./time')
+const { stamp } = require('./interpretation')
+const { DT, nextAfter, options, parseWhen, snoozeTime } = require('./time')
 const { DAY, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
 const { bool, check, dict, text, validId } = require('../shared/validation')
@@ -37,6 +38,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim }
       version: reminder.version,
       note,
       jump: sourceUrl(src),
+      exact: stamp(DT(reminder.due, reminder.zone)),
       due: reminder.due,
       next: reminder.next,
       zone: reminder.zone,

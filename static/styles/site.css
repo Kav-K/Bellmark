@@ -1321,6 +1321,145 @@ dialog h2 {
   border-radius: 9px;
   line-height: 1.45;
 }
+#time-reading {
+  --leaf-bg: #e6f0df;
+  min-width: 0;
+  background: var(--leaf-bg);
+  border: 1px solid #d4e5d1;
+  border-radius: 14px;
+}
+#time-reading[data-state='question'] {
+  --leaf-bg: #f8f0dd;
+  border-color: #e8dcbd;
+}
+#time-reading #preview {
+  background: transparent;
+}
+#wall {
+  display: flex;
+  gap: 14px;
+  padding: 14px;
+  align-items: center;
+}
+.date-leaf {
+  min-width: 54px;
+  border-radius: 7px;
+  overflow: hidden;
+  text-align: center;
+  box-shadow: 0 1px 1px #16352724;
+  background: var(--shade);
+  line-height: 1.08;
+}
+.date-leaf span {
+  display: block;
+  background: var(--green);
+  color: white;
+  padding: 4px 5px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+.date-leaf strong {
+  display: block;
+  font: 500 1.65rem var(--serif);
+  padding: 1px 4px 3px;
+}
+.wall-info {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.wall-info strong {
+  font: 550 1.19rem var(--serif);
+  color: var(--ink);
+}
+.wall-info small {
+  color: var(--muted);
+  font-size: 0.77rem;
+}
+#change-clock {
+  font-size: 0.84rem;
+  padding: 6px 0;
+}
+#wall-hint {
+  margin: 0 14px;
+  padding: 9px 0;
+  border-top: 1px solid #24514226;
+  font-size: 0.83rem;
+  color: var(--ink);
+}
+#time-options {
+  display: grid;
+  gap: 6px;
+  margin: 0 12px 12px;
+}
+.time-alt {
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding-left: 2px;
+}
+#time-options .clock-choice {
+  background: var(--shade);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.86rem;
+  display: flex;
+  gap: 3px 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  text-align: left;
+  min-height: 44px;
+}
+#time-options .clock-choice:hover {
+  border-color: var(--green);
+  background: white;
+}
+.clock-choice small {
+  flex-basis: 100%;
+  color: var(--muted);
+}
+#ask-time {
+  padding: 0 14px 13px;
+}
+#ask-time p {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+}
+#ask-time button {
+  background: var(--shade);
+}
+@media (max-width: 470px) {
+  #wall {
+    gap: 9px;
+    padding: 11px 12px;
+  }
+  #change-clock {
+    min-height: 42px;
+    padding: 0 2px;
+  }
+  #wall-hint {
+    margin: 0 12px;
+    text-wrap: balance;
+  }
+  .wall-info strong {
+    font-size: 1.08rem;
+  }
+  .wall-info span {
+    text-wrap: balance;
+  }
+  .date-leaf {
+    min-width: 46px;
+  }
+  .wall-info {
+    font-size: 0.82rem;
+  }
+}
 .form-buttons {
   padding: 12px 0 0;
   border-top: 1px solid var(--line);

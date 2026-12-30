@@ -37,15 +37,17 @@ test('release checks refuse changed, extra, missing and symlinked files or swapp
     JSON.stringify({ commit, manifestSHA256: sha(raw), bundleSHA256: sha('test') }),
   )
   const a = inspect(root)
-  assert.equal(proof(a, a, true, 'test').checked, true)
+  assert.equal(proof(a, a, a, true, 'test').checked, true)
   for (const b of [
     null,
     { ...a, checkedAt: 1 },
     { ...a, bundleSHA256: sha('different') },
     { ...a, commit: 'b'.repeat(40) },
-  ])
-    assert.equal(proof(a, b, true, 'test').checked, false)
-  assert.equal(proof(a, a, false, 'test').checked, false)
+  ]) {
+    assert.equal(proof(a, b, a, true, 'test').checked, false)
+    assert.equal(proof(a, a, b, true, 'test').checked, false)
+  }
+  assert.equal(proof(a, a, a, false, 'test').checked, false)
   writeFileSync(source, 'changed')
   assert.throws(() => inspect(root))
   unlinkSync(source)

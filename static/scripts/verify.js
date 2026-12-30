@@ -24,6 +24,8 @@
       !d.gateway ||
       d.challenge !== nonce ||
       d.commit !== d.phoneCommit ||
+      d.commit !== d.timeCommit ||
+      ![d.phoneCheckedAt, d.timeCheckedAt, d.webAndBotCheckedAt].every(Number.isSafeInteger) ||
       !valid(d.manifestSHA256) ||
       !valid(d.bundleSHA256) ||
       !/^[a-f0-9]{40}$/.test(d.commit)
@@ -32,7 +34,7 @@
     for (const a of document.querySelectorAll('[data-code]'))
       a.href = repo + '/blob/' + d.commit + '/' + a.dataset.code
     $('health').textContent =
-      'The web app, bot and phone worker report the same release. Each process checked ' +
+      'The web app, bot, phone worker and time service report the same release. Each process checked ' +
       d.files.toLocaleString() +
       ' files.'
     $('commit').textContent = d.commit
@@ -41,7 +43,12 @@
     $('archive').textContent = d.bundleSHA256
     $('manifest').textContent = d.manifestSHA256
     $('time').textContent =
-      'Web and bot · ' + time(d.webAndBotCheckedAt) + ' / Phone · ' + time(d.phoneCheckedAt)
+      'Web and bot · ' +
+      time(d.webAndBotCheckedAt) +
+      ' / Phone · ' +
+      time(d.phoneCheckedAt) +
+      ' / Time · ' +
+      time(d.timeCheckedAt)
     $('verified').hidden = false
     return d
   }

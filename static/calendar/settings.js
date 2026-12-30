@@ -11,6 +11,7 @@ function drawPrefs() {
   $('follow').value = String(m.follow)
   $('call-at').value = String(m.callDelay)
   $('delivery').checked = m.enabled
+  $('auto-help').checked = m.timeHelp !== false
   txt(
     'dm-info',
     m.dmState === 'sent'
@@ -76,6 +77,7 @@ submit('preferences', async () => {
     follow: +$('follow').value,
     callDelay: +$('call-at').value,
     enabled: $('delivery').checked,
+    timeHelp: $('auto-help').checked,
   })
   await refresh(true)
   flash('Your settings were saved.')

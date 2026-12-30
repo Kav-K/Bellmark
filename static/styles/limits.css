@@ -121,12 +121,14 @@ section {
   color: #386055;
 }
 #meters,
+#time-meters,
 #totals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
   gap: 12px;
 }
 #meters > div,
+#time-meters > div,
 #totals > div {
   display: grid;
   gap: 4px;
@@ -134,10 +136,18 @@ section {
   background: #e3f0dd;
   border-radius: 12px;
 }
+#time-meters > div {
+  background: #edf2fb;
+  overflow-wrap: anywhere;
+}
+#time-meters strong {
+  font-variant-numeric: tabular-nums;
+}
 #totals > div {
   background: #f4f6f0;
 }
 #meters span,
+#time-meters span,
 #totals span,
 #daily,
 #left,

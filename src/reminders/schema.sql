@@ -14,6 +14,11 @@ CREATE TABLE IF NOT EXISTS members (
   dmState TEXT DEFAULT 'unknown'
 );
 
+-- Only the opt-out is stored. Delete it with the account.
+CREATE TABLE IF NOT EXISTS manual_time_help (
+ uid TEXT PRIMARY KEY REFERENCES members ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS reminders (
   id TEXT PRIMARY KEY,
   uid TEXT NOT NULL REFERENCES members ON DELETE CASCADE,

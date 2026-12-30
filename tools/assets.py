@@ -27,7 +27,16 @@ FILES = {
     ],
 }
 # One classic script, no transpiler. Each input is separately syntax checked in CI.
-CALENDAR = ["controls", "session", "agenda", "settings", "phone", "compose", "start"]
+CALENDAR = [
+    "controls",
+    "session",
+    "agenda",
+    "settings",
+    "phone",
+    "time-reading",
+    "compose",
+    "start",
+]
 
 
 def check(ok, reason):

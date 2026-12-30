@@ -92,6 +92,10 @@ function createPolicy({ sql, v: storage, clock }) {
       metrics,
       people: one('SELECT count(*) n FROM members WHERE installed=1').n,
       active: one('SELECT count(*) n FROM reminders').n,
+      maxTimeRequests: one(
+        "SELECT coalesce(max(n),0) peak FROM (SELECT count(*) n FROM hits WHERE kind='time-suggest' AND at>? GROUP BY uid)",
+        now - DAY,
+      ).peak,
       overdue: one("SELECT count(*) n FROM queue WHERE state='waiting' AND ready<?", now - MIN).n,
       callQueue: one(
         "SELECT count(*) waiting,coalesce(max(0,(?-min(at))/1000),0) oldestSeconds FROM queue WHERE kind='call' AND state='waiting' AND at<=?",

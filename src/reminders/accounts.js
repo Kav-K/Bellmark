@@ -53,10 +53,11 @@ function createAccounts({ sql, v: storage, clock }) {
       enabled: !!account.enabled,
       installed: !!account.installed,
       dmState: account.dmState,
+      timeHelp: !one('SELECT 1 FROM manual_time_help WHERE uid=?', uid),
     }
   }
   function preferences(uid, input) {
-    dict(input, ['zone', 'follow', 'callDelay', 'enabled'])
+    dict(input, ['zone', 'follow', 'callDelay', 'enabled', 'timeHelp'])
     const row = member(uid)
     const timeZone = input.zone !== undefined ? zone(input.zone) : row.zone
     const follow = input.follow ?? row.follow,
@@ -66,6 +67,7 @@ function createAccounts({ sql, v: storage, clock }) {
       'Choose a valid follow-up option.',
     )
     const enabled = bool(input.enabled, row.enabled)
+    const timeHelp = bool(input.timeHelp, row.timeHelp)
     return tx(() => {
       // Update future reminders only. A change after the due time must never revive a call.
       if (delay !== row.callDelay) {
@@ -89,6 +91,13 @@ function createAccounts({ sql, v: storage, clock }) {
         clock(),
         uid,
       )
+      if (timeHelp !== row.timeHelp)
+        run(
+          timeHelp
+            ? 'DELETE FROM manual_time_help WHERE uid=?'
+            : 'INSERT INTO manual_time_help VALUES(?)',
+          uid,
+        )
       if (!enabled)
         run(
           "UPDATE queue SET state='paused' WHERE state='waiting' AND at<=? AND rid IN(SELECT id FROM reminders WHERE uid=?)",

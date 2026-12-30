@@ -41,6 +41,35 @@
         delivery results. The service processes this information to show and send your reminders.
         Server-side encryption is not end-to-end encryption.
       </p>
+      <h2 id="time">Time suggestions</h2>
+      <p>
+        Bellmark checks dates and delays on its own server first. Typing and autocomplete never call
+        OpenAI. When a time is unclear, Bellmark can send the time expression and a local reference
+        clock with calendar dates to OpenAI. Your note, the selected message, its link, Discord
+        identifiers and phone details stay out of that request. Keep personal information out of the
+        time field itself.
+      </p>
+      <p>
+        In Discord this happens automatically only for a submitted time field containing recognized
+        scheduling words and numbers. Turn off
+        <b>Suggest times for unusual wording</b>
+        in
+        <a href="/app#settings">Settings</a>
+        to be asked first. Other eligible wording and times extracted from one-line notes require a
+        separate tap. On the website, only
+        <b>Suggest times</b>
+        sends the expression to OpenAI. You can always pick the date yourself.
+      </p>
+      <p>
+        Suggestions wait for your approval. The time service keeps financial receipts with counts,
+        prices and timing, without the phrase or answer. Bellmark disables response storage in its
+        API requests. Under
+        <a href="https://developers.openai.com/api/docs/guides/your-data" rel="noreferrer">
+          OpenAI’s API data controls
+        </a>
+        , abuse monitoring logs may contain request and response content for up to 30 days by
+        default, or longer if required by law.
+      </p>
       <h2>Sign-in and calendar</h2>
       <p>
         A personal installation gives Bellmark access to its own Discord commands. Signing in

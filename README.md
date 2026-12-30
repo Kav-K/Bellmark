@@ -22,7 +22,11 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 | `/setup` | Choose follow-ups and test DMs |
 | `/version` | Compare the bot’s running commit with the website and GitHub |
 
-Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. An explicit time skipped by the spring clock change requires a different choice. A repeated clock time uses the earlier occurrence. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
+Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. An explicit time skipped by the spring clock change requires a different choice. If the clock repeats, Bellmark labels each occurrence with its UTC offset. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
+
+“Today at midnight” means the end of today in your saved time zone. For “Friday at midnight”, check the days on either side of midnight and choose the one you meant. Use **Reschedule** in Discord or **Change** on the calendar to correct the time.
+
+For something less exact, try `/remind thing:Review the slides when:halfway through next Tuesday afternoon`. If local parsing fails, Bellmark can ask OpenAI about the time. A suggestion stays in a private draft until you choose it. You can use this for new reminders, rescheduling and snoozing. Turn off automatic time help in [Settings](https://remind.kaveenk.com/app#settings) to be asked first in Discord. The web calendar always waits for **Suggest times**.
 
 Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. You can verify a US or Canadian number by voice and request one test call without subscribing. A separate opt-in permits automated calls only for important reminders. Calls use a fixed announcement. Choose the due time or a delay of five or fifteen minutes. Test calls use the same allowance as scheduled calls. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details. If multiple calls are due, [the queue](docs/architecture.md#simultaneous-calls) uses both voice numbers and keeps eligible reminders in order. Scheduled calls to one number are spaced by at least two minutes. The queue holds eligible calls for up to 25 minutes and texts for up to 12 minutes. You can opt into a longer call wait of up to 75 minutes total if the lines stay busy. Other recipients keep their place while one number waits.
 
@@ -33,6 +37,7 @@ For a text when a reminder is due, open [Settings](https://remind.kaveenk.com/ap
 - The app registers [user-install commands](src/discord/commands.js) and connects to [Discord’s Gateway](src/discord/gateway.js) with zero Gateway intents. It doesn’t subscribe to message history. Signing in asks for `identify`. Installation adds `applications.commands`.
 - Discord can include the selected message in an interaction. [The intake boundary](src/discord/intake.js) passes on the link identifiers and skips the resolved content, author and files. [A test](tests/discord/privacy.test.js) throws if any of those properties are accessed.
 - Your own note and the link are encrypted in the [scheduler](src/reminders/items.js). The service reads them for your calendar and delivery. This is server-side encryption. Anyone with full control of the server could change the software.
+- The [time service](src/assistant/request.js) gets only the time expression and local calendar context. An [allowlist](src/assistant/access.js) restricts automatic help to submitted time fields. Anything extracted from a one-line note requires a separate click. Keep names, health information and other private details out of the time field. See [how time suggestions work](docs/time-suggestions.md).
 - [Phone delivery](src/phone/delivery.js) runs separately, using an opaque account reference. Calls and generic texts need no notes or links. [Detailed texts](src/phone/content.js) require a separate, current opt-in and an approved sender configuration. The broker can then receive the Discord message reference or your own note and schedule for that delivery. It never gets the body of the Discord message you selected. [Cost reporting](src/phone/billing.js) uses provider receipts and usage totals. The [owner UI](static/scripts/limits.js) receives aggregate counts and policy settings.
 - You can clear your account under **Settings**. A verified [Discord revocation event](src/discord/events.js) also cancels jobs, closes web sessions and schedules removal of phone enrollment. Read the [retention details](static/pages/privacy.html) before sharing sensitive material. Discord, the host and the delivery provider have their own trust boundaries.
 
@@ -52,6 +57,7 @@ The public [verification instructions](VERIFY.md) cover GitHub-signed build prov
 | --- | --- |
 | [src/discord](src/discord) | Allowed input fields, commands, private controls and bot messages |
 | [src/reminders](src/reminders) | Time zones, repeats, account preferences, quotas and the delivery queue |
+| [src/assistant](src/assistant) | Local calendar anchors, model request, independent budget and receipts |
 | [src/phone](src/phone) | Number verification, consent, voice queue, text signup, text formats and receipts |
 | [src/web](src/web) | Sign-in, HTTP routes and owner controls |
 | [src/shared](src/shared) | Storage, validation, private sockets and runtime integrity checks |
@@ -68,7 +74,7 @@ npm test
 npm run build
 ```
 
-Tests use synthetic Discord interactions, local HTTP fixtures, disposable databases and mock carrier responses. They do not send DMs, make calls or contact the production scheduler. See [operations and platform interfaces](OPERATIONS.md) for deployment details. Please report privacy or security issues [privately](SECURITY.md).
+Tests use synthetic Discord interactions, local HTTP fixtures, disposable databases and mock model and carrier responses. They do not send DMs, make calls or contact the production scheduler. See [operations and platform interfaces](OPERATIONS.md) for deployment details. Please report privacy or security issues [privately](SECURITY.md).
 
 ## License
 

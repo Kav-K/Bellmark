@@ -159,6 +159,16 @@
                     Turning delivery off pauses DMs, texts and calls. Missed alerts won’t be sent
                     later.
                   </p>
+                  <label class="checkbox">
+                    <input type="checkbox" id="auto-help" />
+                    Suggest times for unusual wording in Discord
+                  </label>
+                  <p class="fine">
+                    For unresolved time phrases, Bellmark can ask OpenAI about calendar words and
+                    your local clock. Your note and the selected message stay out. You choose a time
+                    before anything changes.
+                    <a href="/privacy#time">How this works</a>
+                  </p>
                   <button class="primary">Save settings</button>
                 </form>
               </section>
@@ -373,6 +383,7 @@
           <div class="chips" id="presets">
             <button type="button" data-time="10m">10 minutes</button>
             <button type="button" data-time="1h">1 hour</button>
+            <button type="button" data-time="today at midnight">Midnight</button>
             <button type="button" data-time="tomorrow at 9am">Tomorrow, 9 AM</button>
             <button type="button" data-time="date">Pick a date</button>
             <button type="button" data-time="type">Type a time</button>
@@ -412,7 +423,30 @@
             <option value="hourly">Every hour</option>
           </select>
         </label>
-        <div id="preview" role="timer" aria-live="off"></div>
+        <section id="time-reading" aria-label="Time preview">
+          <div id="preview" role="timer" aria-live="off"></div>
+          <div id="wall" hidden>
+            <div class="date-leaf" aria-hidden="true">
+              <span id="leaf-month"></span>
+              <strong id="leaf-day"></strong>
+            </div>
+            <div class="wall-info">
+              <strong id="wall-clock"></strong>
+              <span id="wall-date"></span>
+              <small id="wall-zone"></small>
+            </div>
+            <button type="button" class="textlink" id="change-clock">Change</button>
+          </div>
+          <div id="wall-hint" hidden></div>
+          <div id="time-options" hidden></div>
+          <div id="ask-time" hidden>
+            <p>
+              Ask OpenAI about this time and your local clock. Keep personal details in the note.
+              You’ll choose before saving.
+            </p>
+            <button type="button" id="suggest" class="border-button">Suggest times</button>
+          </div>
+        </section>
         <div id="time-announcement" class="visually-hidden" role="status"></div>
         <div id="alert-options" class="stack">
           <label class="checkbox">

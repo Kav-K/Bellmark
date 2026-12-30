@@ -98,11 +98,19 @@ function messenger(planner, rest, key) {
     try {
       result = interact(planner, interaction)
       if (!result) return
-      const { testFor, ...body } = result
+      const { testFor, finish, ...body } = result
       await rest.post('/interactions/' + interaction.id + '/' + interaction.token + '/callback', {
         body,
         auth: false,
       })
+      if (finish) {
+        const followup = await finish()
+        const { content, components, embeds } = followup.data
+        await rest.patch('/webhooks/' + APP + '/' + interaction.token + '/messages/@original', {
+          body: { content, components, embeds: embeds || [], allowed_mentions: secure },
+          auth: false,
+        })
+      }
       if (testFor) {
         let state = 'sent'
         try {

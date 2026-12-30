@@ -1,7 +1,7 @@
 'use strict'
 
 // The installer verifies GitHub's attestation before writing a root-owned
-// receipt outside the immutable release. Both processes measure their own
+// receipt outside the immutable release. All three processes measure their own
 // actual current directory, never the moving "current" symlink.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -76,12 +76,16 @@ function observe(root = path.resolve(__dirname, '../..')) {
   timer.unref()
   return () => measurement
 }
-function proof(main, phone, connected, challenge) {
+function proof(main, phone, time, connected, challenge) {
   const live = (m) =>
     m?.checked && m.checkedAt <= Date.now() && Date.now() - m.checkedAt < 7 * 60 * 1000
   const checked = !!(
     live(main) &&
     live(phone) &&
+    live(time) &&
+    main.commit === time.commit &&
+    main.manifestSHA256 === time.manifestSHA256 &&
+    main.bundleSHA256 === time.bundleSHA256 &&
     connected &&
     main.commit === phone.commit &&
     main.manifestSHA256 === phone.manifestSHA256 &&
@@ -104,6 +108,7 @@ function proof(main, phone, connected, challenge) {
     })
   if (live(phone))
     Object.assign(out, { phoneCommit: phone.commit, phoneCheckedAt: phone.checkedAt })
+  if (live(time)) Object.assign(out, { timeCommit: time.commit, timeCheckedAt: time.checkedAt })
   return out
 }
 

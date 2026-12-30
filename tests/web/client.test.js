@@ -163,6 +163,7 @@ test('the public verifier requires a successful rebuild and live comparison for 
       value = {
         commit,
         phoneCommit: commit,
+        timeCommit: commit,
         checked: true,
         gateway: true,
         files: 77,
@@ -171,6 +172,7 @@ test('the public verifier requires a successful rebuild and live comparison for 
         bundleSHA256: bundle,
         webAndBotCheckedAt: Date.now(),
         phoneCheckedAt: Date.now(),
+        timeCheckedAt: Date.now(),
       }
     else if (url.endsWith('/commits/main')) value = { sha: commit }
     else if (url.endsWith('/releases/tags/build-' + commit)) value = { assets }

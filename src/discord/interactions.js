@@ -7,7 +7,6 @@ const {
   btn,
   confirm,
   custom,
-  draftResponse,
   durations,
   label,
   line,
@@ -24,6 +23,7 @@ const {
   setupButton,
   values,
 } = require('./components')
+const { timeFlow } = require('./time-help')
 const { sourceUrl } = require('./links')
 const { autoComplete, parseOneLine } = require('./phrases')
 const { APP, HOUR, MIN, ORIGIN } = require('../shared/constants')
@@ -75,24 +75,7 @@ function interact(planner, interaction) {
       )
     }
     uid = planner.enter(actor.id, owner === actor.id)
-    function save(draft) {
-      let { src, input, edit } = draft
-      if (input.when === 'picker')
-        return draftResponse(planner, uid, draft, 'Choose the exact date and time on the calendar.')
-      try {
-        if (edit)
-          return confirm(
-            planner,
-            uid,
-            planner.change(uid, { ...input, ...edit, action: 'edit' }),
-            'Rescheduled',
-          )
-        return confirm(planner, uid, planner.create(uid, input, src))
-      } catch (e) {
-        if (!(e instanceof Problem) || e.status !== 400) throw e
-        return draftResponse(planner, uid, draft, e.message)
-      }
-    }
+    const { submit: save, choose } = timeFlow(planner, uid)
     if (interaction.type === 2) {
       if (payload.name === 'Remind me' && payload.type === 3) {
         const src = {
@@ -125,7 +108,7 @@ function interact(planner, interaction) {
         }
         if (options.escalate !== undefined) input.escalate = options.escalate
         if (!input.when || !input.note) return scheduleModal(planner.draft(uid, { input }), input)
-        return save({ input })
+        return save({ input }, !!options.when)
       }
       throw new Problem('Choose /remind, /reminders or /setup.')
     }
@@ -134,22 +117,12 @@ function interact(planner, interaction) {
       const fields = values(payload.components)
       if (act === 'nap') {
         const snoozeAt = fields.when?.trim() || fields.choice
-        if (snoozeAt === 'picker')
-          return draftResponse(
-            planner,
-            uid,
-            { nap: { id: key, version: +rev }, input: {} },
-            'Choose your snooze time.',
-          )
-        return confirm(
-          planner,
-          uid,
-          planner.change(uid, { id: key, action: 'snooze', version: +rev, when: snoozeAt }),
-          'Snoozed',
-        )
+        return save({ nap: { id: key, version: +rev }, input: { when: snoozeAt } })
       }
       check(act === 'form', 'Reopen the reminder.')
       const draft = planner.readDraft(uid, key, true)
+      delete draft.picks
+      delete draft.canAsk
       const important = fields.important === true || fields.important === 'true'
       if (!!draft.input.important !== important) delete draft.input.escalate
       Object.assign(draft.input, {
@@ -161,6 +134,7 @@ function interact(planner, interaction) {
       if (draft.edit && draft.input.escalate === undefined) draft.input.escalate = important
       return save(draft)
     }
+    if (['pick', 'assist', 'discard'].includes(act)) return choose(act, key, rev)
     if (act === 'list') return privateList(planner, uid, key)
     if (act === 'setup') return setup(planner, uid)
     if (act === 'pause' || act === 'resume') {

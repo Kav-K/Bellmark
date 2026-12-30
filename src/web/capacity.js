@@ -3,9 +3,10 @@
 // One calculation for Monitor, its mobile client and the Bellmark owner page.
 // Rolling amounts are reservations, not estimates of a carrier invoice.
 const { CALL_WINDOW, BUSY_CALL_WINDOW, SMS_WINDOW } = require('../shared/constants')
+const { timeCapacity } = require('../assistant/summary')
 const categories = [
-  ['capCents', 'Lifetime budget'],
-  ['dayCents', '24-hour budget'],
+  ['capCents', 'Phone budget · lifetime'],
+  ['dayCents', 'Phone budget · 24 hours'],
   ['allCall', 'Calls across Bellmark'],
   ['allSms', 'Texts across Bellmark'],
   ['call', 'Most calls for one user or number'],
@@ -15,7 +16,7 @@ const categories = [
 ]
 const levels = ['ok', 'past', 'warn', 'critical', 'full']
 const dollars = (amount) => '$' + (amount / 1e6).toFixed(2)
-function capacity({ limits, phone, callQueue, textQueue }) {
+function capacity({ limits, phone, callQueue, textQueue, assistant, maxTimeRequests = 0 }) {
   const rows = [],
     alerts = []
   const flag = (level, message, key) => alerts.push({ key, level, message })
@@ -168,7 +169,9 @@ function capacity({ limits, phone, callQueue, textQueue }) {
         key,
       )
   }
+  const time = timeCapacity(limits, assistant, maxTimeRequests)
+  alerts.push(...time.alerts)
   alerts.sort((a, b) => levels.indexOf(b.level) - levels.indexOf(a.level))
-  return { level: alerts[0]?.level || 'ok', alerts, rows }
+  return { level: alerts[0]?.level || 'ok', alerts, rows, timeRows: time.rows }
 }
 module.exports = { capacity }
