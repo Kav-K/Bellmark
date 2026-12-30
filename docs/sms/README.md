@@ -28,13 +28,20 @@ After saving, the page shows **Text reminders are on** and a confirmation goes t
 
 **Optional text format**
 
-Where available, **Include details in my texts** starts unchecked. The user can separately choose to receive a Discord jump link for a message reminder, or their own typed note and schedule for a command or calendar reminder. This sends that information to Twilio and the mobile carrier. It may be visible on a lock screen. The user can clear this option and choose **Save text format** to go back to generic alerts. Availability depends on the sender's campaign approval.
+**Include my typed reminder and time** starts unchecked. Choose it at signup, or later under **Text reminders → Save text format**. It includes your note and its local schedule in upcoming alerts. Saved messages and possible links or phone numbers still get generic alerts. Twilio and the mobile carrier process the text, which may appear on a lock screen. Clear the option and choose **Save text format** to return to generic alerts.
 
 **Confirmation text**
 
 > Bellmark: You signed up for reminder texts. Frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to unsubscribe.
 
-**Example reminder**
+**With typed reminders enabled**
+
+> Bellmark: Reminder
+> Return library books
+> Fri, Jan 8, 2027 4:00 PM EST
+> HELP for help. STOP to unsubscribe.
+
+**Default reminder**
 
 > Bellmark by Kaveen: Your personal reminder is due. Open Discord to view it. Reply HELP for help or STOP to unsubscribe.
 

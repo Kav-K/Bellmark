@@ -470,3 +470,29 @@ test('A pending typed-note choice cannot silently turn into a Discord link opt-i
   get('text-detail').checked = false
   assert.equal(run('textFormat()'), false)
 })
+
+test('typed notes at signup require an independent choice that cannot be upgraded on refresh', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={preferences:{zone:'America/Toronto',installed:true,enabled:true},limits:{phone:1,call:3,sms:30},phone:{verified:true,until:Date.parse('2027-02-01T00:00Z'),smsAvailable:true,notesAvailable:true,sms:false,calls:false,recent:[]}};drawPrefs()",
+  )
+  assert.equal(get('text-mode').hidden, false)
+  assert.equal(get('save-format').hidden, true)
+  assert.equal(get('text-detail').checked, false)
+  assert.equal(get('text-mode-title').textContent, 'Include my typed reminder and time')
+  assert.doesNotMatch(get('text-disclosure').textContent, /Pending carrier/)
+  get('text-detail').checked = true
+  assert.equal(get('text-agree').checked, false)
+  assert.equal(run('textFormat()'), 'bellmark-notes-v1')
+  run('data.phone.detailsAvailable=true')
+  assert.equal(run('textFormat()'), false)
+  run('drawTexts(true)')
+  assert.equal(get('text-detail').checked, false)
+  assert.equal(run('textFormat()'), false)
+  run(
+    'data.phone.detailsAvailable=false;data.phone.sms=true;data.phone.notesRequested=true;data.phone.detailed=true;drawPrefs()',
+  )
+  assert.equal(get('text-detail').checked, true)
+  assert.match(get('text-status').textContent, /typed reminder/)
+  assert.match(run("textPlan(Date.parse('2027-01-04T17:01Z'),true,true)"), /Generic alert/)
+})

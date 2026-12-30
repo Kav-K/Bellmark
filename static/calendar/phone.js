@@ -284,20 +284,32 @@ submit('choices', async () => {
   await refresh(true)
   flash('Call preferences saved.')
 })
+// A saved notes permission never grants links. If the available format changes
+// while someone is filling in the form, clear their unsaved selection.
+function availableFormat(p) {
+  if (!p) return false
+  if (p.notesRequested || (!p.detailsAvailable && (p.sms || p.notesAvailable)))
+    return 'bellmark-notes-v1'
+  return p.detailsAvailable ? 'bellmark-details-v1' : false
+}
+let shownFormat = false
 function drawTexts(keepInput = false) {
   const { phone: p, limits: l, preferences: m } = data
   const shown = !!p?.verified && !p.unavailable
   visible('text-choices', shown)
-  if (!shown) return
+  if (!shown) {
+    shownFormat = false
+    $('text-detail').checked = false
+    $('text-agree').checked = false
+    return
+  }
   const available = !!(p.smsAvailable && l.phone && l.sms && m.enabled && m.installed)
-  // Existing subscribers can save a notes-only preference while review
-  // is pending. It never opts the person into Discord links.
-  const notesOnly = !!p.sms && (!p.detailsAvailable || p.notesRequested)
-  const canChoose = !!(
-    (p.detailsAvailable || notesOnly) &&
-    !p.smsPending &&
-    (available || p.detailed || p.notesRequested)
-  )
+  const format = availableFormat(p)
+  const notesOnly = format === 'bellmark-notes-v1'
+  const canChoose = !!(format && !p.smsPending && (available || p.detailed || p.notesRequested))
+  const current = canChoose ? format : false
+  if (current !== shownFormat) keepInput = false
+  shownFormat = current
   txt(
     'text-mode-title',
     notesOnly ? 'Include my typed reminder and time' : 'Include details in my texts',
@@ -306,9 +318,9 @@ function drawTexts(keepInput = false) {
     'text-disclosure',
     (notesOnly
       ? (p.notesAvailable
-          ? ''
-          : 'Pending carrier review. Until approved, you’ll keep getting generic alerts. ') +
-        'When available, send my typed note and schedule, including reminders already set. Saved messages and possible links or phone numbers get generic alerts. '
+          ? 'Send my note and local due time, including for reminders already set. '
+          : 'Pending carrier review. Until approved, you’ll keep getting generic alerts. Once approved, send my note and local due time for upcoming reminders. ') +
+        'Saved messages and notes with possible links or phone numbers get generic alerts. '
       : 'Send a Discord link for saved messages, or my note and schedule for other reminders. This includes alerts I’ve already set. ') +
       'Twilio and my carrier can see these details. They may appear on my lock screen. Long texts may use several SMS segments.',
   )
@@ -325,7 +337,9 @@ function drawTexts(keepInput = false) {
     : p.sms
       ? available
         ? p.detailed
-          ? 'Text reminders include details.'
+          ? p.notesRequested
+            ? 'Texts include your typed reminder and local due time.'
+            : 'Text reminders include details.'
           : p.notesRequested
             ? 'Notes requested. Alerts stay generic pending carrier review.'
             : 'Text reminders are on. Alerts are generic.'
@@ -359,10 +373,9 @@ function textFormatChanged() {
 }
 $('text-detail').onchange = textFormatChanged
 function textFormat() {
-  if (!$('text-detail').checked) return false
-  if (data.phone?.sms && (!data.phone.detailsAvailable || data.phone.notesRequested))
-    return 'bellmark-notes-v1'
-  return data.phone?.detailsAvailable ? 'bellmark-details-v1' : false
+  if (!$('text-detail').checked || !shownFormat || availableFormat(data.phone) !== shownFormat)
+    return false
+  return shownFormat
 }
 on('save-format', (e) =>
   run(e.currentTarget, async () => {
@@ -376,7 +389,9 @@ on('save-format', (e) =>
     drawTexts()
     flash(
       data.phone.detailed
-        ? 'Your upcoming texts will include details.'
+        ? data.phone.notesRequested
+          ? 'Upcoming texts will include your typed reminder and local due time.'
+          : 'Your upcoming texts will include details.'
         : data.phone.notesRequested
           ? 'Preference saved. Alerts stay generic pending carrier review.'
           : 'Your upcoming texts will be generic.',

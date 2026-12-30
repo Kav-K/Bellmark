@@ -545,3 +545,35 @@ test('the users endpoint rechecks the owner session after profile lookup and nev
   assert.equal(late.code, 401)
   assert.doesNotMatch(late.body, /forbidden|example/)
 })
+
+test('the SMS signup endpoint forwards an explicit notes-only choice for the signed-in account', async (t) => {
+  const { p, req, login, tel, uid } = await rig(t)
+  const h = await login()
+  await req('/api/preferences', 'POST', { zone: 'America/Toronto' }, h)
+  p.setLimits(
+    { rev: p.policy().rev, limits: { ...p.policy().limits, sms: 3, allSms: 12 } },
+    'monitor',
+  )
+  const choice = {
+    enabled: true,
+    confirm: true,
+    policy: 'bellmark-sms-v1',
+    details: 'bellmark-notes-v1',
+  }
+  const calls = []
+  tel.texts = async (input) => {
+    calls.push(input)
+    return { sms: true }
+  }
+  const send = (msg) => req('/api/phone/texts', 'POST', msg, h)
+  assert.equal((await send({ ...choice, confirm: false })).code, 409)
+  assert.equal((await send({ ...choice, details: true })).code, 409)
+  assert.equal((await send(choice)).code, 200)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(calls[0], {
+    ...choice,
+    ref: p.phoneRef(uid),
+    limits: p.policy().limits,
+    zone: 'America/Toronto',
+  })
+})

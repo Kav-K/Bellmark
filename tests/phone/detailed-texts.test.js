@@ -460,3 +460,39 @@ test('Restricted notes do not disclose a Discord link, an embedded URL or a phon
   assert.ok(!x.requests.some((r) => r.detail))
   assert.equal(x.texts().filter((r) => r.form.Body === bodyFor('sms')).length, 3)
 })
+
+test('US and Canadian signups can choose plain notes separately from the text agreement', async (t) => {
+  const { NOTE_CONSENT } = require('../../src/phone/policy')
+  const x = await scenario(t, { people: 2, calls: false, notes: true, persist: true })
+  const choice = { details: NOTE_CONSENT }
+  await assert.rejects(x.enroll(0, true, { ...choice, confirm: false }), { status: 409 })
+  await assert.rejects(x.enroll(0, true, detailChoice), { status: 409 })
+  assert.equal(x.texts().length, 0)
+  for (const i of [0, 1]) {
+    const saved = await x.enroll(i, true, choice)
+    assert.ok(saved.sms && saved.notesRequested && saved.detailed && !saved.detailsAvailable)
+    assert.doesNotMatch(x.texts().at(-1).form.Body, /library books/i)
+    x.make(i, { note: 'Return library books' })
+  }
+  x.restart()
+  await x.poll(MIN)
+  assert.equal(x.voice().length, 0)
+  assert.equal(x.texts().length, 4)
+  for (const { form } of x.texts().slice(2)) {
+    assert.match(form.Body, /Return library books\nMon, Jan 4, 2027 12:01 PM EST/)
+    assert.equal(form.ContentRetention, 'discard')
+    assert.equal(form.From, primary)
+    assert.equal(smsParts(form.Body), 1)
+    assert.doesNotMatch(form.Body, /https?:|discord.com/)
+  }
+  await x.enroll(0, false)
+  assert.equal(x.b.profile(x.accounts[0].ref).notesRequested, false)
+  assert.equal(x.b.profile(x.accounts[1].ref).notesRequested, true)
+})
+test('no notes grant at signup before sender approval', async (t) => {
+  const { NOTE_CONSENT } = require('../../src/phone/policy')
+  const x = await scenario(t, { people: 1, calls: false, notes: false })
+  await assert.rejects(x.enroll(0, true, { details: NOTE_CONSENT }), { status: 409 })
+  assert.equal(x.b.profile(x.accounts[0].ref).sms, false)
+  assert.equal(x.texts().length, 0)
+})

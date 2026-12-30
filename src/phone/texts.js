@@ -86,7 +86,9 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled, not
       )
       check(person && person.until > now, 'Verify your phone first.', 409)
       check(
-        details === false || (detailsEnabled && details === DETAIL_CONSENT),
+        details === false ||
+          (notesEnabled && details === NOTE_CONSENT) ||
+          (detailsEnabled && details === DETAIL_CONSENT),
         'Detailed texts are unavailable.',
         409,
       )

@@ -53,7 +53,9 @@ async function phoneAction({
       body.enabled === true &&
         body.confirm === true &&
         body.policy === TEXT_CONSENT &&
-        (body.details === undefined || body.details === false || body.details === DETAIL_CONSENT),
+        (body.details === undefined ||
+          body.details === false ||
+          [NOTE_CONSENT, DETAIL_CONSENT].includes(body.details)),
       'Select the text agreement and save it separately.',
       409,
     )
