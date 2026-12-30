@@ -5,7 +5,6 @@
 const { billing } = require('./src/phone/billing')
 const { phoneStore } = require('./src/phone/store')
 const { provider } = require('./src/phone/twilio')
-const { SMS_ENABLED } = require('./src/reminders/limits')
 const { rpc } = require('./src/shared/rpc')
 const { observe } = require('./src/shared/runtime')
 
@@ -16,6 +15,7 @@ function services(store, measurement = () => ({ checked: false })) {
     request: (data) => store.request(data),
     verify: (data) => store.verify(data),
     consent: (data) => store.consent(data.ref, data),
+    texts: (data) => store.texts(data),
     remove: ({ ref }) => store.remove(ref),
     deliver: (data) => store.send(data),
     sample: (data) => store.sample(data),
@@ -37,11 +37,9 @@ if (require.main === module) {
   const measurement = observe()
   const input = fs.readFileSync(4)
   fs.closeSync(4)
-  const carrier = provider({
-    ...JSON.parse(input.subarray(32).toString('utf8')),
-    smsEnabled: SMS_ENABLED,
-    usSmsApproved: false,
-  })
+  // The protected launcher explicitly asserts campaign approval and the
+  // registered sender. Older launchers default to voice only.
+  const carrier = provider(JSON.parse(input.subarray(32).toString('utf8')))
   const phoneBook = phoneStore(
     '/var/lib/bellmark-phone/carrier.sqlite',
     input.subarray(0, 32),
@@ -68,7 +66,11 @@ if (require.main === module) {
   }
   void cleanup()
   const timer = setInterval(cleanup, 15000)
+  const voiceTimer = setInterval(() => {
+    if (!busy && phoneBook.voiceDue()) void cleanup()
+  }, 1500)
   process.on('SIGTERM', () => {
+    clearInterval(voiceTimer)
     clearInterval(timer)
     server.close(() => {
       if (!busy) phoneBook.db.close()

@@ -1624,15 +1624,44 @@ dialog h2 {
   margin: 18px 0;
   font-size: 0.88rem;
 }
-.sms-preview {
+.text-choices,
+#choices {
   border-top: 1px solid var(--line);
-  padding: 15px 0 0;
-  margin: 18px 0 0;
+  padding-top: 18px;
+  margin-top: 22px;
 }
-.sms-preview summary {
-  font-size: 0.95rem;
-  cursor: pointer;
-  font-weight: 600;
+.panel h4 {
+  font-size: 1rem;
+  margin: 0;
+  font-weight: 680;
+}
+.panel .text-choices p {
+  margin: 9px 0;
+}
+.panel .text-choices .checkbox {
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.panel .text-choices form {
+  margin: 14px 0 0;
+  gap: 12px;
+}
+.text-choices .stack .fine {
+  margin: 0;
+}
+#text-off {
+  margin: 6px 0;
+}
+#text-status {
+  color: var(--green);
+  font-weight: 580;
+}
+#text-form .fine a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#remove-phone {
+  margin-top: 6px;
 }
 .sms-example {
   border: 1px solid var(--line);

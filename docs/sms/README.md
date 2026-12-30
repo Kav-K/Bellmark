@@ -1,10 +1,10 @@
 # Bellmark text reminder signup
 
-**Preview only.** SMS is off. These screenshots show the proposed Bellmark web flow with a fictional number. No real phone, account data or personal reminder is shown. The preview does not enroll anyone.
+**Illustrated signup.** These screenshots show the Bellmark web flow with a fictional number. No real phone, account data or personal reminder is shown. The preview does not enroll anyone.
 
 [Bellmark](https://remind.kaveenk.com/) · [Signup preview and SMS Terms](https://remind.kaveenk.com/terms#sms) · [Privacy Policy](https://remind.kaveenk.com/privacy) · [Settings](https://remind.kaveenk.com/app#settings)
 
-Kaveen Kumarasinghe operates Bellmark under the registered brand Kaveen. The only signup method for text reminders will be the Bellmark web form. SMS is optional. You can use Discord reminders without a phone number.
+Kaveen Kumarasinghe operates Bellmark under the registered brand Kaveen. The only signup method for text reminders is the Bellmark web form. SMS is optional. You can use Discord reminders without a phone number.
 
 ## 1. Verify your number
 
@@ -22,9 +22,9 @@ After verification, open Text reminders. The box starts unchecked. To subscribe,
 
 ## 3. Check the confirmation
 
-After saving, the page will show **Text reminders are on** and a confirmation will go to the verified number. Only reminders you schedule yourself can then trigger text alerts. They contain no original Discord message, private note or jump link.
+After saving, the page shows **Text reminders are on** and a confirmation goes to the verified number. Only reminders you schedule yourself can then trigger text alerts. They contain no original Discord message, private note or jump link.
 
-![Planned confirmation after saving, with an option to turn off text reminders](after.jpg)
+![Confirmation after saving, with an option to turn off text reminders](after.jpg)
 
 **Confirmation text**
 

@@ -28,8 +28,9 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
     }
   }
   function publicPolicy() {
-    const { active, create, dm, repeats, phone, verify, sms, call } = planner.policy().limits
-    return { active, create, dm, repeats, phone, verify, sms, call }
+    const { active, create, dm, repeats, phone, verify, sms, allSms, call } =
+      planner.policy().limits
+    return { active, create, dm, repeats, phone, verify, sms: allSms ? sms : 0, call }
   }
   async function phoneProfile(session) {
     return phoneClient.profile(planner.phoneRef(session.uid)).catch(() => ({ unavailable: true }))

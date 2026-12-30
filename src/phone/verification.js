@@ -17,20 +17,20 @@ function createVerification({ sql, v: storage, clock, reserve, log, dispatch, pr
       validRef(ip) && confirm === true,
       'Confirm that you own this number and want a single verification code.',
     )
-    check(['sms', 'voice'].includes(channel), 'Choose a verification method.')
+    check(channel === 'voice', 'Choose the verification call.', 409)
     const num = destination(number),
       ph = storage.tag('phone', num)
     const requested = clock(),
       job = id(),
       code = String(randomInt(0, 1000000)).padStart(6, '0')
     const mac = storage.tag('code', ref + ':' + job + ':' + code)
-    tx(() => {
+    const slot = tx(() => {
       check(
         !one('SELECT 1 FROM people WHERE ph=? AND ref<>? AND until>?', ph, ref, clock()),
         'Unable to verify this number. Try another number you own.',
         409,
       )
-      reserve({ job, kind: 'verify', ph, ref, ip, limits, num, channel })
+      const slot = reserve({ job, kind: 'verify', ph, ref, ip, limits, num, channel })
       log(ref, ph, 'requested-' + channel)
       run('DELETE FROM codes WHERE ph=? OR ref=?', ph, ref)
       run(
@@ -43,8 +43,9 @@ function createVerification({ sql, v: storage, clock, reserve, log, dispatch, pr
         requested,
         job,
       )
+      return slot
     })
-    const state = await dispatch(job, 'verify', num, code, channel)
+    const state = await dispatch(job, 'verify', num, code, channel, false, slot)
     if (!['sent', 'accepted', 'uncertain'].includes(state)) {
       run('DELETE FROM codes WHERE challenge=?', job)
       throw new Problem(

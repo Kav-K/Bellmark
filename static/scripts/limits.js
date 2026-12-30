@@ -49,6 +49,16 @@
       'Active reminders': s.active,
       'Overdue jobs': s.overdue,
       'Verified phones': phone?.verified ?? 'Unavailable',
+      'Voice lines in use': phone?.line
+        ? phone.line.occupied + ' of ' + phone.line.capacity
+        : 'Unavailable',
+      'Calls waiting': s.callQueue?.waiting ?? 0,
+      'Longest wait': (s.callQueue?.oldestSeconds ?? 0) + 's',
+      'Carrier capacity': phone?.line?.backingOff
+        ? 'Retrying shortly'
+        : phone?.line
+          ? 'Normal'
+          : 'Unavailable',
     })
     $('charges').replaceChildren()
     $('daily-table').replaceChildren()
@@ -66,7 +76,7 @@
       $('progress').value = cap ? Math.min(100, (phone.committed * 100) / cap) : 100
       for (const [kind, label] of Object.entries({
         verify: 'Verification calls',
-        sms: 'Reminder texts',
+        sms: 'Texts and confirmations',
         call: 'Important and test calls',
       })) {
         const b = phone.byKind.find((r) => r.kind === kind) || {}

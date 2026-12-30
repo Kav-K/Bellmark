@@ -83,3 +83,36 @@ CREATE TABLE IF NOT EXISTS suppressed (
   ph TEXT PRIMARY KEY,
   at INTEGER
 );
+
+-- Store slot indices, never the caller IDs. A held slot and its spending
+-- reservation commit together, even across restarts.
+CREATE TABLE IF NOT EXISTS voice_routes (
+  job TEXT PRIMARY KEY REFERENCES spend(job) ON DELETE CASCADE,
+  slot INTEGER NOT NULL CHECK (slot IN (0,1)),
+  busy_until INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS busy_voice ON voice_routes(busy_until);
+CREATE TABLE IF NOT EXISTS voice_gate (
+  k INTEGER PRIMARY KEY CHECK (k=1),
+  last_slot INTEGER NOT NULL,
+  next_start INTEGER NOT NULL,
+  refusals INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO voice_gate VALUES(1,-1,0,0);
+
+-- Consent belongs to a particular verified contact and a particular signup.
+-- Removing/replacing that contact also invalidates pending confirmations.
+CREATE TABLE IF NOT EXISTS text_signups (
+  ref TEXT PRIMARY KEY REFERENCES people(ref) ON DELETE CASCADE,
+  job TEXT UNIQUE NOT NULL REFERENCES spend(job),
+  requested INTEGER NOT NULL,
+  enabled INTEGER,
+  zone TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS text_stops (
+  ph TEXT PRIMARY KEY,
+  at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS confirmations (
+  job TEXT PRIMARY KEY REFERENCES spend(job) ON DELETE CASCADE
+);

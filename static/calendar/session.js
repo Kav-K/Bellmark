@@ -17,11 +17,15 @@ function login(message) {
     'phone-receipt',
     'call-slot',
     'planned-call',
+    'planned-text',
+    'text-status',
+    'text-hours',
     'test-result',
     'confirm-detail',
   ])
     $(k).replaceChildren()
   for (const k of ['source', 'open-test']) $(k).removeAttribute('href')
+  $('text-agree').checked = false
   visible('open-test', false)
   visible('toast', false)
   if (message) txt('login-message', message)

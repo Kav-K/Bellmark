@@ -165,14 +165,15 @@ test('controls for phone, pause, DM retry and self-erasure', (t) => {
   assert.equal(p.one('select count(*) n from erase_phone').n, 1)
 })
 
-test('ordinary reminders never call and SMS is disabled for new and already queued jobs', (t) => {
+test('ordinary reminders never call and both SMS allowances must be enabled for queued jobs', (t) => {
   const { a, p, make, hop } = setup(t)
   const m = make()
   assert.equal(p.policy().limits.sms, 0)
   assert.equal(p.policy().limits.allSms, 0)
   assert.throws(() =>
-    p.setLimits({ rev: p.policy().rev, limits: { ...p.policy().limits, sms: 1 } }, 'monitor'),
+    p.setLimits({ rev: p.policy().rev, limits: { ...p.policy().limits, sms: 11 } }, 'monitor'),
   )
+  p.setLimits({ rev: p.policy().rev, limits: { ...p.policy().limits, sms: 3 } }, 'monitor')
   assert.equal(p.all("select * from queue where kind in ('call','sms')").length, 0)
   p.run(
     "INSERT INTO queue(job,rid,version,kind,at,ready,state) VALUES (?,?,?,'sms',?,?,'waiting')",

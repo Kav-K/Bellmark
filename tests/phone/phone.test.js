@@ -24,6 +24,7 @@ function rig(t, carrier) {
   let now = Date.parse('2026-12-30T16:00Z'),
     cnt = 0
   const mock = {
+    voiceCount: 2,
     async submit(kind, to, code, channel, sample) {
       out.push({ kind, to, code, channel, sample })
       return {
@@ -68,7 +69,9 @@ test('US and Canadian geographic destinations, no short codes, premium numbers, 
     '+14165550127ext22',
   ])
     assert.throws(() => destination(s), undefined, s)
-  for (const k of ['sms', 'verify']) assert.ok(bodyFor(k, '123456').length <= 150)
+  for (const signup of [false, true])
+    assert.ok(bodyFor('sms', null, 'sms', false, signup).length <= 150)
+  assert.throws(() => bodyFor('verify', '123456', 'sms'))
 })
 test('verification, separate consents and revocation are enforced before delivery', async (t) => {
   const { p, a, b, out, send, verify, hop } = rig(t)
@@ -205,6 +208,7 @@ test('provider request body is fixed, no Discord identifiers, no recording, boun
       json: async () => ({
         sid: (p.Twiml ? 'CA' : 'SM') + 'e'.repeat(32),
         account_sid: base.account,
+        messaging_service_sid: p.MessagingServiceSid,
         from: base.from,
         to: num,
         direction: 'outbound-api',
@@ -317,6 +321,7 @@ test('northern Canada and Alaska reserve the higher rate before any call', async
     const prior = r.p.summary().committed
     await r.ask(person, destination)
     assert.equal(r.p.summary().committed - prior, reserve)
+    r.hop(1000)
   }
 })
 test('receipt reconciliation treats voice codes as calls and never exposes identifiers', async (t) => {

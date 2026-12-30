@@ -4,7 +4,13 @@
 
 const { check } = require('../shared/validation')
 
-function bodyFor(kind, code, channel = 'sms', test = false) {
+function bodyFor(
+  kind,
+  code,
+  channel = kind === 'sms' ? 'sms' : 'voice',
+  test = false,
+  signup = false,
+) {
   if (kind === 'verify') {
     check(/^\d{6}$/.test(code))
     if (channel === 'voice') {
@@ -25,14 +31,10 @@ function bodyFor(kind, code, channel = 'sms', test = false) {
         '<Hangup/></Response>'
       )
     }
-    return (
-      'Bellmark: ' +
-      code +
-      ' is your phone verification code. Expires in 5 minutes. Never share it. Reply STOP to unsubscribe.'
-    )
+    check(false, 'Verification is by call only.')
   }
-  if (test && kind === 'sms')
-    return 'Bellmark: This is the one-time reminder test you requested. Your text alerts can reach this phone. Reply STOP to unsubscribe.'
+  if (signup && kind === 'sms')
+    return 'Bellmark: You signed up for reminder texts. Frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to unsubscribe.'
   if (test && kind === 'call')
     return '<Response><Say language="en-US" voice="woman">This is Bellmark. This is the one-time important reminder test you requested. Your phone can receive Bellmark calls. Goodbye.</Say><Hangup/></Response>'
   if (kind === 'sms')

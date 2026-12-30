@@ -205,8 +205,8 @@ function interact(planner, interaction) {
           line(reminder) +
           '\n' +
           (reminder.rule === 'once' ? '' : 'Done advances one occurrence. ') +
-          (reminder.phone && reminder.important
-            ? 'Uses your verified calling settings.'
+          (reminder.phone
+            ? 'Uses your saved phone preferences. Only important reminders can trigger calls.'
             : 'Discord only.'),
         actions(reminder, true),
       )

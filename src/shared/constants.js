@@ -9,4 +9,8 @@ const MIN = 60000,
   HOUR = 60 * MIN,
   DAY = HOUR * 24
 
-module.exports = { ORIGIN, APP, INSTALL, MIN, HOUR, DAY }
+// Fresh jobs have a short admission window. Only calls already waiting on
+// capacity can stay in the scheduler longer. The broker enforces the hard end.
+const PHONE_FRESH = 2 * MIN
+const CALL_WINDOW = 10 * MIN
+module.exports = { ORIGIN, APP, INSTALL, MIN, HOUR, DAY, PHONE_FRESH, CALL_WINDOW }

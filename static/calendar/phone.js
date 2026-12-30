@@ -27,6 +27,22 @@ function callTime(at, zone = tz()) {
     zone,
   )
 }
+function textPlan(at, allowed) {
+  const { phone, limits, preferences } = data
+  if (!preferences.enabled) return 'Delivery is paused.'
+  if (!allowed) return 'Discord only for this reminder.'
+  if (!at) return 'Texts follow your saved phone hours.'
+  if (at >= phone.until) return 'Renew your phone verification before this reminder to get a text.'
+  const zone = phone.smsZone || phone.zone || tz()
+  const hour = Number(format(at, { hour: 'numeric', hourCycle: 'h23' }, zone))
+  if (hour < 8 || hour >= 21) return 'No text during quiet hours in ' + zone + '.'
+  const messages = (phone.recent || []).filter(
+    (r) => r.kind === 'sms' && r.at > at - 24 * phoneHour,
+  )
+  if (messages.length >= limits.sms || messages.some((r) => !r.signup && at - r.at < 120000))
+    return 'Your text allowance is full at this time.'
+  return 'Text at ' + callTime(at, zone) + '. Shared limits apply.'
+}
 function callPlan(at, allowed = true) {
   const { phone, limits, preferences } = data
   if (!preferences.enabled) return 'Delivery is paused. Resume it in Settings.'
@@ -34,14 +50,14 @@ function callPlan(at, allowed = true) {
   if (!limits?.phone || !limits.call) return 'Calling is paused. Your Discord reminder is still on.'
   if (phone?.unavailable) return 'Call status is unavailable. Check Settings.'
   if (phone?.verified && !phone.calls)
-    return 'Discord only. Enable important calls in Settings to use your verified number.'
+    return 'Enable important calls in Settings to use your verified number.'
   if (!phone?.verified)
     return 'Discord only. To get calls, verify your number and enable important calls in Settings.'
   if (!at) return 'A call follows your saved delay if you haven’t marked this done.'
   if (at >= phone.until)
     return 'This reminder falls after phone verification expires. Renew your number in Settings first.'
   if (at < nextPersonalCall())
-    return 'Discord only at this time. Choose ' + firstCallMinute() + ' or later for a call.'
+    return 'No call at this time. Choose ' + firstCallMinute() + ' or later for a call.'
   const zone = phone.zone || tz()
   if (!phone.urgent) {
     const dateParts = new Intl.DateTimeFormat('en-US', {
@@ -54,9 +70,13 @@ function callPlan(at, allowed = true) {
     const weekend = ['Sat', 'Sun'].includes(part('weekday'))
     const hour = Number(part('hour'))
     if (weekend ? hour < 10 || hour >= 18 : hour < 9 || hour >= 21)
-      return 'Discord only. ' + callTime(at, zone) + ' falls in quiet hours.'
+      return 'No call. ' + callTime(at, zone) + ' falls in quiet hours.'
   }
-  return 'Call at ' + callTime(at, zone) + ' if still unacknowledged. Shared limits apply.'
+  return (
+    'Call at ' +
+    callTime(at, zone) +
+    ' if unacknowledged. Busy lines can delay a call up to 10 minutes.'
+  )
 }
 let slotTimer
 function updateCallSlot() {
@@ -119,14 +139,26 @@ function showReceipt(a) {
     txt('phone-receipt', '')
     return
   }
-  const kind = a.kind === 'verify' ? 'Verification call' : a.sample ? 'Test call' : 'Important call'
+  const kind =
+    a.kind === 'sms'
+      ? a.signup
+        ? 'Text signup'
+        : 'Reminder text'
+      : a.kind === 'verify'
+        ? 'Verification call'
+        : a.sample
+          ? 'Test call'
+          : 'Important call'
   const status = {
     accepted: 'requested',
     queued: 'queued',
     ringing: 'ringing',
     'in-progress': 'connected',
     completed: 'completed',
-    sent: 'processed',
+    sent: a.kind === 'sms' ? 'sent to carrier' : 'processed',
+    sending: 'sending',
+    delivered: 'delivered',
+    undelivered: 'undelivered',
     failed: 'failed',
     'no-answer': 'no answer',
     busy: 'busy',
@@ -151,6 +183,7 @@ on('refresh-receipt', (e) =>
     data.limits = fresh.limits
     showReceipt(fresh.phone?.recent?.[0])
     updateCallSlot()
+    drawTexts(true)
   }),
 )
 on('test-call', () =>
@@ -201,14 +234,74 @@ $('calls').onchange = () => {
 }
 submit('choices', async () => {
   await api('phone/choices', {
-    sms: false,
     calls: $('calls').checked,
     urgent: $('urgent').checked,
     confirm: true,
   })
   await refresh(true)
-  flash('Phone preferences saved.')
+  flash('Call preferences saved.')
 })
+function drawTexts(keepInput = false) {
+  const { phone: p, limits: l, preferences: m } = data
+  const shown = !!p?.verified && !p.unavailable
+  visible('text-choices', shown)
+  if (!shown) return
+  const available = !!(p.smsAvailable && l.phone && l.sms && m.enabled && m.installed)
+  visible('text-form', available && !p.sms && !p.smsPending)
+  visible('text-off', p.sms || p.smsPending)
+  if (!keepInput || p.sms || !available) $('text-agree').checked = false
+  const status = p.smsPending
+    ? 'Sending your signup confirmation…'
+    : p.sms
+      ? available
+        ? 'Text reminders are on.'
+        : 'You’re subscribed. Text delivery is paused.'
+      : !available
+        ? 'Text signup is paused.'
+        : p.smsStopped
+          ? 'The carrier blocked texts. Reply START to the same number, then sign up here again.'
+          : 'Get a text when a reminder is due.'
+  txt('text-status', status)
+  const zone = p.sms ? p.smsZone || p.zone || tz() : tz()
+  txt(
+    'text-hours',
+    (p.sms ? 'Reply STOP to unsubscribe or HELP for help. ' : '') +
+      (l.sms
+        ? 'Up to ' +
+          l.sms +
+          ' text' +
+          (l.sms === 1 ? '' : 's') +
+          ' per 24 hours, including signup. '
+        : '') +
+      'Reminder texts run from 8 AM to 9 PM in ' +
+      zone +
+      ', at least two minutes apart. Shared limits apply.',
+  )
+}
+submit('text-form', async () => {
+  const result = await api('phone/texts', {
+    enabled: true,
+    confirm: $('text-agree').checked,
+    policy: 'bellmark-sms-v1',
+  })
+  data.phone = result
+  drawTexts()
+  showReceipt(result.recent?.[0])
+  updateCallSlot()
+  flash(
+    result.sms
+      ? 'Text reminders are on. Check your phone for the confirmation.'
+      : 'Text reminders are off.',
+    !result.sms,
+  )
+})
+on('text-off', (e) =>
+  run(e.currentTarget, async () => {
+    data.phone = await api('phone/texts', { enabled: false })
+    drawTexts()
+    flash('Text reminders are off. Your call preferences are unchanged.')
+  }),
+)
 on('remove-phone', () =>
   notice(
     'Remove this phone?',

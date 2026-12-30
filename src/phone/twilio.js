@@ -17,13 +17,27 @@ function provider(config, fetchImpl = fetch) {
     'Carrier unavailable.',
     503,
   )
-  const smsEnabled = config.smsEnabled === true
+  // SMS always supplies the registered From *and* MessagingServiceSid.
+  // Only voice may choose the second sender, and only by an internal index.
+  const voices = config.voiceNumbers === undefined ? [from] : config.voiceNumbers
+  check(
+    Array.isArray(voices) &&
+      voices.length >= 1 &&
+      voices.length <= 2 &&
+      voices[0] === from &&
+      new Set(voices).size === voices.length &&
+      voices.every((n) => typeof n === 'string' && /^\+1[2-9]\d{9}$/.test(n)),
+    'Invalid caller pool.',
+    503,
+  )
+  const senders = [...voices]
+  const smsEnabled = config.smsEnabled === true && !!service
   const usSms = smsEnabled && !!service && config.usSmsApproved === true
   const endpoint = 'https://api.twilio.com/2010-04-01/Accounts/' + account + '/'
   const auth = (sid, secret) => 'Basic ' + Buffer.from(sid + ':' + secret).toString('base64')
   const smsAuth = auth(smsKey, smsSecret),
     callAuth = auth(voiceKey, voiceSecret)
-  async function request(kind, sid, params, channel) {
+  async function request(kind, sid, params, channel, slot = 0) {
     const calls = isVoice(kind, channel)
     if (sid) check(isSid(kind, sid, channel))
     const url = endpoint + (calls ? 'Calls' : 'Messages') + (sid ? '/' + sid : '') + '.json'
@@ -36,11 +50,23 @@ function provider(config, fetchImpl = fetch) {
       signal: AbortSignal.timeout(9000),
     })
     const data = await r.json()
-    if (!r.ok)
+    if (!r.ok) {
+      // Explicit pre-creation refusals only. An ambiguous response or an
+      // issued SID can never authorize another attempt.
+      if (
+        calls &&
+        params &&
+        kind === 'call' &&
+        !data.sid &&
+        (r.status === 429 || (r.status >= 400 && r.status < 500 && Number(data.code) === 10004))
+      ) {
+        return { state: 'capacity', why: Number(data.code) || r.status }
+      }
       return {
         state: data.code === 21610 ? 'blocked' : r.status >= 500 ? 'uncertain' : 'failed',
         why: Number(data.code) || r.status,
       }
+    }
     const awaitingSender =
       !calls &&
       !data.from &&
@@ -51,7 +77,9 @@ function provider(config, fetchImpl = fetch) {
       data.account_sid !== account ||
       !isSid(kind, data.sid, channel) ||
       (sid && sid !== data.sid) ||
-      (!awaitingSender && data.from !== from) ||
+      (calls
+        ? data.from !== senders[slot]
+        : data.messaging_service_sid !== service || (!awaitingSender && data.from !== from)) ||
       (params && data.to !== params.To) ||
       !/^outbound/.test(data.direction || '')
     )
@@ -83,31 +111,47 @@ function provider(config, fetchImpl = fetch) {
       why: Number(data.error_code) || null,
     }
   }
-  async function submit(kind, to, code, channel = 'sms', test = false) {
-    check(destination(to) === to && to !== from, 'Invalid recipient.')
-    check(['sms', 'voice'].includes(channel) && (!test || kind !== 'verify'))
+  async function submit(
+    kind,
+    to,
+    code,
+    channel = kind === 'sms' ? 'sms' : 'voice',
+    test = false,
+    slot = 0,
+    signup = false,
+  ) {
+    check(destination(to) === to && !senders.includes(to), 'Invalid recipient.')
+    check(
+      kind === 'sms' ? channel === 'sms' : ['call', 'verify'].includes(kind) && channel === 'voice',
+      'Verification is by call only.',
+      409,
+    )
+    check(!test || kind === 'call')
+    check(!signup || kind === 'sms')
     const calls = isVoice(kind, channel)
+    if (calls) check(Number.isInteger(slot) && slot >= 0 && slot < senders.length)
     if (!calls) check(smsEnabled && canText(to, usSms), usNotice, 409)
-    const fixed = bodyFor(kind, code, channel, test)
-    const params = { From: from, To: to }
+    const fixed = bodyFor(kind, code, channel, test, signup)
+    const params = { From: calls ? senders[slot] : from, To: to }
     if (calls)
       Object.assign(params, { Twiml: fixed, Timeout: '18', TimeLimit: '30', Record: 'false' })
     else {
       check(fixed.length <= 150 && /^[\x20-\x7E]+$/.test(fixed), 'SMS must fit one segment.')
       Object.assign(params, {
         Body: fixed,
-        ValidityPeriod: kind === 'verify' ? '240' : '90',
+        ValidityPeriod: '90',
         SmartEncoded: 'false',
       })
-      if (service) params.MessagingServiceSid = service
+      params.MessagingServiceSid = service
     }
-    return request(kind, null, params, channel)
+    return request(kind, null, params, channel, slot)
   }
   return {
     submit,
+    voiceCount: senders.length,
     usSms,
     smsEnabled,
-    query: (kind, sid, channel) => request(kind, sid, null, channel),
+    query: (kind, sid, channel, slot) => request(kind, sid, null, channel, slot),
   }
 }
 

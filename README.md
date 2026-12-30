@@ -24,7 +24,9 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 
 Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. An explicit time skipped by the spring clock change requires a different choice. A repeated clock time uses the earlier occurrence. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
 
-Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. You can verify a US or Canadian number by voice and request one test call without subscribing. A separate opt-in permits automated calls only for important reminders. Calls use a fixed announcement. Choose the due time or a delay of five or fifteen minutes. Test calls use the same allowance as scheduled calls. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details. SMS is disabled in the scheduler and carrier service. [Preview the planned SMS consent flow](https://remind.kaveenk.com/terms#sms).
+Important reminders default to follow-up DMs after five and fifteen minutes if still unacknowledged. You can verify a US or Canadian number by voice and request one test call without subscribing. A separate opt-in permits automated calls only for important reminders. Calls use a fixed announcement. Choose the due time or a delay of five or fifteen minutes. Test calls use the same allowance as scheduled calls. See the [terms](https://remind.kaveenk.com/terms) for quiet hours and opt-out details. If multiple calls are due, [the queue](docs/architecture.md#simultaneous-calls) uses both voice numbers and keeps eligible reminders in order. A busy line can add up to ten minutes.
+
+For a text when a reminder is due, open [Settings](https://remind.kaveenk.com/app#settings), verify your number by call, then choose **Text reminders → Save text preferences**. You’ll receive a signup confirmation. Calls and texts are optional and have separate consent. Texts contain no reminder details. You can choose Discord only on a reminder or use `phone: False` in /remind. Reply STOP to unsubscribe or HELP for assistance. [SMS terms and signup](https://remind.kaveenk.com/terms#sms).
 
 ## What the service receives
 
@@ -50,7 +52,7 @@ The public [verification instructions](VERIFY.md) cover GitHub-signed build prov
 | --- | --- |
 | [src/discord](src/discord) | Allowed input fields, commands, private controls and bot messages |
 | [src/reminders](src/reminders) | Time zones, repeats, account preferences, quotas and the delivery queue |
-| [src/phone](src/phone) | Number verification, consent, fixed voice scripts and receipt reconciliation |
+| [src/phone](src/phone) | Number verification, consent, voice queue, text signup, fixed templates and receipts |
 | [src/web](src/web) | Sign-in, HTTP routes and owner controls |
 | [src/shared](src/shared) | Storage, validation, private sockets and runtime integrity checks |
 | [static](static) | Calendar controls, pages, styles and bundled fonts |

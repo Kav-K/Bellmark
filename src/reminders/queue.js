@@ -2,26 +2,57 @@
 
 // Lease only the current version. After a crash a paid call is uncertain and must never be replayed.
 
-const { SMS_ENABLED } = require('./limits')
-const { DAY, MIN } = require('../shared/constants')
+const { textAllowed } = require('./limits')
+const { DAY, MIN, CALL_WINDOW, PHONE_FRESH } = require('../shared/constants')
 const { check } = require('../shared/validation')
 
 function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
   const { one, all, run, tx } = sql
-  const cutoff = (kind) => (kind === 'dm' ? DAY : kind.startsWith('again') ? 4 * MIN : 2 * MIN)
-  function claimJob(canSendDM = true) {
+  const cutoff = (kind) => (kind === 'dm' ? DAY : kind.startsWith('again') ? 4 * MIN : PHONE_FRESH)
+  function claimJob(canSendDM = true, lane = 'all') {
+    check(['all', 'dm', 'call', 'sms'].includes(lane))
     const now = clock()
     return tx(() => {
       run(
         "UPDATE queue SET state=CASE WHEN kind IN ('call','sms') THEN 'uncertain' ELSE 'waiting' END WHERE state='working' AND lease<?",
         now,
       )
-      for (const job of all(
-        "SELECT q.*,r.uid,r.next FROM queue q JOIN reminders r ON r.id=q.rid AND r.version=q.version WHERE q.state='waiting' AND q.ready<=? AND (r.next IS NULL OR r.next>?) AND (? OR q.kind IN ('sms','call')) ORDER BY q.ready,(q.kind='dm') DESC LIMIT 40",
+      if (lane === 'call' || lane === 'all') {
+        // Admit the entire due cohort before choosing its head. Do not revive
+        // old calls first seen after a long outage.
+        run(
+          `INSERT OR IGNORE INTO call_wait(job,joined)
+           SELECT job,? FROM queue WHERE state='waiting' AND kind='call' AND at BETWEEN ? AND ?`,
+          now,
+          now - PHONE_FRESH,
+          now,
+        )
+      }
+      const jobs = all(
+        `SELECT q.*,r.uid,r.next,w.joined FROM queue q
+         JOIN reminders r ON r.id=q.rid AND r.version=q.version
+         LEFT JOIN call_wait w ON w.job=q.job
+         WHERE q.state='waiting' AND q.at<=? AND (r.next IS NULL OR r.next>?)
+           AND (q.ready<=? OR q.kind='call')
+           AND (?='all' OR q.kind=? OR (?='dm' AND q.kind IN ('again1','again2')))
+           AND (? OR q.kind IN ('sms','call'))
+         ORDER BY CASE WHEN q.kind='call' THEN q.at ELSE q.ready END,
+           (q.kind='dm') DESC,q.rowid LIMIT 40`,
         now,
         now,
+        now,
+        lane,
+        lane,
+        lane,
         +canSendDM,
-      )) {
+      )
+      let held = false
+      for (const job of jobs) {
+        // A deferred head keeps its place. Other channels are independent.
+        if (job.kind === 'call' && (held || job.ready > now)) {
+          held = true
+          continue
+        }
         const limits = policy().limits,
           preferences = member(job.uid)
         function skip(reason) {
@@ -32,7 +63,8 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
           skip('paused')
           continue
         }
-        if (now - job.at > cutoff(job.kind)) {
+        const window = job.kind === 'call' && job.joined != null ? CALL_WINDOW : cutoff(job.kind)
+        if (now - job.at > window) {
           skip('missed')
           continue
         }
@@ -44,7 +76,7 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
           continue
         }
         const phone = ['call', 'sms'].includes(job.kind)
-        if ((phone && !limits.phone) || (job.kind === 'sms' && !SMS_ENABLED)) {
+        if ((phone && !limits.phone) || (job.kind === 'sms' && !textAllowed(limits))) {
           skip('off')
           continue
         }
@@ -88,7 +120,8 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
     if (!preferences.enabled || (job.phone && !limits.phone)) return false
     if (job.kind.startsWith('again'))
       return Math.min(preferences.follow, limits.repeats) >= Number(job.kind.at(-1))
-    return job.kind !== 'sms' || SMS_ENABLED
+    if (job.kind === 'call' && clock() - job.at > CALL_WINDOW) return false
+    return job.kind !== 'sms' || textAllowed(limits)
   }
   function current(job) {
     if (!isCurrent(job)) return null
@@ -99,6 +132,21 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
     if (!one("SELECT 1 FROM queue WHERE job=? AND tries=? AND state='working'", job.job, job.tries))
       return
     const now = clock()
+    // This response is exclusive to a rolled-back reservation or an
+    // explicit carrier refusal before a call was created. Never replay a
+    // timeout, a lost RPC response or a call the recipient did not answer.
+    if (job.kind === 'call' && state === 'line_busy') {
+      if (now < job.at + CALL_WINDOW) {
+        run(
+          "UPDATE queue SET state='waiting',ready=?,lease=NULL WHERE job=?",
+          Math.min(now + 1500, job.at + CALL_WINDOW),
+          job.job,
+        )
+        if (job.tries === 1) inc('call_waiting')
+        return
+      }
+      state = 'missed'
+    }
     if (!job.phone && state === 'retry' && job.tries < 4 && now < job.at + cutoff(job.kind)) {
       run(
         "UPDATE queue SET state='waiting',ready=? WHERE job=?",

@@ -234,7 +234,7 @@
                   </div>
                 </form>
                 <form id="choices" class="stack" hidden>
-                  <input id="sms" type="checkbox" hidden disabled autocomplete="off" />
+                  <h4>Important calls</h4>
                   <label class="checkbox">
                     <input id="calls" type="checkbox" />
                     <span>
@@ -244,7 +244,8 @@
                   </label>
                   <p class="fine">
                     Regular calling hours are 9 AM to 9 PM on weekdays and 10 AM to 6 PM on
-                    weekends. Missed calls are skipped.
+                    weekends. If both lines are busy, your call can wait up to 10 minutes. Select
+                    Done before it starts to cancel it.
                   </p>
                   <label class="checkbox" id="urgent-row">
                     <input type="checkbox" id="urgent" />
@@ -255,39 +256,23 @@
                     This includes upcoming important reminders with calls allowed. Uncheck and save
                     to stop calls. Verification and test calls are separate.
                   </p>
-                  <button class="primary">Save phone choices</button>
+                  <button class="primary">Save call preferences</button>
                   <button class="border-button" type="button" id="test-call">
                     Test important call
                   </button>
-                  <button class="textlink danger" id="remove-phone" type="button">
-                    Remove phone
-                  </button>
                 </form>
-                <div class="delivery-note" id="delivery-note" hidden>
-                  <span id="phone-receipt" role="status"></span>
-                  <button type="button" class="textlink" id="refresh-receipt">
-                    Refresh status
-                  </button>
-                </div>
-                <p class="fine">
-                  Calls are generic and never read your note.
-                  <a href="/terms">Terms</a>
-                  ·
-                  <a href="/privacy">Privacy</a>
-                </p>
-                <details class="sms-preview">
-                  <summary>Text reminders · unavailable</summary>
-                  <p>
-                    SMS is off. This preview shows the separate opt-in planned for verified numbers.
-                    No consent is collected here.
-                  </p>
-                  <div
-                    class="sms-example"
-                    role="group"
-                    aria-label="Preview of the optional text reminder form"
-                  >
+                <section
+                  class="text-choices"
+                  id="text-choices"
+                  aria-labelledby="text-heading"
+                  hidden
+                >
+                  <h4 id="text-heading">Text reminders</h4>
+                  <p id="text-status" role="status"></p>
+                  <p class="fine" id="text-hours"></p>
+                  <form id="text-form" class="stack" hidden>
                     <label class="checkbox">
-                      <input type="checkbox" disabled />
+                      <input id="text-agree" type="checkbox" autocomplete="off" required />
                       <span>
                         I agree to receive recurring automated Bellmark reminder texts from Kaveen
                         Kumarasinghe at my verified number. Frequency varies with my reminders.
@@ -296,16 +281,31 @@
                       </span>
                     </label>
                     <p class="fine">
-                      <a href="/privacy">Privacy Policy</a>
+                      <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>
                       ·
-                      <a href="/terms">Terms of Service</a>
+                      <a href="/terms#sms" target="_blank" rel="noreferrer">SMS Terms</a>
                     </p>
-                    <button type="button" class="border-button" disabled>
-                      Save text preferences
-                    </button>
-                  </div>
-                  <a class="textlink" href="/terms#sms">How text reminders will work ↗</a>
-                </details>
+                    <button class="primary">Save text preferences</button>
+                  </form>
+                  <button id="text-off" class="border-button" type="button" hidden>
+                    Turn off texts
+                  </button>
+                </section>
+                <div class="delivery-note" id="delivery-note" hidden>
+                  <span id="phone-receipt" role="status"></span>
+                  <button type="button" class="textlink" id="refresh-receipt">
+                    Refresh status
+                  </button>
+                </div>
+                <p class="fine">
+                  Texts and calls never include your note or message link.
+                  <a href="/terms">Terms</a>
+                  ·
+                  <a href="/privacy">Privacy</a>
+                </p>
+                <button class="textlink danger" id="remove-phone" type="button" hidden>
+                  Remove phone
+                </button>
               </section>
               <section class="panel">
                 <h3>Account</h3>
@@ -397,8 +397,9 @@
           </label>
           <label class="checkbox" id="per-phone">
             <input type="checkbox" id="use-phone" />
-            Call my verified number if still unacknowledged
+            <span id="phone-option-label">Use my phone settings</span>
           </label>
+          <p id="planned-text" class="fine" role="status" hidden></p>
           <p id="planned-call" class="fine" role="status" hidden></p>
         </div>
         <p id="form-error" class="error" role="alert" hidden></p>

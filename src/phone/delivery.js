@@ -4,7 +4,8 @@
 
 const { valid } = require('./policy')
 const { DT } = require('../reminders/time')
-const { MIN } = require('../shared/constants')
+const { CALL_WINDOW, PHONE_FRESH } = require('../shared/constants')
+const { LinesBusy } = require('./lines')
 const { id } = require('../shared/crypto')
 const { Problem, check, validId } = require('../shared/validation')
 
@@ -21,39 +22,45 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch }) {
     valid(ref)
     check(validId(job) && ['sms', 'call'].includes(kind) && Number.isSafeInteger(at))
     const now = clock()
-    if (at > now + 3000 || at < now - 2 * MIN) return { state: 'missed' }
+    const window = kind === 'call' && !test ? CALL_WINDOW : PHONE_FRESH
+    if (at > now + 3000 || at < now - window) return { state: 'missed' }
     let phone
     try {
       phone = tx(() => {
         const user = one('SELECT * FROM people WHERE ref=? AND until>?', ref, now)
         if (!user) return { state: 'unverified' }
-        if (user.updated > at) return { state: 'off' }
+        const text =
+          kind === 'sms' ? one('SELECT enabled,zone FROM text_signups WHERE ref=?', ref) : null
+        if (kind === 'call' ? user.updated > at : !text?.enabled || text.enabled > at)
+          return { state: 'off' }
         if (!test) {
           if (!(kind === 'call' ? user.calls : user.sms)) return { state: 'off' }
-          const localTime = DT(now, user.zone)
-          if (
-            kind === 'call' &&
-            !user.urgent &&
-            (localTime.weekday > 5
-              ? localTime.hour < 10 || localTime.hour >= 18
-              : localTime.hour < 9 || localTime.hour >= 21)
-          )
-            return { state: 'quiet' }
-          if (kind === 'sms' && (localTime.hour < 8 || localTime.hour >= 21))
-            return { state: 'quiet' }
+          // A job must be allowed both at its scheduled time and when a
+          // line opens. Never "catch up" a quiet-hours call after opening.
+          for (const instant of [at, now]) {
+            const { hour, weekday } = DT(instant, text?.zone || user.zone)
+            if (
+              kind === 'call' &&
+              !user.urgent &&
+              (weekday > 5 ? hour < 10 || hour >= 18 : hour < 9 || hour >= 21)
+            )
+              return { state: 'quiet' }
+            if (kind === 'sms' && (hour < 8 || hour >= 21)) return { state: 'quiet' }
+          }
         }
         const num = storage.open('contact/' + ref, user.num)
         const channel = kind === 'call' ? 'voice' : 'sms'
-        reserve({ kind, ref, job, ph: user.ph, ip: null, limits, num, channel, test })
+        const slot = reserve({ kind, ref, job, ph: user.ph, ip: null, limits, num, channel, test })
         if (test) log(ref, user.ph, 'single-' + kind)
-        return { num, channel }
+        return { num, channel, slot }
       })
     } catch (e) {
+      if (!test && e instanceof LinesBusy) return { state: 'line_busy' }
       if (!test && e instanceof Problem) return { state: e.status === 429 ? 'limit' : 'off' }
       throw e
     }
     if (phone.state) return phone
-    return { state: await dispatch(job, kind, phone.num, null, phone.channel, test) }
+    return { state: await dispatch(job, kind, phone.num, null, phone.channel, test, phone.slot) }
   }
   return { send, sample }
 }

@@ -5,12 +5,30 @@
 const { MAX, RESERVED, isSid } = require('./policy')
 const { DAY, HOUR, MIN } = require('../shared/constants')
 
-function createReceipts({ sql, v: storage, clock, carrier, block, totals, smsEnabled, usSms }) {
+function createReceipts({
+  sql,
+  v: storage,
+  clock,
+  carrier,
+  block,
+  lines,
+  texts,
+  totals,
+  smsEnabled,
+  usSms,
+}) {
   const { one, all, run, tx } = sql
   function record(job, result) {
     return tx(() => {
       const spend = one('SELECT * FROM spend WHERE job=?', job)
       if (!spend) return 'off'
+      if (result.state === 'capacity') {
+        const detail = one('SELECT sample FROM delivery_details WHERE job=?', job)
+        if (!result.sid && !detail?.sample && lines.refused(job)) return 'line_busy'
+        result = { state: 'failed', why: result.why }
+      }
+      const pollAt = lines.receipt(spend, result)
+      texts.receipt(spend, result)
       const price =
         Number.isSafeInteger(result.price) && result.price >= 0
           ? result.price
@@ -41,15 +59,22 @@ function createReceipts({ sql, v: storage, clock, carrier, block, totals, smsEna
       ]
       if (safeStatuses.includes(result.providerStatus))
         run('UPDATE delivery_details SET status=? WHERE job=?', result.providerStatus, job)
+      // Do not consume the price retry budget, or duplicate accounting
+      // updates, on every interim ringing / in-progress poll.
+      if (pollAt && spend.state === 'accepted' && spend.sid && !result.invalidPrice) {
+        run('UPDATE spend SET next=? WHERE job=?', pollAt, job)
+        return 'accepted'
+      }
       // A carrier can initially say "sent" and later return an undelivered receipt.
       const needsReceipt = price === null || (result.providerStatus === 'sent' && spend.checks < 4)
       const next =
-        needsReceipt && sid && spend.checks < 9
+        pollAt ??
+        (needsReceipt && sid && spend.checks < 9
           ? clock() +
             [10000, 25000, MIN, 3 * MIN, 8 * MIN, 30 * MIN, 2 * HOUR, 8 * HOUR, DAY][spend.checks]
-          : null
-      let state = result.state || 'uncertain'
-      if (result.state === 'blocked' && spend.ph) block(spend.ph)
+          : null)
+      const state = result.state || 'uncertain'
+      if (result.state === 'blocked' && spend.kind !== 'sms' && spend.ph) block(spend.ph)
       run(
         'UPDATE spend SET state=?,price=?,held=?,sid=?,next=?,checks=checks+1,why=? WHERE job=?',
         state,
@@ -94,10 +119,10 @@ function createReceipts({ sql, v: storage, clock, carrier, block, totals, smsEna
       )
     }
   }
-  async function dispatch(job, kind, num, code, channel, test = false) {
+  async function dispatch(job, kind, num, code, channel, test = false, slot, signup = false) {
     let result
     try {
-      result = await carrier.submit(kind, num, code, channel, test)
+      result = await carrier.submit(kind, num, code, channel, test, slot, signup)
     } catch {
       result = { state: 'uncertain' }
     }
@@ -114,7 +139,8 @@ function createReceipts({ sql, v: storage, clock, carrier, block, totals, smsEna
       now - 2 * DAY,
     )
     for (const row of all(
-      'SELECT * FROM spend WHERE next<=? AND sid IS NOT NULL ORDER BY next LIMIT 10',
+      'SELECT s.*,v.slot,v.busy_until FROM spend s LEFT JOIN voice_routes v USING(job) WHERE next<=? AND sid IS NOT NULL ORDER BY (v.busy_until>?) DESC,next LIMIT 10',
+      now,
       now,
     )) {
       try {
@@ -122,10 +148,14 @@ function createReceipts({ sql, v: storage, clock, carrier, block, totals, smsEna
           one('SELECT channel FROM delivery_details WHERE job=?', row.job)?.channel ||
           (row.kind === 'call' ? 'voice' : 'sms')
         const sid = storage.open('provider/' + row.job, row.sid)
-        const result = await carrier.query(row.kind, sid, channel)
+        const result = await carrier.query(row.kind, sid, channel, row.slot ?? 0)
         if (result.sid !== sid || !isSid(row.kind, result.sid, channel)) throw Error('No receipt')
         record(row.job, result)
       } catch {
+        if (row.busy_until > clock()) {
+          run('UPDATE spend SET next=? WHERE job=?', clock() + 8000, row.job)
+          continue
+        }
         run(
           'UPDATE spend SET checks=checks+1,next=?,sid=CASE WHEN checks>=8 THEN NULL ELSE sid END WHERE job=?',
           row.checks >= 8 ? null : now + (row.checks < 3 ? MIN : 30 * MIN),
@@ -137,6 +167,7 @@ function createReceipts({ sql, v: storage, clock, carrier, block, totals, smsEna
   function summary() {
     return {
       ...totals(),
+      line: lines.status(),
       usSms,
       smsEnabled,
       pendingExport: one('SELECT count(*) n FROM billing WHERE reported<revision').n,

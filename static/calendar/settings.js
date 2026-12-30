@@ -34,7 +34,7 @@ function drawPrefs() {
             ? 'Save a time zone first.'
             : !can
               ? 'New phone alerts are paused.'
-              : 'Verify your US or Canadian phone with a voice code. Only important reminders can call you. SMS is off.',
+              : 'Verify your US or Canadian number by call. You can choose texts and important calls separately afterward.',
   )
   txt(
     'phone-limits',
@@ -56,14 +56,16 @@ function drawPrefs() {
   visible('code-form', can && !p.verified && !p.pending)
   visible('check-form', can && !p.verified && !!p.pending)
   showRetryDelay(p.retryMs)
-  for (const k of ['sms', 'calls', 'urgent']) $(k).checked = !!p[k]
+  visible('remove-phone', p.verified && !p.unavailable)
+  drawTexts()
+  for (const k of ['calls', 'urgent']) $(k).checked = !!p[k]
   visible('urgent-row', !!p.calls)
   txt(
     'phone-zone',
     'Phone hours use ' +
       (p.zone || tz()) +
       '.' +
-      (p.zone && p.zone !== tz() ? ' Save phone choices to use ' + tz() + '.' : ''),
+      (p.zone && p.zone !== tz() ? ' Save call preferences to use ' + tz() + '.' : ''),
   )
 }
 submit('preferences', async () => {

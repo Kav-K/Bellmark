@@ -105,3 +105,11 @@ CREATE TABLE IF NOT EXISTS revisions (
   at INTEGER,
   touched TEXT
 );
+
+-- Due calls admitted while the scheduler was running can wait on busy lines.
+-- A new version, Done or removal drops its place automatically.
+CREATE TABLE IF NOT EXISTS call_wait (
+  job TEXT PRIMARY KEY REFERENCES queue(job) ON DELETE CASCADE,
+  joined INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ready_voice ON queue(at) WHERE kind='call' AND state='waiting';

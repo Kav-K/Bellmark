@@ -2,7 +2,8 @@
 
 // Validate phone actions after the web session and CSRF checks. Send only an opaque phone reference to the broker.
 
-const { SMS_ENABLED } = require('../reminders/limits')
+const { textAllowed } = require('../reminders/limits')
+const { TEXT_CONSENT } = require('../phone/policy')
 const { DAY, HOUR } = require('../shared/constants')
 const { Problem, check, dict } = require('../shared/validation')
 
@@ -24,8 +25,27 @@ async function phoneAction({
   if (route === '/api/phone/remove') return privateResult(await phoneClient.remove(ref))
   if (route === '/api/phone/choices') {
     dict(body, ['sms', 'calls', 'urgent', 'confirm'])
-    check(SMS_ENABLED || !body.sms, 'Text messages are paused.', 409)
+    check(!body.sms, 'Use the separate text agreement.', 409)
     return privateResult(await phoneClient.consent({ ...body, zone: preferences.zone, ref }))
+  }
+  if (route === '/api/phone/texts') {
+    dict(body, ['enabled', 'confirm', 'policy'])
+    // Keep opt-out available even when spending or new signups are paused.
+    if (body.enabled === false)
+      return privateResult(await phoneClient.texts({ ref, enabled: false }))
+    check(
+      body.enabled === true && body.confirm === true && body.policy === TEXT_CONSENT,
+      'Select the text agreement and save it separately.',
+      409,
+    )
+    check(
+      preferences.installed && preferences.enabled && preferences.zone,
+      'Install Bellmark, set your time zone and resume delivery first.',
+      409,
+    )
+    check(textAllowed(limits), 'Text reminders are paused.', 409)
+    check(planner.hit(uid, 'text_signup', 4, HOUR), 'Please wait before signing up again.', 429)
+    return privateResult(await phoneClient.texts({ ...body, ref, limits, zone: preferences.zone }))
   }
   check(
     preferences.installed && preferences.zone,
@@ -52,11 +72,7 @@ async function phoneAction({
   )
   if (route === '/api/phone/code') {
     dict(body, ['number', 'confirm', 'channel'])
-    check(
-      body.channel === 'voice' || (SMS_ENABLED && body.channel === 'sms'),
-      'Choose the verification call.',
-      409,
-    )
+    check(body.channel === 'voice', 'Choose the verification call.', 409)
     rate(req, 'phone-code', 4)
     check(
       planner.hit(uid, 'request_phone', 5, HOUR),

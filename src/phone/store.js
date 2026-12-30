@@ -1,5 +1,7 @@
 'use strict'
 
+const { createLines } = require('./lines')
+const { createTexts } = require('./texts')
 const { createBudget } = require('./budget')
 const { createContacts } = require('./contacts')
 const { createDelivery } = require('./delivery')
@@ -28,13 +30,17 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     smsEnabled,
     usSms,
   })
-  const { reserve, totals } = createBudget({ sql, clock, smsEnabled, usSms })
+  const lines = createLines({ sql, clock, count: carrier.voiceCount ?? 1 })
+  const { reserve, totals } = createBudget({ sql, clock, smsEnabled, usSms, lines })
+  const texts = createTexts({ sql, clock, v: storage, log, profile, reserve })
   const { dispatch, flush, reconcile, summary } = createReceipts({
     sql,
     v: storage,
     clock,
     carrier,
     block,
+    lines,
+    texts,
     totals,
     smsEnabled,
     usSms,
@@ -58,6 +64,8 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     request,
     verify,
     consent,
+    texts: (data) => texts.save(data, dispatch),
+    voiceDue: lines.due,
     remove,
     send,
     sample,

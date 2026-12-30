@@ -2,7 +2,7 @@
 
 // Guard concurrent dashboard writes by revision. Only the names of changed limits enter history.
 
-const { LIMITS, SMS_ENABLED, defaults, validateLimits } = require('./limits')
+const { LIMITS, defaults, validateLimits } = require('./limits')
 const { DAY, MIN } = require('../shared/constants')
 const { check, dict } = require('../shared/validation')
 
@@ -21,7 +21,6 @@ function createPolicy({ sql, v: storage, clock }) {
       limits: validateLimits({
         ...defaults,
         ...JSON.parse(config),
-        ...(!SMS_ENABLED && { sms: 0, allSms: 0 }),
       }),
     }
   }
@@ -94,6 +93,11 @@ function createPolicy({ sql, v: storage, clock }) {
       people: one('SELECT count(*) n FROM members WHERE installed=1').n,
       active: one('SELECT count(*) n FROM reminders').n,
       overdue: one("SELECT count(*) n FROM queue WHERE state='waiting' AND ready<?", now - MIN).n,
+      callQueue: one(
+        "SELECT count(*) waiting,coalesce(max(0,(?-min(at))/1000),0) oldestSeconds FROM queue WHERE kind='call' AND state='waiting' AND at<=?",
+        now,
+        now,
+      ),
       history: all('SELECT rev,via,at,touched FROM revisions ORDER BY rev DESC LIMIT 5').map(
         (r) => ({ ...r, touched: JSON.parse(r.touched) }),
       ),

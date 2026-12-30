@@ -15,7 +15,7 @@ const { validateLimits } = require('../reminders/limits')
 const { DAY, HOUR, MIN } = require('../shared/constants')
 const { Problem, check, validId } = require('../shared/validation')
 
-function createBudget({ sql, clock, smsEnabled, usSms }) {
+function createBudget({ sql, clock, smsEnabled, usSms, lines }) {
   const { one, run } = sql
   function totals() {
     const row = one(
@@ -24,7 +24,7 @@ function createBudget({ sql, clock, smsEnabled, usSms }) {
     )
     return { ...row, stopped: !!one('SELECT 1 FROM safe WHERE k=1') }
   }
-  function reserve({ job, kind, ref, ph, ip, limits, num, channel, test = false }) {
+  function reserve({ job, kind, ref, ph, ip, limits, num, channel, test = false, signup = false }) {
     validateLimits(limits)
     valid(ref)
     check(validId(job) && Object.hasOwn(RESERVED, kind))
@@ -40,6 +40,7 @@ function createBudget({ sql, clock, smsEnabled, usSms }) {
       'The shared phone budget is fully reserved. Discord reminders still work.',
       429,
     )
+    if (signup) check(kind === 'sms' && !test && channel === 'sms')
     const ceiling = { verify: limits.allVerify, sms: limits.allSms, call: limits.allCall }[kind]
     const usage = one(
       'SELECT count(*) n,coalesce(sum(ref=? OR ph=?),0) AS personal,coalesce(sum(ip=?),0) AS network,max(CASE WHEN ref=? OR ph=? THEN at END) AS last FROM spend WHERE kind=? AND at>?',
@@ -58,8 +59,20 @@ function createBudget({ sql, clock, smsEnabled, usSms }) {
       'Daily phone limit reached. You can still use Discord.',
       429,
     )
+    // An enrollment counts toward both text ceilings. It must not suppress
+    // the user's very first reminder, or let someone spam new confirmations.
+    if (kind === 'sms') {
+      usage.last = one(
+        `SELECT max(at) last FROM spend s LEFT JOIN confirmations c USING(job)
+         WHERE s.kind='sms' AND (ref=? OR ph=?) AND (c.job IS NOT NULL)=?`,
+        ref,
+        ph,
+        +signup,
+      ).last
+    }
     if (usage.last != null) {
-      const interval = kind === 'call' ? HOUR : kind === 'verify' ? VERIFY_RETRY_MS : 2 * MIN
+      const interval =
+        kind === 'call' ? HOUR : kind === 'verify' ? VERIFY_RETRY_MS : signup ? 10 * MIN : 2 * MIN
       const remaining = interval - (now - usage.last)
       if (remaining > 0)
         throw new Problem(
@@ -82,6 +95,8 @@ function createBudget({ sql, clock, smsEnabled, usSms }) {
       held,
     )
     run('INSERT INTO delivery_details(job,channel,sample) VALUES (?,?,?)', job, channel, +test)
+    if (signup) run('INSERT INTO confirmations(job) VALUES (?)', job)
+    return channel === 'voice' ? lines.claim(job) : null
   }
   return { reserve, totals }
 }

@@ -280,3 +280,46 @@ test('a retried web save can schedule only one important call, and rejected save
   assert.equal(p.list(uid).length, 2)
   assert.equal(p.one("SELECT count(*) n FROM queue WHERE kind='call'").n, 2)
 })
+
+test('the authenticated text signup route pins the account and disallows SMS OTP or automatic enrollment', async (t) => {
+  const { p, req, login, tel, uid } = await rig(t)
+  const h = await login()
+  await req('/api/preferences', 'POST', { zone: 'America/Toronto' }, h)
+  const choice = { enabled: true, confirm: true, policy: 'bellmark-sms-v1' }
+  const route = '/api/phone/texts'
+  const enroll = (data, headers = h) => req(route, 'POST', data, headers)
+  const invoked = []
+  tel.texts = async (payload) => {
+    invoked.push(payload)
+    return { sms: payload.enabled }
+  }
+  assert.equal((await enroll(choice)).code, 409)
+  const limits = { ...p.policy().limits, sms: 3, allSms: 12 }
+  p.setLimits({ rev: p.policy().rev, limits }, 'remind')
+  assert.equal((await enroll({ ...choice, ref: id(32) })).code, 400)
+  assert.equal((await enroll({ ...choice, number: '+14165550111' })).code, 400)
+  assert.equal((await enroll({ ...choice, confirm: false })).code, 409)
+  assert.equal((await enroll({ ...choice, policy: 'other' })).code, 409)
+  assert.equal((await enroll(choice, { ...h, 'X-Bellmark-CSRF': 'wrong' })).code, 403)
+  assert.equal(
+    (await req('/api/phone/choices', 'POST', { calls: true, confirm: true, sms: true }, h)).code,
+    409,
+  )
+  assert.equal(
+    (
+      await req(
+        '/api/phone/code',
+        'POST',
+        { number: '+14165550111', confirm: true, channel: 'sms' },
+        h,
+      )
+    ).code,
+    409,
+  )
+  assert.equal(invoked.length, 0)
+  assert.equal((await enroll(choice)).code, 200)
+  assert.deepEqual(invoked[0], { ref: p.phoneRef(uid), limits, zone: 'America/Toronto', ...choice })
+  p.setLimits({ rev: p.policy().rev, limits: { ...limits, phone: 0 } }, 'monitor')
+  assert.equal((await enroll({ enabled: false })).code, 200)
+  assert.deepEqual(invoked[1], { ref: p.phoneRef(uid), enabled: false })
+})

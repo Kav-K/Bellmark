@@ -4,12 +4,12 @@
 
 const { setTimeout: later } = require('node:timers/promises')
 function scheduler(planner, discord, phone) {
-  let active = false,
-    sweeping = false,
+  const active = new Set()
+  let sweeping = false,
     stopping = false
-  async function processNext() {
+  async function processNext(lane) {
     if (stopping) return false
-    const job = planner.claimJob(discord.status().connected)
+    const job = planner.claimJob(discord.status().connected, lane)
     if (!job) return false
     try {
       let state = 'off'
@@ -34,18 +34,24 @@ function scheduler(planner, discord, phone) {
     }
     return true
   }
-  async function tick() {
-    if (active || stopping) return
-    active = true
-    try {
-      planner.advance()
-      const worker = async () => {
-        for (let i = 0; i < 12; i++) if (!(await processNext())) break
-      }
-      await Promise.all([worker(), worker(), worker(), worker()])
-    } finally {
-      active = false
+  async function drain(lane, workers) {
+    if (active.has(lane)) return
+    active.add(lane)
+    const worker = async () => {
+      for (let i = 0; i < 12; i++) if (!(await processNext(lane))) break
     }
+    try {
+      await Promise.all(Array.from({ length: workers }, worker))
+    } finally {
+      active.delete(lane)
+    }
+  }
+  async function tick() {
+    if (stopping) return
+    planner.advance()
+    // Keep one FIFO dispatcher per paid channel. The broker owns call
+    // capacity, so a call can be ringing while another line starts.
+    await Promise.all([drain('dm', 4), drain('call', 1), drain('sms', 1)])
   }
   async function sweep() {
     if (sweeping || stopping) return
@@ -72,7 +78,7 @@ function scheduler(planner, discord, phone) {
     sweep,
     stop: async () => {
       stopping = true
-      for (let i = 0; i < 100 && (active || sweeping); i++) await later(100)
+      for (let i = 0; i < 100 && (active.size || sweeping); i++) await later(100)
     },
   }
 }

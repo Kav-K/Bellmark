@@ -208,7 +208,7 @@ test('the public verifier requires a successful rebuild and live comparison for 
   }
 })
 
-test('public text preview matches the disabled Settings form and never opts in a caller', () => {
+test('public SMS preview matches the separate unchecked opt-in and never enrolls a caller', () => {
   const read = (f) =>
     fs
       .readFileSync(path.join(webRoot, f + '.html'), 'utf8')
@@ -219,8 +219,11 @@ test('public text preview matches the disabled Settings form and never opts in a
   const terms = read('terms'),
     page = read('calendar'),
     privacy = read('privacy')
-  const form = page.match(/<div class="sms-example".*?<\/div>/)[0]
-  assert.ok(terms.includes(form))
+  const form = page.match(/<form id="text-form".*?<\/form>/)[0]
+  const preview = terms.match(/<div class="sms-example".*?<\/div>/)[0]
+  assert.equal(form.match(/<span>(.*?)<\/span>/)[1], preview.match(/<span>(.*?)<\/span>/)[1])
+  assert.match(preview, /<input type="checkbox" disabled>/)
+  assert.match(preview, /disabled>Save text preferences/)
   assert.match(terms, /id="sms"/)
   for (const text of [
     'recurring automated Bellmark',
@@ -233,9 +236,10 @@ test('public text preview matches the disabled Settings form and never opts in a
     '/terms',
   ])
     assert.ok(form.includes(text))
-  assert.match(form, /<input type="checkbox" disabled>/)
-  assert.doesNotMatch(form, / checked|<form/)
-  assert.match(form, /disabled>Save text preferences/)
+  assert.match(form, /id="text-agree" type="checkbox" autocomplete="off" required>/)
+  assert.doesNotMatch(form, / checked/)
+  assert.match(form, />Save text preferences/)
+  assert.match(page, /id="text-off"/)
   assert.match(
     privacy,
     /We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes/,
@@ -270,6 +274,33 @@ test('phone controls separate verification, an immediate test and opt-in for imp
   assert.ok(get('per-phone').hidden)
   run('data.limits.phone=0;drawPrefs()')
   assert.ok(get('test-call').disabled)
+})
+
+test('text signup and ordinary reminders work independently of calls and support an immediate opt-out', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={preferences:{zone:'America/Toronto',installed:true,enabled:true},limits:{phone:1,call:3,verify:2,sms:3},phone:{verified:true,until:Date.parse('2027-02-01T00:00Z'),smsAvailable:true,sms:false,calls:false,recent:[]}}; drawPrefs()",
+  )
+  assert.equal(get('text-form').hidden, false)
+  assert.equal(get('text-agree').checked, false)
+  assert.equal(get('text-off').hidden, true)
+  run(
+    "data.phone.sms=true;data.phone.recent=[{kind:'sms',signup:true,status:'delivered',at:Date.now()}];drawPrefs()",
+  )
+  assert.match(get('phone-receipt').textContent, /Text signup · delivered/)
+  assert.equal(get('text-form').hidden, true)
+  assert.equal(get('text-off').hidden, false)
+  get('use-phone').checked = true
+  run("working={previewDue:Date.parse('2027-01-04T17:00Z')};showPhoneOption()")
+  assert.equal(get('per-phone').hidden, false)
+  assert.match(get('planned-text').textContent, /Text at/)
+  assert.match(run("textPlan(Date.parse('2027-01-04T12:59Z'),true)"), /quiet hours/)
+  get('use-phone').checked = false
+  run('showPhoneOption()')
+  assert.match(get('planned-text').textContent, /Discord only/)
+  run('data.limits.phone=0;drawPrefs()')
+  assert.equal(get('text-off').hidden, false)
+  assert.equal(get('text-form').hidden, true)
 })
 
 test('a fresh challenge shows a short retry countdown', () => {
@@ -312,7 +343,7 @@ test('call preview explains quiet hours, expiry, opt-in and test-call allowance'
   assert.equal(get('call-slot').hidden, true)
   run("data.limits.call=1;data.phone.recent[0].at=Date.parse('2027-01-03T14:23:24Z')")
   assert.match(run('firstCallMinute()'), /9:24 AM EST/)
-  assert.match(plan('2027-01-04T14:23Z'), /Discord only/)
+  assert.match(plan('2027-01-04T14:23Z'), /No call/)
   assert.match(plan('2027-01-04T14:24Z'), /^Call at/)
 })
 

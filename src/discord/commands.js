@@ -34,7 +34,10 @@ const commands = [
         'escalate',
         'Follow up if still unacknowledged. Defaults to on for important reminders.',
       ),
-      boolOpt('phone', 'Allow a call if important and enabled on your verified number'),
+      boolOpt(
+        'phone',
+        'Allow your optional reminder texts and, if important, calls. Choose false for Discord only.',
+      ),
       zoneOption,
     ],
   },

@@ -115,6 +115,7 @@ function phoneClient() {
     sample: (data) => ask('sample', data),
     verify: (data) => ask('verify', data),
     consent: (data) => ask('consent', data),
+    texts: (data) => ask('texts', data),
     remove: (ref) => ask('remove', { ref }),
     measurement: () => ask('measurement', {}),
     summary: () => ask('summary', {}),

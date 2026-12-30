@@ -7,11 +7,33 @@ function showPhoneOption() {
     data.phone.verified &&
     data?.limits?.phone &&
     data.limits.call
-  visible('per-phone', !!enabled)
+  const texts = !!(
+    !working?.nap &&
+    data?.phone?.verified &&
+    data.phone.sms &&
+    data.limits.phone &&
+    data.limits.sms
+  )
+  visible('per-phone', !!enabled || texts)
+  txt(
+    'phone-option-label',
+    texts
+      ? enabled
+        ? 'Text me when due and call if unacknowledged'
+        : 'Text me when due'
+      : 'Call my verified number if still unacknowledged',
+  )
+  visible('planned-text', texts)
+  txt('planned-text', texts ? textPlan(working?.previewDue, $('use-phone').checked) : '')
   visible('planned-call', important)
   const due = working?.previewDue
   const at = due ? due + (data?.preferences?.callDelay ?? 5) * 60000 : null
-  txt('planned-call', important && data ? callPlan(at, !enabled || $('use-phone').checked) : '')
+  txt(
+    'planned-call',
+    important && data && (!texts || (enabled && $('use-phone').checked))
+      ? callPlan(at, !enabled || $('use-phone').checked)
+      : '',
+  )
 }
 $('use-phone').onchange = showPhoneOption
 let queuedDraft = null,

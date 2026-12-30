@@ -3,7 +3,7 @@
 // Create, change and advance a reminder. Write its version and delivery jobs in the same transaction.
 
 const { sourceUrl } = require('../discord/links')
-const { SMS_ENABLED } = require('./limits')
+const { textAllowed } = require('./limits')
 const { nextAfter, options, parseWhen, snoozeTime } = require('./time')
 const { DAY, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
@@ -113,7 +113,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim }
       put('again2', 15)
     }
     if (reminder.phone) {
-      if (SMS_ENABLED) put('sms', 0)
+      if (textAllowed(policy().limits)) put('sms', 0)
       if (reminder.important) put('call', member(reminder.uid).callDelay)
     }
     return project(read(reminder.uid, reminder.id))

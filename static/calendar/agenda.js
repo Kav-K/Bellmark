@@ -142,7 +142,19 @@ function draw() {
     if (m.important && m.state.call === 'waiting' && m.callAt && m.callAt > Date.now()) {
       notices.push(callPlan(m.callAt, m.phone))
     }
+    if (
+      m.state.sms === 'waiting' &&
+      data.phone?.sms &&
+      data.limits?.phone &&
+      data.limits?.sms &&
+      m.due > Date.now()
+    )
+      notices.push(textPlan(m.due, m.phone))
+    if (data.phone?.calls && m.state.call === 'waiting' && m.callAt && m.callAt <= Date.now())
+      notices.push('Call queued. Mark done to stop it.')
+    if (data.phone?.calls && m.state.call === 'working') notices.push('Requesting call')
     if (m.state.call === 'sent') notices.push('Call placed')
+    if (m.state.sms === 'sent') notices.push('Text sent')
     for (const [field, name] of [
       ['dm', 'DM'],
       ['sms', 'Text'],
