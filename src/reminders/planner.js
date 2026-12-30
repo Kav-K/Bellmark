@@ -24,7 +24,7 @@ function planner(file, key, clock = Date.now) {
   const controls = createPolicy({ sql, v: storage, clock })
   const { inc, claim, hit, policy } = controls
   const drafts = createDrafts({ sql, v: storage, clock, get })
-  const items = createItems({ sql, v: storage, clock, member, hit, inc, policy })
+  const items = createItems({ sql, v: storage, clock, member, hit, inc, policy, claim })
   const retention = createRetention({ sql, clock, inc, get, claim })
   const queue = createQueue({
     sql,

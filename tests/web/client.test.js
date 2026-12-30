@@ -310,6 +310,10 @@ test('call preview explains quiet hours, expiry, opt-in and test-call allowance'
   run('data.phone.recent[0].at -= 2*phoneHour; data.limits.call=2; updateCallSlot()')
   assert.equal(get('test-call').disabled, false)
   assert.equal(get('call-slot').hidden, true)
+  run("data.limits.call=1;data.phone.recent[0].at=Date.parse('2027-01-03T14:23:24Z')")
+  assert.match(run('firstCallMinute()'), /9:24 AM EST/)
+  assert.match(plan('2027-01-04T14:23Z'), /Discord only/)
+  assert.match(plan('2027-01-04T14:24Z'), /^Call at/)
 })
 
 test('returning from Settings reloads Discord changes without overwriting a draft', async () => {
@@ -336,7 +340,10 @@ test('a delay preview moves with the clock without fetching, then stops for cale
   deliver(0)
   await p
   const now = Date.parse('2026-12-30T10:04:10Z')
+  const announcement = get('time-announcement').textContent
+  assert.match(announcement, /If saved now/)
   run('tickPreview(' + now + ')')
+  assert.equal(get('time-announcement').textContent, announcement)
   assert.match(get('preview').textContent, /If saved now.*5:05:40 AM EST/)
   run('tickPreview(' + (now + 90000) + ')')
   assert.equal(run('working.previewDue'), now + 180000)
@@ -348,4 +355,26 @@ test('a delay preview moves with the clock without fetching, then stops for cale
   run('tickPreview(' + now + ')')
   assert.equal(get('preview').textContent, label)
   assert.match(label, /9:00 AM EST/)
+})
+
+test('a disconnected calendar save reuses the form identifier on retry', async () => {
+  const { get, run, input, deliver } = editor()
+  const p = input('in 10 minutes')
+  deliver(0)
+  await p
+  get('note').value = 'check the minutes'
+  run('fn=>{globalThis.btoa=fn}')(btoa)
+  const keys = []
+  run('fn=>{api=fn}')(async (route, body) => {
+    assert.equal(route, 'create')
+    keys.push(body.once)
+    throw new Error('connection lost')
+  })
+  run('let saved; run=(_,fn)=>{saved=fn()}')
+  for (let i = 0; i < 2; i++) {
+    get('form').onsubmit({ preventDefault() {}, submitter: get('save') })
+    await assert.rejects(run('saved'), /connection lost/)
+  }
+  assert.match(keys[0], /^[A-Za-z0-9_-]{22}$/)
+  assert.equal(keys[0], keys[1])
 })

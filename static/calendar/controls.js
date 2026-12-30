@@ -3,7 +3,10 @@
 const $ = (id) => document.getElementById(id)
 const on = (id, callback) => $(id).addEventListener('click', callback)
 const visible = (id, yes) => ($(id).hidden = !yes)
-const txt = (id, s) => ($(id).textContent = s)
+const txt = (id, s) => {
+  const el = $(id)
+  if (el.textContent !== s) el.textContent = s
+}
 const node = (tag, cls, content) => {
   const el = document.createElement(tag)
   if (cls) el.className = cls
@@ -61,6 +64,9 @@ function parts(ms) {
       .map((x) => [x.type, x.value]),
   )
   return { day: d.year + '-' + d.month + '-' + d.day, time: d.hour + ':' + d.minute }
+}
+function showSeconds(at) {
+  return Math.abs(at - Date.now()) < 120000 && new Date(at).getUTCSeconds() !== 0
 }
 function dateTitle(day) {
   return format(

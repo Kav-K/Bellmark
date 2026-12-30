@@ -1306,6 +1306,14 @@ dialog h2 {
 #alert-options {
   gap: 10px;
 }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  overflow: hidden;
+}
 #preview {
   font-size: 0.9rem;
   background: #e6f0df;

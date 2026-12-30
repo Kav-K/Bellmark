@@ -86,7 +86,15 @@ function draw() {
     const el = node('article', 'item' + (m.important ? ' important' : ''))
     const tag = node('div', 'item-time'),
       due = m.due < Date.now()
-    const tm = node('time', '', format(m.due, { hour: 'numeric', minute: '2-digit' }))
+    const tm = node(
+      'time',
+      '',
+      format(m.due, {
+        hour: 'numeric',
+        minute: '2-digit',
+        ...(showSeconds(m.due) ? { second: '2-digit' } : {}),
+      }),
+    )
     tm.dateTime = new Date(m.due).toISOString()
     tag.append(
       tm,

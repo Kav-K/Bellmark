@@ -9,6 +9,10 @@ function nextPersonalCall() {
   const limit = data.limits.call
   return Math.max(used[0] + phoneHour, used.length >= limit ? used[limit - 1] + 24 * phoneHour : 0)
 }
+// The date picker uses whole minutes. Never suggest a minute that's still blocked.
+function firstCallMinute() {
+  return callTime(Math.ceil(nextPersonalCall() / 60000) * 60000)
+}
 function callTime(at, zone = tz()) {
   return format(
     at,
@@ -37,9 +41,7 @@ function callPlan(at, allowed = true) {
   if (at >= phone.until)
     return 'This reminder falls after phone verification expires. Renew your number in Settings first.'
   if (at < nextPersonalCall())
-    return (
-      'Discord only at this time. Your next call slot opens ' + callTime(nextPersonalCall()) + '.'
-    )
+    return 'Discord only at this time. Choose ' + firstCallMinute() + ' or later for a call.'
   const zone = phone.zone || tz()
   if (!phone.urgent) {
     const dateParts = new Intl.DateTimeFormat('en-US', {
@@ -66,9 +68,9 @@ function updateCallSlot() {
   $('test-call').disabled = !available || wait > 0
   const hint =
     available && wait > 0
-      ? 'Next call slot opens ' +
-        callTime(nextPersonalCall()) +
-        '. Test calls count toward your daily limit.'
+      ? 'You can schedule another call for ' +
+        firstCallMinute() +
+        ' or later. Test calls count toward your daily limit.'
       : ''
   txt('call-slot', hint)
   visible('call-slot', !!hint)

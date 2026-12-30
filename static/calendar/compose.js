@@ -63,6 +63,7 @@ function preview() {
     rule = form.rule
   form.previewDue = null
   form.delayMs = null
+  txt('time-announcement', '')
   showPhoneOption()
   clearTimeout(previewTimer)
   visible('form-error', false)
@@ -89,9 +90,14 @@ function preview() {
       form.delayMs = t.delayMs
       if (form.delayMs) tickPreview()
       else txt('preview', t.label + form.suffix)
+      // Announce the result of typing, not every second on the ticking clock.
+      txt('time-announcement', $('preview').textContent)
       return t
     } catch (e) {
-      if (previewID === n) txt('preview', e.message)
+      if (previewID === n) {
+        txt('preview', e.message)
+        txt('time-announcement', e.message)
+      }
       return null
     }
   }
@@ -252,7 +258,7 @@ submit('form', async () => {
         action: nap ? 'snooze' : 'edit',
         ...input,
       })
-    : await api('create', { draft: token, input, once: once() })
+    : await api('create', { draft: token, input, once: (working.once ??= once()) })
   $('compose').close()
   resetFinder()
   chosen = ''
@@ -261,6 +267,9 @@ submit('form', async () => {
   await refresh()
   flash(
     (nap ? 'Snoozed until ' : item ? 'Moved to ' : 'Scheduled for ') +
-      format(result.item.due, { dateStyle: 'medium', timeStyle: 'short' }),
+      format(result.item.due, {
+        dateStyle: 'medium',
+        timeStyle: showSeconds(result.item.due) ? 'medium' : 'short',
+      }),
   )
 })

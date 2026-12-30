@@ -9,7 +9,7 @@ const { DAY, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
 const { bool, check, dict, text, validId } = require('../shared/validation')
 
-function createItems({ sql, clock, v: storage, member, policy, hit, inc }) {
+function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim }) {
   const { one, all, run, tx } = sql
   function read(uid, rid, version) {
     const reminder = validId(rid) && one('SELECT * FROM reminders WHERE id=? AND uid=?', rid, uid)
@@ -118,7 +118,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc }) {
     }
     return project(read(reminder.uid, reminder.id))
   }
-  function create(uid, input, src = null) {
+  function create(uid, input, src = null, submission) {
     dict(input, ['note', 'when', 'rule', 'important', 'escalate', 'phone'])
     const preferences = member(uid)
     check(
@@ -135,6 +135,21 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc }) {
       escalate = bool(input.escalate, important)
     const body = storage.seal('reminder/' + uid + '/' + key, { note, src })
     return tx(() => {
+      // A lost HTTP reply must never queue two deliveries. Claim the form and
+      // consume its optional draft in the same transaction as the new jobs.
+      if (submission) {
+        check(
+          claim('web/' + uid + '/' + submission.once),
+          'Already submitted. Refresh your list.',
+          409,
+        )
+        if (submission.draft)
+          check(
+            run('DELETE FROM drafts WHERE uid=? AND id=?', uid, submission.draft).changes,
+            'That form expired. Reopen the message or use /reminders.',
+            404,
+          )
+      }
       const limits = policy().limits
       check(
         one('SELECT count(*) n FROM reminders WHERE uid=?', uid).n < limits.active,

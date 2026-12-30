@@ -253,3 +253,30 @@ test('an account purge during a slow calendar read prevents a late private respo
   assert.equal(result.code, 401)
   assert.doesNotMatch(result.body, /never return|0123|csrf|items/)
 })
+
+test('a retried web save can schedule only one important call, and rejected saves leave the form usable', async (t) => {
+  const { p, req, login, uid } = await rig(t)
+  const h = await login()
+  const post = (route, body) => req('/api/' + route, 'POST', body, h)
+  await post('preferences', { zone: 'Toronto' })
+  const once = id(),
+    input = { note: 'check the gate', when: 'in 10m', important: true }
+  const draft = p.draft(uid, { input })
+  assert.equal(
+    (await post('create', { once, input: { ...input, when: 'bad time' }, draft })).code,
+    400,
+  )
+  assert.equal((await post('create', { once, input, draft })).code, 200)
+  assert.equal((await post('create', { once, input, draft })).code, 404)
+  assert.equal((await post('create', { once, input })).code, 409)
+  assert.equal(p.list(uid).length, 1)
+  assert.equal(p.one("SELECT count(*) n FROM queue WHERE kind='call'").n, 1)
+  const next = id()
+  const results = await Promise.all([
+    post('create', { once: next, input }),
+    post('create', { once: next, input }),
+  ])
+  assert.deepEqual(results.map((x) => x.code).sort(), [200, 409])
+  assert.equal(p.list(uid).length, 2)
+  assert.equal(p.one("SELECT count(*) n FROM queue WHERE kind='call'").n, 2)
+})

@@ -39,17 +39,12 @@ function calendarAction({ p: planner, r: route, req, uid, body, res, rate }) {
     dict(body, ['draft', 'input', 'once'])
     check(validId(body.once), 'Refresh before saving.')
     const draft = body.draft ? planner.readDraft(uid, body.draft) : null
-    check(
-      planner.claim('web/' + uid + '/' + body.once),
-      'Already submitted. Refresh your list.',
-      409,
-    )
+    // Edits and snoozes already consume a reminder version and its drafts.
     let item
     if (draft?.edit) item = planner.change(uid, { ...body.input, ...draft.edit, action: 'edit' })
     else if (draft?.nap)
       item = planner.change(uid, { ...draft.nap, action: 'snooze', when: body.input?.when })
-    else item = planner.create(uid, body.input, draft?.src)
-    if (draft) planner.run('DELETE FROM drafts WHERE uid=? AND id=?', uid, body.draft)
+    else item = planner.create(uid, body.input, draft?.src, { once: body.once, draft: body.draft })
     return json(res, 200, { item })
   }
   if (route === '/api/change') return json(res, 200, { item: planner.change(uid, body) })
