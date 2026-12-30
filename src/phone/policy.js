@@ -6,7 +6,7 @@ const { check } = require('../shared/validation')
 
 const phoneNumber = require('libphonenumber-js/max')
 const MAX = 10000000,
-  CONSENT = '2026-12-30.c'
+  CONSENT = '2026-12-30.d'
 const TEXT_CONSENT = 'bellmark-sms-v1'
 const DETAIL_CONSENT = 'bellmark-details-v1'
 const VERIFY_RETRY_MS = 15_000

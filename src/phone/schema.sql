@@ -125,3 +125,16 @@ CREATE TABLE IF NOT EXISTS text_formats (
   granted INTEGER NOT NULL,
   policy TEXT NOT NULL
 );
+
+-- Busy-line patience belongs to this enrollment and is off by default.
+CREATE TABLE IF NOT EXISTS extended_call_wait (
+  ref TEXT PRIMARY KEY REFERENCES people(ref) ON DELETE CASCADE,
+  granted INTEGER NOT NULL
+);
+
+-- Aggregate evidence of continuous line pressure. No contact or job IDs.
+CREATE TABLE IF NOT EXISTS voice_backlog (
+  k INTEGER PRIMARY KEY CHECK (k=1),
+  started INTEGER NOT NULL,
+  observed INTEGER NOT NULL
+);

@@ -84,10 +84,9 @@ test('a second recipient bypasses one recipient’s spacing. Deferred messages s
   const last = x.texts().at(-1)
   assert.match(last.form.Body, /second/)
   assert.equal(last.at, start + 2 * MIN)
-  assert.equal(x.b.summary().committed, held + smsParts(last.form.Body) * 50000)
-  await x.poll(3 * MIN)
+  assert.equal(x.b.summary().committed, held + smsParts(last.form.Body) * 50000 + 60000)
   assert.equal(x.voice().length, 3)
-  assert.equal(x.voice().at(-1).at, start + 5 * MIN)
+  assert.equal(x.voice().at(-1).at, start + 2 * MIN)
   assert.equal(x.p.summary().callQueue.waiting, 0)
   await x.poll(10 * MIN)
   assert.equal(x.voice().length, 3)
@@ -213,9 +212,9 @@ test('daily and lifetime spending warnings use holds, detect shortfalls and neve
   assert.equal(paused.rows.find((r) => r.key === 'allSms').level, 'paused')
   for (const [key, tooMuch] of Object.entries({
     call: 25,
-    allCall: 101,
+    allCall: 151,
     sms: 61,
-    allSms: 161,
+    allSms: 251,
     dayCents: 1001,
     capCents: 1001,
   })) {
@@ -294,7 +293,7 @@ test('the real broker socket distinguishes an exact safe wait from an unknown su
     await x.enroll(0)
     for (const [kind, pause] of [
       ['sms', 2 * MIN],
-      ['call', 5 * MIN],
+      ['call', 2 * MIN],
     ]) {
       assert.equal(await client.send(x.data(0, kind)), 'accepted')
       assert.deepEqual(await client.send(x.data(0, kind)), { retryAt: start + pause })
@@ -353,7 +352,8 @@ test('phased Monitor upgrades never clamp or rewrite owner choices in either sch
   assert.equal(legacy.spec.call[2], 3)
   assert.equal(legacy.spec.allSms[2], 80)
   assert.equal(legacy.expandedSpec.call[2], 24)
-  assert.equal(legacy.expandedSpec.allSms[2], 160)
+  assert.equal(legacy.expandedSpec.allSms[2], 250)
+  assert.equal(legacy.expandedSpec.allCall[2], 150)
   assert.deepEqual(before, x.p.summary())
   assert.deepEqual(legacy.limits, before.limits)
   for (const [key, larger] of Object.entries(limits)) {

@@ -64,6 +64,7 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     log,
     dispatch,
     permission: texts.permission,
+    lines,
   })
   return {
     db,

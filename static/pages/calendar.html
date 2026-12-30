@@ -245,9 +245,16 @@
                   </label>
                   <p class="fine">
                     Regular calling hours are 9 AM to 9 PM on weekdays and 10 AM to 6 PM on
-                    weekends. Calls are at least five minutes apart and can queue for up to 25
-                    minutes. Select Done before it starts to cancel it.
+                    weekends. Calls are at least two minutes apart. We’ll wait up to 25 minutes for
+                    a line. Select Done before a call starts to cancel it.
                   </p>
+                  <label class="checkbox" id="extended-wait-row" hidden>
+                    <input type="checkbox" id="extended-wait" autocomplete="off" />
+                    <span>
+                      If both lines stay busy, keep my place for up to 75 minutes total. My calling
+                      hours still apply.
+                    </span>
+                  </label>
                   <label class="checkbox" id="urgent-row">
                     <input type="checkbox" id="urgent" />
                     I also want calls for important reminders during quiet hours.

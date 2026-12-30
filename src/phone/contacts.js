@@ -27,6 +27,7 @@ function createContacts({ sql, clock, v: storage, smsEnabled, usSms, detailsEnab
     check(!bool(info.sms), 'Use the separate text agreement.', 409)
     const calls = bool(info.calls),
       urgent = bool(info.urgent) && calls,
+      extended = bool(info.extendedWait) && calls,
       timeZone = zone(info.zone)
     check(
       !one('SELECT 1 FROM suppressed WHERE ph=?', current.ph),
@@ -43,7 +44,13 @@ function createContacts({ sql, clock, v: storage, smsEnabled, usSms, detailsEnab
       ref,
     )
     run('UPDATE text_signups SET zone=? WHERE ref=?', timeZone, ref)
-    log(ref, current.ph, 'voice:' + Number(calls) + Number(urgent))
+    if (extended) run('INSERT OR REPLACE INTO extended_call_wait VALUES (?,?)', ref, clock())
+    else run('DELETE FROM extended_call_wait WHERE ref=?', ref)
+    log(
+      ref,
+      current.ph,
+      'voice:' + Number(calls) + Number(urgent) + ':extended:' + Number(extended),
+    )
     return profile(ref)
   }
   function profile(ref) {
@@ -86,6 +93,7 @@ function createContacts({ sql, clock, v: storage, smsEnabled, usSms, detailsEnab
       smsStopped: !!one('SELECT 1 FROM text_stops WHERE ph=?', person.ph),
       calls: !!person.calls,
       urgent: !!person.urgent,
+      extendedWait: !!person.calls && !!one('SELECT 1 FROM extended_call_wait WHERE ref=?', ref),
       zone: person.zone,
       until: person.until,
       pending: code?.expires || null,

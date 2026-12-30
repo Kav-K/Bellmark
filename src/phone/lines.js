@@ -2,7 +2,7 @@
 
 // One broker controls *all* voice starts, including verification and test
 // calls. Slot leases and the per-account start clock survive process restarts.
-const { MIN } = require('../shared/constants')
+const { MIN, PHONE_FRESH, CALL_WINDOW } = require('../shared/constants')
 const { check, Problem } = require('../shared/validation')
 
 const PACE = 1000
@@ -38,6 +38,30 @@ function createLines({ sql, clock, count }) {
       return slot
     }
     throw new LinesBusy()
+  }
+  // The failed claim has rolled back. Sample contention at most once
+  // every 15s. A gap of more than two minutes ends the busy period.
+  function noteBusy() {
+    const now = clock()
+    if (occupied().size < count) return
+    run(
+      `INSERT INTO voice_backlog VALUES (1,?,?)
+       ON CONFLICT(k) DO UPDATE SET
+         started=CASE WHEN observed<? THEN excluded.started ELSE started END,
+         observed=excluded.observed
+       WHERE observed<=?`,
+      now,
+      now,
+      now - PHONE_FRESH,
+      now - 15000,
+    )
+  }
+  function busySinceDeadline(at) {
+    return !!one(
+      'SELECT 1 FROM voice_backlog WHERE k=1 AND started<=? AND observed>=?',
+      at + CALL_WINDOW,
+      clock() - PHONE_FRESH,
+    )
   }
   function refused(job) {
     // Only for documented, explicit create rejections with no carrier SID.
@@ -80,6 +104,6 @@ function createLines({ sql, clock, count }) {
       backingOff: !!one('SELECT 1 FROM voice_gate WHERE refusals>0 AND next_start>?', clock()),
     }
   }
-  return { claim, refused, receipt, due, status }
+  return { claim, refused, receipt, due, status, noteBusy, busySinceDeadline }
 }
 module.exports = { createLines, LinesBusy }

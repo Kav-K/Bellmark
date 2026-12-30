@@ -5,13 +5,13 @@
 const { valid } = require('./policy')
 const { detailedText, smsParts } = require('./content')
 const { DT } = require('../reminders/time')
-const { CALL_WINDOW, SMS_WINDOW, PHONE_FRESH } = require('../shared/constants')
+const { CALL_WINDOW, BUSY_CALL_WINDOW, SMS_WINDOW, PHONE_FRESH } = require('../shared/constants')
 const { Spacing } = require('./budget')
 const { LinesBusy } = require('./lines')
 const { id } = require('../shared/crypto')
 const { Problem, check, validId } = require('../shared/validation')
 
-function createDelivery({ sql, v: storage, clock, reserve, log, dispatch, permission }) {
+function createDelivery({ sql, v: storage, clock, reserve, log, dispatch, permission, lines }) {
   const { one, tx } = sql
   function send(data) {
     return deliver(data, false)
@@ -24,11 +24,21 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch, permis
     valid(ref)
     check(validId(job) && ['sms', 'call'].includes(kind) && Number.isSafeInteger(at))
     const now = clock()
-    const window = test ? PHONE_FRESH : kind === 'call' ? CALL_WINDOW : SMS_WINDOW
+    const window = test ? PHONE_FRESH : kind === 'call' ? BUSY_CALL_WINDOW : SMS_WINDOW
     if (at > now + 3000 || at < now - window) return { state: 'missed' }
     let phone
     try {
       phone = tx(() => {
+        // A late start requires a current grant predating this reminder
+        // and actual line pressure that began before the ordinary cutoff.
+        // A stale admission after downtime does not qualify.
+        if (
+          kind === 'call' &&
+          now - at > CALL_WINDOW &&
+          (!lines.busySinceDeadline(at) ||
+            !one('SELECT 1 FROM extended_call_wait WHERE ref=? AND granted<=?', ref, at))
+        )
+          return { state: 'missed' }
         const user = one('SELECT * FROM people WHERE ref=? AND until>?', ref, now)
         if (!user) return { state: 'unverified' }
         const text =
@@ -76,7 +86,10 @@ function createDelivery({ sql, v: storage, clock, reserve, log, dispatch, permis
       })
     } catch (e) {
       if (!test && e instanceof Spacing) return { state: 'limit', retryAt: e.retryAt }
-      if (!test && e instanceof LinesBusy) return { state: 'line_busy' }
+      if (!test && e instanceof LinesBusy) {
+        lines.noteBusy()
+        return { state: 'line_busy' }
+      }
       if (!test && e instanceof Problem) return { state: e.status === 429 ? 'limit' : 'off' }
       throw e
     }

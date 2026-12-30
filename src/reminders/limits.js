@@ -19,8 +19,8 @@ const LIMITS = {
   sms: [0, 0, 60, 'Texts including signup per person or number / day'],
   call: [1, 0, 24, 'Important and test calls per person or number / day'],
   allVerify: [8, 0, 30, 'Verification calls across the app / day'],
-  allSms: [0, 0, 160, 'Texts including signup across the app / day'],
-  allCall: [6, 0, 100, 'Important and test calls across the app / day'],
+  allSms: [0, 0, 250, 'Texts including signup across the app / day'],
+  allCall: [6, 0, 150, 'Important and test calls across the app / day'],
   dayCents: [150, 0, 1000, 'Phone budget / rolling day (US cents)'],
   capCents: [1000, 0, 1000, 'Total phone budget (US cents)'],
 }

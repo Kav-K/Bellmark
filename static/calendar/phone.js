@@ -1,6 +1,5 @@
 // This is a preview. The broker always checks the actual limits and local time again before calling.
 const phoneHour = 60 * 60 * 1000
-const scheduledCallGap = 5 * 60000
 function nextPersonalCall(test = false) {
   const used = (data.phone?.recent || [])
     .filter((row) => row.kind === 'call')
@@ -9,7 +8,7 @@ function nextPersonalCall(test = false) {
   if (!used.length || !data.limits.call) return 0
   const limit = data.limits.call
   return Math.max(
-    used[0] + (test ? phoneHour : scheduledCallGap),
+    used[0] + (test ? phoneHour : (data.limits.callSpacingMs ?? 120000)),
     used.length >= limit ? used[limit - 1] + 24 * phoneHour : 0,
   )
 }
@@ -107,7 +106,10 @@ function callPlan(at, allowed = true) {
   return (
     (ready > at ? 'Call queued until at least ' : 'Call at ') +
     callTime(Math.max(at, ready), zone) +
-    ' if unacknowledged. Calls can queue for up to 25 minutes.'
+    ' if unacknowledged. ' +
+    (phone.extendedWait
+      ? 'You allow up to 75 minutes if the lines stay busy.'
+      : 'Calls can queue for up to 25 minutes.')
   )
 }
 let slotTimer
@@ -262,12 +264,17 @@ submit('check-form', async () => {
 })
 $('calls').onchange = () => {
   visible('urgent-row', $('calls').checked)
-  if (!$('calls').checked) $('urgent').checked = false
+  visible('extended-wait-row', $('calls').checked)
+  if (!$('calls').checked) {
+    $('urgent').checked = false
+    $('extended-wait').checked = false
+  }
 }
 submit('choices', async () => {
   await api('phone/choices', {
     calls: $('calls').checked,
     urgent: $('urgent').checked,
+    extendedWait: $('calls').checked && $('extended-wait').checked,
     confirm: true,
   })
   await refresh(true)

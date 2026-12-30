@@ -24,7 +24,7 @@ async function phoneAction({
     limits = planner.policy().limits
   if (route === '/api/phone/remove') return privateResult(await phoneClient.remove(ref))
   if (route === '/api/phone/choices') {
-    dict(body, ['sms', 'calls', 'urgent', 'confirm'])
+    dict(body, ['sms', 'calls', 'urgent', 'extendedWait', 'confirm'])
     check(!body.sms, 'Use the separate text agreement.', 409)
     return privateResult(await phoneClient.consent({ ...body, zone: preferences.zone, ref }))
   }

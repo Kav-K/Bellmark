@@ -23,6 +23,12 @@ async function rig(t) {
   }
   const tel = {
     profile: async () => ({ verified: false }),
+    consent: async (data) => {
+      assert.equal(data.extendedWait, true)
+      assert.equal(data.confirm, true)
+      assert.ok(data.ref.length === 43)
+      return { verified: true, extendedWait: true }
+    },
     request: async (data) => {
       assert.ok(data.ref.length === 43 && data.ip.length === 43)
       return { pending: now + MIN }
@@ -140,6 +146,15 @@ test('OAuth exchange is bound to browser, scope and verifier. Mutations reject w
       403,
     )
   assert.equal((await req('/api/preferences', 'POST', { zone: 'UTC' }, h)).code, 200)
+  assert.equal((await req('/api/me', 'GET', undefined, h)).obj().limits.callSpacingMs, 120000)
+  const voicePrefs = { calls: true, confirm: true, extendedWait: true }
+  const choices = '/api/phone/choices'
+  assert.equal(
+    (await req(choices, 'POST', voicePrefs, { ...h, 'X-Bellmark-CSRF': 'wrong' })).code,
+    403,
+  )
+  assert.equal((await req(choices, 'POST', { ...voicePrefs, ref: id(32) }, h)).code, 400)
+  assert.equal((await req(choices, 'POST', voicePrefs, h)).code, 200)
   assert.equal(
     (
       await req(

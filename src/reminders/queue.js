@@ -3,12 +3,21 @@
 // Lease only the current version. After a crash a paid call is uncertain and must never be replayed.
 
 const { textAllowed } = require('./limits')
-const { DAY, MIN, CALL_WINDOW, SMS_WINDOW, PHONE_FRESH } = require('../shared/constants')
+const {
+  DAY,
+  MIN,
+  CALL_WINDOW,
+  BUSY_CALL_WINDOW,
+  SMS_WINDOW,
+  PHONE_FRESH,
+} = require('../shared/constants')
 const { check } = require('../shared/validation')
 
 function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
   const { one, all, run, tx } = sql
-  const paidWindow = (kind) => (kind === 'call' ? CALL_WINDOW : SMS_WINDOW)
+  // The broker alone knows who chose the longer line wait. It checks
+  // both that choice and actual line pressure before every late dispatch.
+  const paidWindow = (kind) => (kind === 'call' ? BUSY_CALL_WINDOW : SMS_WINDOW)
   const cutoff = (kind) => (kind === 'dm' ? DAY : kind.startsWith('again') ? 4 * MIN : PHONE_FRESH)
   function claimJob(canSendDM = true, lane = 'all') {
     check(['all', 'dm', 'call', 'sms'].includes(lane))
@@ -141,7 +150,8 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
     // original deadline stays fixed across restarts and repeated deferrals.
     if (job.phone && Number.isSafeInteger(state?.retryAt)) {
       const until = Math.max(state.retryAt, now + 1)
-      if (until <= job.at + paidWindow(job.kind)) {
+      // Extra time on a busy line never stretches an individual quota.
+      if (until <= job.at + (job.kind === 'call' ? CALL_WINDOW : SMS_WINDOW)) {
         tx(() => {
           run('INSERT OR REPLACE INTO recipient_wait(job,until) VALUES (?,?)', job.job, until)
           run("UPDATE queue SET state='waiting',ready=?,lease=NULL WHERE job=?", until, job.job)
@@ -155,10 +165,10 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
     // explicit carrier refusal before a call was created. Never replay a
     // timeout, a lost RPC response or a call the recipient did not answer.
     if (job.kind === 'call' && state === 'line_busy') {
-      if (now < job.at + CALL_WINDOW) {
+      if (now < job.at + BUSY_CALL_WINDOW) {
         run(
           "UPDATE queue SET state='waiting',ready=?,lease=NULL WHERE job=?",
-          Math.min(now + 1500, job.at + CALL_WINDOW),
+          Math.min(now + 1500, job.at + BUSY_CALL_WINDOW),
           job.job,
         )
         if (job.tries === 1) inc('call_waiting')

@@ -13,8 +13,10 @@ const MIN = 60000,
 // Calls and texts also have a hard deadline at the broker.
 const PHONE_FRESH = 2 * MIN
 const CALL_WINDOW = 25 * MIN
+// Extra time is for a continuous voice backlog and explicit consent only.
+const BUSY_CALL_WINDOW = 75 * MIN
 const SMS_WINDOW = 12 * MIN
-const CALL_SPACING = 5 * MIN
+const CALL_SPACING = 2 * MIN
 const SMS_SPACING = 2 * MIN
 module.exports = {
   ORIGIN,
@@ -25,6 +27,7 @@ module.exports = {
   DAY,
   PHONE_FRESH,
   CALL_WINDOW,
+  BUSY_CALL_WINDOW,
   SMS_WINDOW,
   CALL_SPACING,
   SMS_SPACING,

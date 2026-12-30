@@ -47,7 +47,7 @@ function drawPrefs() {
           l.verify +
           ' verification call' +
           (l.verify === 1 ? '' : 's') +
-          ' per 24 hours. Scheduled calls are at least five minutes apart. Tests require an hour since the last call. Shared budget applies.'
+          ' per 24 hours. Scheduled calls are at least two minutes apart. Tests require an hour since the last call. Shared budget applies.'
       : 'Phone alerts are paused by the owner.',
   )
   updateCallSlot()
@@ -60,6 +60,8 @@ function drawPrefs() {
   drawTexts()
   for (const k of ['calls', 'urgent']) $(k).checked = !!p[k]
   visible('urgent-row', !!p.calls)
+  $('extended-wait').checked = !!(p.calls && p.extendedWait)
+  visible('extended-wait-row', !!p.calls)
   txt(
     'phone-zone',
     'Phone hours use ' +

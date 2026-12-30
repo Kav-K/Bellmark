@@ -345,6 +345,19 @@ test('call preview explains quiet hours, expiry, opt-in and test-call allowance'
   assert.match(run('firstCallMinute()'), /9:24 AM EST/)
   assert.match(plan('2027-01-04T14:23Z'), /Call queued until at least/)
   assert.match(plan('2027-01-04T14:24Z'), /^Call at/)
+  run(
+    "data.limits.call=12;data.limits.callSpacingMs=120000;data.phone.recent[0].at=Date.parse('2027-01-04T14:00:00Z')",
+  )
+  assert.match(plan('2027-01-04T14:01Z'), /Call queued until at least/)
+  assert.match(plan('2027-01-04T14:02Z'), /^Call at .*25 minutes/)
+  run('data.phone.extendedWait=true;drawPrefs()')
+  assert.ok(get('extended-wait').checked)
+  assert.equal(get('extended-wait-row').hidden, false)
+  assert.match(plan('2027-01-04T14:02Z'), /^Call at .*75 minutes/)
+  get('calls').checked = false
+  get('calls').onchange()
+  assert.equal(get('extended-wait').checked, false)
+  assert.equal(get('extended-wait-row').hidden, true)
 })
 
 test('returning from Settings reloads Discord changes without overwriting a draft', async () => {

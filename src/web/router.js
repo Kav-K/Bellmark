@@ -3,7 +3,7 @@
 // Keep public routes, owner access and authenticated writes distinct. Recheck the session after asynchronous work.
 
 const { revocation } = require('../discord/events')
-const { HOUR, ORIGIN } = require('../shared/constants')
+const { HOUR, ORIGIN, CALL_SPACING } = require('../shared/constants')
 const { same } = require('../shared/crypto')
 const { json, read } = require('../shared/rpc')
 const { proof } = require('../shared/runtime')
@@ -39,6 +39,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       verify,
       sms: allSms ? sms : 0,
       call: allCall ? call : 0,
+      callSpacingMs: CALL_SPACING,
     }
   }
   async function phoneProfile(session) {

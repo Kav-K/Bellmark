@@ -2,7 +2,7 @@
 
 // One calculation for Monitor, its mobile client and the Bellmark owner page.
 // Rolling amounts are reservations, not estimates of a carrier invoice.
-const { CALL_WINDOW, SMS_WINDOW } = require('../shared/constants')
+const { CALL_WINDOW, BUSY_CALL_WINDOW, SMS_WINDOW } = require('../shared/constants')
 const categories = [
   ['capCents', 'Lifetime budget'],
   ['dayCents', '24-hour budget'],
@@ -25,6 +25,29 @@ function capacity({ limits, phone, callQueue, textQueue }) {
     else if (!limits.phone) flag('warn', 'Phone delivery is paused.', 'paused')
     else if (!phone.smsEnabled && limits.sms && limits.allSms)
       flag('critical', 'Text sender unavailable.', 'sender')
+    // Both channels draw from the same money. Show how far each would
+    // stretch on its own, using the same standard holds as the broker.
+    const remaining = Math.max(
+      0,
+      Math.min(
+        limits.dayCents * 10000 - phone.usage.dayCents.used,
+        limits.capCents * 10000 - phone.committed,
+      ),
+    )
+    const channels = {
+      allCall: {
+        cost: phone.reservations.call,
+        unit: 'standard calls',
+        enabled: limits.call,
+        queue: callQueue,
+      },
+      allSms: {
+        cost: phone.reservations.sms,
+        unit: 'one-part texts',
+        enabled: limits.sms && phone.smsEnabled,
+        queue: textQueue,
+      },
+    }
     for (const [key, label] of categories) {
       const money = key.endsWith('Cents'),
         fmt = money ? dollars : String
@@ -57,7 +80,27 @@ function capacity({ limits, phone, callQueue, textQueue }) {
                 ? 'Shared allowance used'
                 : 'Personal allowance used'
             : fmt(left) + ' left'
-      const detail = level === 'past' ? 'Reached ' + high + ' in the past 24 hours' : note
+      let detail = level === 'past' ? 'Reached ' + high + ' in the past 24 hours' : note
+      const channel = channels[key]
+      if (left && channel?.enabled && limits.phone && !phone.stopped) {
+        const funded = Math.floor(remaining / channel.cost)
+        if (funded < left)
+          detail += ' · Up to ' + funded + ' ' + channel.unit + ' if all funds go here'
+        // Waiting jobs are rechecked at dispatch and have no hold yet.
+        const waiting = channel.queue?.waiting || 0
+        if (waiting > Math.min(left, funded)) {
+          flag(
+            'critical',
+            label +
+              ' · ' +
+              waiting +
+              ' waiting, room for up to ' +
+              Math.min(left, funded) +
+              ' right now',
+            key + 'Pending',
+          )
+        }
+      }
       rows.push({
         key,
         label,
@@ -77,6 +120,31 @@ function capacity({ limits, phone, callQueue, textQueue }) {
         flag(level, label + ' · ' + suffix, key)
       }
     }
+    const awaiting = (key) => {
+      const ch = channels[key]
+      return ch.enabled && limits[key] ? (ch.queue?.waiting || 0) * ch.cost : 0
+    }
+    const calls = awaiting('allCall'),
+      texts = awaiting('allSms')
+    if (
+      limits.phone &&
+      !phone.stopped &&
+      calls &&
+      texts &&
+      calls <= remaining &&
+      texts <= remaining &&
+      calls + texts > remaining
+    ) {
+      flag(
+        'critical',
+        'Calls and texts waiting may need ' +
+          dollars(calls + texts) +
+          ' in standard holds. ' +
+          dollars(remaining) +
+          ' available now.',
+        'pendingBudget',
+      )
+    }
   }
   for (const [queue, window, label, key] of [
     [callQueue, CALL_WINDOW, 'Call', 'callQueue'],
@@ -90,9 +158,13 @@ function capacity({ limits, phone, callQueue, textQueue }) {
         label +
           ' queue · oldest wait ' +
           Math.floor(queue.oldestSeconds / 60) +
-          ' of ' +
-          window / 60000 +
-          ' minutes',
+          ' min · ' +
+          (key === 'callQueue'
+            ? CALL_WINDOW / 60000 +
+              ' min standard, ' +
+              BUSY_CALL_WINDOW / 60000 +
+              ' with longer wait'
+            : window / 60000 + ' min limit'),
         key,
       )
   }

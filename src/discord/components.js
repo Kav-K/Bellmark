@@ -158,7 +158,7 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
     lines.push(
       'With a verified number and calls enabled, I can call at ' +
         when(reminder.callAt) +
-        ' if it’s still unacknowledged. Quiet hours and limits apply. Calls can queue for up to 25 minutes.',
+        ' if it’s still unacknowledged. Quiet hours and limits apply. The usual wait limit is 25 minutes, or up to 75 if you opted in to a longer wait on busy lines.',
     )
   else if (reminder.important) lines.push('Calls are off for this reminder.')
   if (!preferences.enabled) lines.push('**Delivery paused.** Resume it in /setup.')
