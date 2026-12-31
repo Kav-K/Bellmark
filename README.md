@@ -29,6 +29,8 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 
 **Changing several reminders.** Start with `/manage request:` and describe the changes. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. The private card updates in place. Check the changed dates or settings, then choose the named action or discard it. Larger requests may need smaller groups. Create, edit, snooze, complete, cancel or find reminders. New reminders from this command use Discord only. For a single new reminder, **Edit details** on the receipt lets you allow phone alerts under your existing settings. A changed list invalidates the proposal.
 
+**Undo an edit.** Choose **Undo edit** on the private receipt, in a reminder’s details or in the calendar. You have up to five minutes, ending at the earlier of the old and new due times. The latest edit or snooze on each upcoming reminder can be reversed once. A group of edits can be undone together while every edit is still current. Done and Cancel are final.
+
 **Your morning.** Pick an hour from 5 to 11 AM in your saved time zone. One private DM lists upcoming reminders for that day when there are any. Choose **Off** to stop.
 
 **Duplicate check.** When saving a new reminder, Bellmark checks for the same message or a matching typed note within ten minutes. Keep the first reminder or deliberately schedule both. This check runs without AI.

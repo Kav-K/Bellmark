@@ -64,7 +64,7 @@ test('One private card covers consent, clarification, edit, and a dated receipt 
     packet([], 'What day and time?'),
     packet([op('edit', 1, { at: '2027-01-07T14:00' })]),
   )
-  d.p.create(d.uid, base)
+  const initial = d.p.create(d.uid, base)
   const first = await d.start()
   assert.equal(first.type, 4)
   assert.equal(first.data.flags, 64)
@@ -110,6 +110,14 @@ test('One private card covers consent, clarification, edit, and a dated receipt 
   assert.deepEqual(saved.data.embeds, [])
   assert.match(saved.data.content, /Saved.*Jan 7, 2027 · 2 PM EST/)
   assert.equal(d.p.list(d.uid)[0].version, 2)
+  const undo = option(saved, 'undo')
+  assert.ok(undo)
+  const [restored] = await d.press(undo)
+  assert.equal(restored.type, 7)
+  assert.match(restored.data.content, /Edit undone/)
+  assert.equal(option(restored, 'undo'), undefined)
+  assert.deepEqual(d.p.list(d.uid)[0], { ...initial, version: 3 })
+  assert.equal(d.sessions.length, 2)
   for (const e of d.history) {
     assert.equal(e.auth, false)
     assert.ok(!Object.hasOwn(e.body, 'finish'))

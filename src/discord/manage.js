@@ -2,7 +2,7 @@
 // A model never receives a usable identifier or a mutation API. Translate
 // display indices against a versioned list, then recheck it when applying.
 const { check, text, dict, notice } = require('../shared/validation')
-const { hash } = require('../shared/crypto')
+const { hash, id } = require('../shared/crypto')
 const { DAY } = require('../shared/constants')
 const { allowances } = require('../assistant/policy')
 const { available } = require('../assistant/access')
@@ -22,6 +22,7 @@ const {
   label,
   values,
   manageButton,
+  undoButton,
   marker,
 } = require('./components')
 
@@ -224,10 +225,13 @@ function manage(p, uid, payload, kind) {
   const state = checked(p, uid, d)
   if (act === 'mgrapply') {
     check(kind === 3 && d.step === 'review')
+    const group = d.changes.length > 1 ? { id: id(), count: d.changes.length } : null
     const saved = p.tx(() => {
       checked(p, uid, d)
       p.readDraft(uid, key, true)
-      return d.changes.map((c) => (c.isNew ? p.create(uid, c.input) : p.change(uid, c.input)))
+      return d.changes.map((c) =>
+        c.isNew ? p.create(uid, c.input) : p.change(uid, c.input, group),
+      )
     })
     const [item] = saved
     const receipt =
@@ -242,8 +246,13 @@ function manage(p, uid, payload, kind) {
             ? 'Reminder cancelled.'
             : 'Done.'
     const newReminder = saved.length === 1 && d.changes[0].isNew
+    // Never imply that a creation, completion or cancellation can be reversed.
+    const undo = group
+      ? saved.every((m, i) => m?.undoUntil && m.version > d.changes[i].input.version) &&
+        btn('Undo ' + saved.length + ' edits', 'undoBatch:' + group.id)
+      : undoButton(item)
     return response(receipt, [
-      row(newReminder && btn('Edit details', 'edit:' + marker(item)), manageButton()),
+      row(undo, newReminder && btn('Edit details', 'edit:' + marker(item)), manageButton()),
     ])
   }
   if (act === 'mgrreply') {

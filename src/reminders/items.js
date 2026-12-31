@@ -6,12 +6,14 @@ const { sourceUrl } = require('../discord/links')
 const { textAllowed } = require('./limits')
 const { stamp } = require('./interpretation')
 const { DT, nextAfter, options, parseWhen, snoozeTime } = require('./time')
+const { createUndo } = require('./undo')
 const { DAY, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
 const { bool, check, dict, text, validId } = require('../shared/validation')
 
 function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, guard }) {
   const { one, all, run, tx } = sql
+  const history = createUndo({ sql, storage, clock, guard, inc, restore })
   function read(uid, rid, version) {
     const reminder = validId(rid) && one('SELECT * FROM reminders WHERE id=? AND uid=?', rid, uid)
     check(reminder, 'That reminder has already been removed.', 404)
@@ -33,9 +35,11 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       reminder.version,
     )
     const state = Object.fromEntries(statuses.map((s) => [s.kind, s.state]))
+    const undoUntil = statuses.every((s) => s.state === 'waiting') && history.until(reminder)
     return {
       id: reminder.id,
       version: reminder.version,
+      ...(undoUntil && { undoUntil }),
       note,
       jump: sourceUrl(src),
       exact: stamp(DT(reminder.due, reminder.zone)),
@@ -56,7 +60,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       project,
     )
   }
-  function write(reminder, created = false) {
+  function write(reminder, created = false, before, group) {
     // Competing actions use an occurrence version. Old buttons never consume the next occurrence.
     const next = nextAfter(reminder, reminder.due),
       erase = reminder.rule === 'once' ? reminder.due + 7 * DAY : reminder.due + 3660 * DAY
@@ -79,6 +83,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
         erase,
       )
     else {
+      history.record(reminder, before, group)
       run('DELETE FROM queue WHERE rid=?', reminder.id)
       run(
         'UPDATE reminders SET version=?,due=?,anchor=?,zone=?,rule=?,next=?,important=?,escalate=?,phone=?,body=?,erase=? WHERE id=? AND uid=?',
@@ -182,7 +187,21 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       return item
     })
   }
-  function change(uid, input) {
+  function dropDrafts(uid, key) {
+    // A stale edit form must not keep a second copy of the replaced note.
+    for (const draft of all('SELECT id,body FROM drafts WHERE uid=?', uid)) {
+      const form = storage.open('draft/' + uid + '/' + draft.id, draft.body)
+      if (form.edit?.id === key || form.nap?.id === key)
+        run('DELETE FROM drafts WHERE uid=? AND id=?', uid, draft.id)
+    }
+  }
+  function restore(uid, key, version, fields) {
+    const current = read(uid, key, version)
+    dropDrafts(uid, key)
+    // A new occurrence version keeps both generations of old buttons stale.
+    return write({ ...current, ...fields, version: version + 1 })
+  }
+  function change(uid, input, group) {
     guard(uid)
     dict(input, [
       'id',
@@ -202,27 +221,18 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       'Choose an action on the latest reminder.',
     )
     return tx(() => {
-      const reminder = read(uid, key, version),
+      const before = read(uid, key, version),
+        reminder = { ...before },
         now = clock()
-      inc(action)
-      // A stale edit form must not keep a second copy of a completed note.
-      for (const draft of all('SELECT id,body FROM drafts WHERE uid=?', uid)) {
-        const form = storage.open('draft/' + uid + '/' + draft.id, draft.body)
-        if (form.edit?.id === key || form.nap?.id === key)
-          run('DELETE FROM drafts WHERE uid=? AND id=?', uid, draft.id)
-      }
+      dropDrafts(uid, key)
       if (action === 'cancel' || (action === 'done' && reminder.rule === 'once')) {
+        inc(action)
         run('DELETE FROM reminders WHERE id=?', key)
         run('DELETE FROM drafts WHERE uid=? AND expires<=?', uid, now)
         return null
       }
       if (action === 'done') reminder.due = nextAfter(reminder, Math.max(reminder.due, now))
       else {
-        check(
-          hit(uid, 'change', policy().limits.change),
-          'Too many changes in 24 hours. You can still complete or cancel reminders.',
-          429,
-        )
         const edit = action === 'edit'
         if (action === 'snooze') {
           reminder.due = snoozeTime(
@@ -251,8 +261,9 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
           if (edit) {
             const draft = details(reminder)
             if (input.note !== undefined) {
-              draft.note = text(input.note, 240, !!draft.src) || 'Return to this message'
-              reminder.body = storage.seal('reminder/' + uid + '/' + key, draft)
+              const note = text(input.note, 240, !!draft.src) || 'Return to this message'
+              if (note !== draft.note)
+                reminder.body = storage.seal('reminder/' + uid + '/' + key, { ...draft, note })
             }
             reminder.important = +bool(input.important, !!reminder.important)
             reminder.escalate = +bool(input.escalate, !!reminder.escalate)
@@ -260,9 +271,17 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
             check(reminder.due > now, 'Set a future time when editing a due reminder.')
           }
         }
+        // Opening and saving an unchanged form must not consume the last real edit.
+        if (Object.keys(before).every((k) => before[k] === reminder[k])) return project(before)
+        check(
+          hit(uid, 'change', policy().limits.change),
+          'Too many changes in 24 hours. You can still complete or cancel reminders.',
+          429,
+        )
       }
+      inc(action)
       reminder.version++
-      return write(reminder)
+      return write(reminder, false, action === 'done' ? null : before, group)
     })
   }
   function advance() {
@@ -289,7 +308,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       })
     }
   }
-  return { read, details, project, list, create, change, advance }
+  return { read, details, project, list, create, change, advance, undo: history.undo }
 }
 
 module.exports = { createItems }

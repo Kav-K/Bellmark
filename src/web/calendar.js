@@ -106,6 +106,11 @@ function calendarAction({ p: planner, r: route, req, uid, body, res, rate, priva
     return json(res, 200, { item })
   }
   if (route === '/api/change') return json(res, 200, { item: planner.change(uid, body) })
+  if (route === '/api/undo') {
+    dict(body, ['id', 'version'])
+    const [item] = planner.undo(uid, body)
+    return json(res, 200, { item })
+  }
   throw new Problem('Unknown action.', 404)
 }
 

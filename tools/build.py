@@ -72,6 +72,7 @@ SOURCES = [
     "src/reminders/retention.js",
     "src/reminders/schema.sql",
     "src/reminders/time.js",
+    "src/reminders/undo.js",
     "src/reminders/wall-clock.js",
     "src/reminders/zone-input.js",
     "src/reminders/worker.js",

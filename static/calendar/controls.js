@@ -75,12 +75,23 @@ function dateTitle(day) {
     'UTC',
   )
 }
-function flash(message, bad = false) {
+function flash(message, bad = false, edited) {
   clearTimeout(noticeTimer)
-  txt('toast', message)
-  $('toast').classList.toggle('bad', bad)
+  const toast = $('toast')
+  toast.replaceChildren(node('span', '', message))
+  const remaining = (edited?.undoUntil || 0) - Date.now()
+  if (remaining > 0) toast.append(undoControl(edited, 'Undo'))
+  toast.classList.toggle('bad', bad)
   visible('toast', true)
-  noticeTimer = setTimeout(() => visible('toast', false), bad ? 8500 : 4600)
+  syncUndoButtons()
+  noticeTimer = setTimeout(
+    () => {
+      visible('toast', false)
+      toast.replaceChildren()
+      syncUndoButtons()
+    },
+    remaining > 0 ? Math.min(10000, remaining) : bad ? 8500 : 4600,
+  )
 }
 async function api(route, body) {
   const res = await fetch('/api/' + route, {

@@ -366,11 +366,17 @@ submit('form', async () => {
   currentMonth = parts(result.item.due).day.slice(0, 7)
   navigate('list')
   await refresh()
+  if (!data || data.suspended) return
+  const saved = result.item
+  if (item && item.version === saved.version) return flash('No changes.')
+  const edited = saved.version > 1
   flash(
-    (nap ? 'Snoozed until ' : item ? 'Moved to ' : 'Scheduled for ') +
+    (nap ? 'Snoozed until ' : edited ? 'Saved for ' : 'Scheduled for ') +
       format(result.item.due, {
         dateStyle: 'medium',
         timeStyle: showSeconds(result.item.due) ? 'medium' : 'short',
       }),
+    false,
+    edited ? saved : null,
   )
 })

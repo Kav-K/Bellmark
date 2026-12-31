@@ -5,6 +5,58 @@ function resetFinder() {
   $('search').value = ''
   $('show').value = 'all'
 }
+// Retain the action on the item after the short confirmation has gone away.
+// The server checks the account, edit deadline and version again on every click.
+const undoing = new Set()
+let expiryTimer
+function undoControl({ id, version, undoUntil }, label) {
+  const key = id + ':' + version
+  const control = button(
+    label,
+    (event) => {
+      if (undoing.has(key)) return
+      run(event.currentTarget, async () => {
+        undoing.add(key)
+        try {
+          const { item } = await api('undo', { id, version })
+          if (!data || data.suspended) return
+          const day = parts(item.due).day
+          if (chosen) chosen = day
+          currentMonth = day.slice(0, 7)
+          await refresh()
+          if (!data || data.suspended) return
+          flash('Edit undone. ' + format(item.due, { dateStyle: 'medium', timeStyle: 'short' }))
+        } catch (error) {
+          // A different tab or Discord may already have changed it.
+          if (data) await refresh().catch(() => {})
+          throw error
+        } finally {
+          undoing.delete(key)
+        }
+      })
+    },
+    'undo',
+  )
+  control.title = 'Undo until ' + format(undoUntil, { timeStyle: 'medium' })
+  control.dataset.until = undoUntil
+  control.dataset.edit = key
+  return control
+}
+function syncUndoButtons() {
+  clearTimeout(expiryTimer)
+  const active = document.querySelector('#toast:not([hidden]) .undo')?.dataset.edit
+  const now = Date.now()
+  let next = Infinity
+  for (const el of document.querySelectorAll('#list .undo')) {
+    const left = Number(el.dataset.until) - now
+    if (left <= 0) el.remove()
+    else {
+      el.classList.toggle('in-toast', el.dataset.edit === active)
+      next = Math.min(next, left)
+    }
+  }
+  if (next < Infinity) expiryTimer = setTimeout(syncUndoButtons, next)
+}
 function draw() {
   const q = $('search').value.trim().toLocaleLowerCase(),
     which = $('show').value
@@ -110,6 +162,7 @@ function draw() {
       ),
     )
     if (due) tag.append(node('b', 'due', 'Due'))
+    if (m.undoUntil > Date.now()) tag.append(undoControl(m, 'Undo edit'))
     const body = node('div', 'item-body'),
       labels = []
     if (m.important) labels.push('Important')
@@ -197,6 +250,7 @@ function draw() {
     el.append(tag, body)
     list.append(el)
   }
+  syncUndoButtons()
 }
 function moveMonth(n) {
   const [y, m] = currentMonth.split('-').map(Number)

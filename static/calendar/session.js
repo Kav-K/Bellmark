@@ -29,6 +29,7 @@ function login(message) {
   $('text-detail').checked = false
   visible('open-test', false)
   visible('toast', false)
+  $('toast').replaceChildren()
   if (message) txt('login-message', message)
   data = null
   for (const id of ['loading', 'dashboard', 'signout', 'restricted']) visible(id, false)
@@ -100,6 +101,8 @@ async function refresh(full = false) {
   visible('restricted', result.suspended === true)
   visible('dashboard', !result.suspended)
   if (result.suspended) {
+    visible('toast', false)
+    $('toast').replaceChildren()
     for (const d of document.querySelectorAll('dialog[open]')) d.close()
     $('list').replaceChildren()
     return

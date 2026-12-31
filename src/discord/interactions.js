@@ -190,13 +190,23 @@ function interact(planner, interaction) {
       })
       if (draft.edit && draft.input.escalate === undefined) draft.input.escalate = important
       if (draft.edit && draft.input.when === 'keep') {
-        const { when, ...unchangedTime } = draft.input
-        const updated = planner.change(uid, { ...draft.edit, ...unchangedTime, action: 'edit' })
-        return detailCard(planner, uid, updated, 'Saved · time unchanged')
+        delete draft.input.when
+        const updated = planner.change(uid, { ...draft.edit, ...draft.input, action: 'edit' })
+        const heading =
+          updated.version === draft.edit.version ? 'No changes' : 'Saved · time unchanged'
+        return detailCard(planner, uid, updated, heading)
       }
       return save(draft)
     }
     if (['pick', 'assist', 'discard'].includes(act)) return choose(act, key, rev)
+    if (act === 'undo' || act === 'undoBatch') {
+      const restored = planner.undo(
+        uid,
+        act === 'undo' ? { id: key, version: +rev } : { batch: key },
+      )
+      if (restored.length === 1) return detailCard(planner, uid, restored[0], 'Edit undone')
+      return response('**Undid ' + restored.length + ' edits.**', [row(manageButton())])
+    }
     if (act === 'list') return privateList(planner, uid, key)
     if (act === 'setup') return setup(planner, uid)
     if (act === 'pause' || act === 'resume') {

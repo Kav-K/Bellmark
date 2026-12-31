@@ -62,6 +62,17 @@ CREATE INDEX IF NOT EXISTS by_next ON reminders(next);
 
 CREATE INDEX IF NOT EXISTS by_erase ON reminders(erase);
 
+-- One short-lived encrypted predecessor per active reminder, never a trash bin.
+CREATE TABLE IF NOT EXISTS recent_edits (
+  rid TEXT PRIMARY KEY REFERENCES reminders(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  expires INTEGER NOT NULL,
+  batch TEXT,
+  prior TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS edit_expiry ON recent_edits(expires);
+CREATE INDEX IF NOT EXISTS edit_batch ON recent_edits(batch) WHERE batch IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS queue (
   job TEXT PRIMARY KEY,
   rid TEXT NOT NULL REFERENCES reminders ON DELETE CASCADE,

@@ -203,6 +203,41 @@ test('OAuth exchange is bound to browser, scope and verifier. Mutations reject w
   hop(3 * HOUR)
   assert.equal((await req('/api/me', 'GET', undefined, h)).obj().authenticated, false)
 })
+test('calendar Undo is same-origin, account-bound, one-use and requires the exact live version', async (t) => {
+  const { req, login, p, uid, hop } = await rig(t)
+  const h = await login()
+  const post = (r, body, headers = h) => req('/api/' + r, 'POST', body, headers)
+  await post('preferences', { zone: 'Toronto' })
+  const initial = p.create(uid, { note: 'Original note', when: '4h', phone: false })
+  const edit = { id: initial.id, version: 1, action: 'edit', when: '2h', note: 'Changed' }
+  const result = await post('change', edit)
+  assert.equal(result.code, 200)
+  assert.doesNotMatch(result.body, /Original note|prior|batch/)
+  const { id, version, undoUntil } = result.obj().item
+  const me = await req('/api/me', 'GET', undefined, h)
+  assert.equal(me.obj().items[0].undoUntil, undoUntil)
+  assert.doesNotMatch(me.body, /Original note|prior|batch/)
+  const marker = { id, version }
+  for (const bad of [{ Origin: 'https://example.org' }, { 'X-Bellmark-CSRF': 'no' }])
+    assert.equal((await post('undo', marker, { ...h, ...bad })).code, 403)
+  assert.equal((await post('undo', marker, {})).code, 401)
+  assert.equal((await req('/api/undo', 'GET', undefined, h)).code, 405)
+  for (const invalid of [
+    { ...marker, when: '5h' },
+    { ...marker, note: 'Inject' },
+    { batch: id },
+    { id },
+    { ...marker, version: '2' },
+  ])
+    assert.equal((await post('undo', invalid)).code, 400)
+  const replies = await Promise.all([post('undo', marker), post('undo', marker)])
+  assert.deepEqual(replies.map((x) => x.code).sort(), [200, 409])
+  assert.deepEqual(replies.find((x) => x.code === 200).obj().item, { ...initial, version: 3 })
+  const next = (await post('change', { ...edit, version: 3 })).obj().item
+  hop(5 * MIN)
+  assert.equal((await post('undo', { id, version: next.version })).code, 409)
+  assert.equal(p.list(uid)[0].note, 'Changed')
+})
 test('calendar preserves a message link without letting the browser invent one. Removing account invalidates all sessions.', async (t) => {
   const { req, p, login, uid } = await rig(t)
   const h = await login(),

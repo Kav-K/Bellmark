@@ -1085,6 +1085,24 @@ main,
   color: var(--rust);
   margin-top: 6px;
 }
+.undo {
+  color: var(--green);
+  font-size: 0.86rem;
+  font-weight: 680;
+  min-height: 40px;
+  padding: 0 4px;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.item-time .undo {
+  margin-left: -4px;
+}
+.item-time .undo.in-toast {
+  visibility: hidden;
+}
+.undo:hover {
+  text-decoration-thickness: 2px;
+}
 .item-body h3 {
   overflow-wrap: anywhere;
   font-size: 1.13rem;
@@ -1489,6 +1507,18 @@ dialog h2 {
   width: max-content;
   box-shadow: 0 6px 24px #1c35331f;
   z-index: 3;
+}
+#toast:has(.undo) {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 14px 9px 18px;
+}
+#toast .undo {
+  color: var(--mint);
+  padding: 0 6px;
+  font-size: inherit;
+  outline-color: var(--mint);
 }
 #toast.bad {
   background: #85361e;

@@ -30,6 +30,76 @@ function scenario(t, ...plans) {
   const run = async (value) => rig.press(option(start(value), 'mgrrun')).finish()
   return { ...rig, seen, start, run }
 }
+test('Undo on a private batch receipt restores every schedule, once, without another AI request', async (t) => {
+  const { p, uid, press, run, seen } = scenario(t, {
+    actions: [
+      action('edit', 1, { at: '2027-01-02T18:00' }),
+      action('edit', 2, { note: 'New name', priority: 'important' }),
+    ],
+  })
+  p.create(uid, base)
+  p.create(uid, { note: 'Watch the swans', when: '2027-01-02T16:00' })
+  const start = p.list(uid)
+  const receipt = press(option(await run(), 'mgrapply'))
+  const key = option(receipt, 'undoBatch')
+  assert.match(key, /^undoBatch:[\w-]{22}$/)
+  assert.equal(receipt.data.components[0].components[0].label, 'Undo 2 edits')
+  const saved = p.list(uid)
+  assert.doesNotMatch(press(key, other).data.content, /Undid|swans|Library/)
+  assert.deepEqual(p.list(uid), saved)
+  assert.match(press(key).data.content, /Undid 2 edits/)
+  const restored = start.map((item) => ({ ...item, version: 3 }))
+  assert.deepEqual(p.list(uid), restored)
+  assert.match(press(key).data.content, /expired|changed/)
+  assert.deepEqual(p.list(uid), restored)
+  assert.equal(seen.length, 1)
+})
+test('a newer sibling blocks group Undo without losing individual undo controls', async (t) => {
+  const { p, uid, press, run } = scenario(t, {
+    actions: [action('edit', 1, { note: 'Amber' }), action('edit', 2, { note: 'Teal' })],
+  })
+  const a = p.create(uid, base)
+  const b = p.create(uid, { note: 'Green', when: '2027-01-02T16:00' })
+  const key = option(press(option(await run(), 'mgrapply')), 'undoBatch')
+  p.change(uid, { id: b.id, version: 2, action: 'edit', note: 'Blue' })
+  const current = p.list(uid)
+  assert.match(press(key).data.content, /changed/)
+  assert.deepEqual(p.list(uid), current)
+  const undo = option(press('item:' + a.id + ':2'), 'undo')
+  assert.match(press(undo).data.content, /Edit undone/)
+  assert.deepEqual(
+    p.list(uid).map((m) => m.note),
+    [base.note, 'Blue'],
+  )
+})
+test('manual details, snooze and reschedule can be undone privately without any AI', (t) => {
+  const { p, uid, press, form } = clockRig(t)
+  p.timeClient = null
+  p.preferences(uid, { enabled: false })
+  const initial = p.create(uid, base, {
+    guild: '@me',
+    channel: '330000000000000003',
+    message: '320000000000000001',
+  })
+  const input = { note: 'Notebook', repeat: 'weekly', important: true, escalate: true, phone: true }
+  for (const [action, fields] of [
+    ['edit', input],
+    ['snooze', { when: '1h' }],
+    ['move', { ...input, when: '2h' }],
+  ]) {
+    const before = p.list(uid)[0]
+    const modal = press(action + ':' + initial.id + ':' + before.version)
+    const card = form(modal.data.custom_id, fields)
+    assert.equal(card.data.flags, 64)
+    assert.ok(card.data.components.every((row) => row.components.length <= 5))
+    const undo = option(card, 'undo')
+    assert.ok(undo)
+    assert.doesNotMatch(press(undo, other).data.content, /Library|Notebook|Undone/)
+    assert.match(press(undo).data.content, /Edit undone/)
+    assert.deepEqual(p.list(uid)[0], { ...before, version: before.version + 2 })
+    assert.doesNotMatch(press(undo).data.content, /undone/)
+  }
+})
 test('Private management asks, clarifies and previews before a single versioned apply', async (t) => {
   const { p, uid, seen, start, press, form } = scenario(
     t,
@@ -127,7 +197,9 @@ test('A failed second action rolls back cancellation, queue and review consumpti
   assert.deepEqual(p.list(uid), before)
   assert.deepEqual(p.all('SELECT * FROM queue'), jobs)
   p.create = original
-  assert.match(press(key).data.content, /Saved 2/)
+  const receipt = press(key)
+  assert.match(receipt.data.content, /Saved 2/)
+  assert.equal(option(receipt, 'undoBatch'), undefined)
   assert.equal(p.list(uid)[0].note, 'Visit')
 })
 test('Show is read-only, duplicate creation warns, and confirmed creation is Discord-only', async (t) => {

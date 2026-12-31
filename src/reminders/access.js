@@ -71,6 +71,7 @@ function createAccess({ sql, clock, inc }) {
       )
       if (!suspended) run("DELETE FROM hits WHERE uid=? AND kind='suspension'", row.uid)
       run('DELETE FROM drafts WHERE uid=?', row.uid)
+      run('DELETE FROM recent_edits WHERE rid IN (SELECT id FROM reminders WHERE uid=?)', row.uid)
       // Cancel leases, retries and late follow-ups for the entire occurrence.
       // Future occurrences remain eligible only after an explicit restore.
       run(

@@ -34,6 +34,7 @@ const select = (custom_id, choices, pick) => ({
   required: true,
 })
 const marker = (reminder) => reminder.id + ':' + reminder.version
+const undoButton = (reminder) => reminder?.undoUntil && btn('Undo edit', 'undo:' + marker(reminder))
 const when = (ms) => '<t:' + Math.floor(ms / 1000) + ':F>'
 const rel = (ms) => '<t:' + Math.floor(ms / 1000) + ':R>'
 const plain = (t) => t.replace(/([\\*~|_>\x60#\[\]<])/g, '\\$1').replace(/@/g, '@\u200b')
@@ -148,6 +149,7 @@ function actions(reminder, manager = false) {
   const mark = marker(reminder)
   const a = [
     row(
+      manager && undoButton(reminder),
       btn('Done', 'done:' + mark, 3),
       btn('Snooze', 'snooze:' + mark, 1),
       btn('Reschedule', 'move:' + mark),
@@ -214,16 +216,18 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
     lines.push(
       '**Discord blocked your last DM.** Check your app and privacy settings, then use /setup to test.',
     )
-  return response(lines.join('\n'), [
-    row(
-      menuButton(reminder),
-      btn('Edit details', 'edit:' + marker(reminder)),
-      btn('Reschedule', 'move:' + marker(reminder)),
-      jump(reminder),
-      (!preferences.enabled || !preferences.zone || preferences.dmState === 'blocked') &&
-        setupButton(),
-    ),
-  ])
+  const buttons = [
+    undoButton(reminder),
+    menuButton(reminder),
+    btn('Edit details', 'edit:' + marker(reminder)),
+    btn('Reschedule', 'move:' + marker(reminder)),
+    jump(reminder),
+    (!preferences.enabled || !preferences.zone || preferences.dmState === 'blocked') &&
+      setupButton(),
+  ].filter(Boolean)
+  const rows = [row(...buttons.slice(0, 5))]
+  if (buttons.length > 5) rows.push(row(...buttons.slice(5)))
+  return response(lines.join('\n'), rows)
 }
 function privateList(planner, uid, page = 0) {
   const items = planner.list(uid),
@@ -328,6 +332,7 @@ module.exports = {
   custom,
   setupButton,
   manageButton,
+  undoButton,
   scheduleModal,
   editModal,
   detailCard,
