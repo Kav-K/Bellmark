@@ -44,6 +44,8 @@ FILES = (
     "font.woff2",
     "display.woff2",
     "robots.txt",
+    "sitemap.xml",
+    "bellmark-21855ea01957.png",
     "DM-Sans-OFL.txt",
     "Fraunces-OFL.txt",
 )

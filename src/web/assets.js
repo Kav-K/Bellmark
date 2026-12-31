@@ -6,7 +6,21 @@ const { check } = require('../shared/validation')
 
 const fs = require('node:fs'),
   path = require('node:path')
+const preview = 'bellmark-21855ea01957.png'
+const discoverable = new Set([
+  '/',
+  '/verify',
+  '/privacy',
+  '/terms',
+  '/robots.txt',
+  '/sitemap.xml',
+  '/bell.svg',
+  '/favicon.ico',
+  '/' + preview,
+])
 const publicAssets = {
+  [`/${preview}`]: preview,
+  '/sitemap.xml': 'sitemap.xml',
   '/verify': 'verify.html',
   '/verify.js': 'verify.js',
   '/': 'index.html',
@@ -32,6 +46,8 @@ const mime = {
   css: 'text/css; charset=utf-8',
   js: 'text/javascript; charset=utf-8',
   svg: 'image/svg+xml',
+  xml: 'application/xml; charset=utf-8',
+  png: 'image/png',
   woff2: 'font/woff2',
   txt: 'text/plain; charset=utf-8',
 }
@@ -54,11 +70,15 @@ function createAssets(root = path.resolve(__dirname, '../../static')) {
           .replace("connect-src 'self'", "connect-src 'self' https://api.github.com"),
       )
     const type = path.extname(name).slice(1)
-    if (['/', '/verify', '/terms', '/privacy', '/robots.txt'].includes(route))
-      res.removeHeader('X-Robots-Tag')
+    if (discoverable.has(route)) res.removeHeader('X-Robots-Tag')
     if (type === 'html' && !route.startsWith('/admin'))
       res.setHeader('Cache-Control', 'private, no-store, no-transform')
     if (['woff2', 'svg'].includes(type)) res.setHeader('Cache-Control', 'public, max-age=21600')
+    if (name === preview) {
+      // Only this content-addressed, public card can be embedded by other sites.
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable, no-transform')
+    }
     res.setHeader('Content-Type', mime[type])
     res.end(req.method === 'HEAD' ? undefined : files.get(name))
   }

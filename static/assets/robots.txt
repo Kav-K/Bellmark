@@ -6,3 +6,5 @@ Disallow: /app
 Disallow: /signin
 Disallow: /connect
 Disallow: /discord/
+
+Sitemap: https://remind.kaveenk.com/sitemap.xml

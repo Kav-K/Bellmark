@@ -24,6 +24,8 @@ FILES = {
         "display.woff2",
         "font.woff2",
         "robots.txt",
+        "sitemap.xml",
+        "bellmark-21855ea01957.png",
     ],
 }
 # One classic script, no transpiler. Each input is separately syntax checked in CI.
