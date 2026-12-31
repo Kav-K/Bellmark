@@ -42,6 +42,17 @@ function intake(raw) {
     authorizing_integration_owners: { 1: raw.authorizing_integration_owners?.['1'] },
     data: { type: data.type, name: data.name },
   }
+  // A component may originate on a lasting DM or a private interaction.
+  // Carry one bit for in-place updates. Never inspect the message on a
+  // context-menu command or pass its text or other fields to the scheduler.
+  if (raw.type === 3 || raw.type === 5) {
+    const source = raw.message
+    event.privateCard = !!(
+      source?.flags & 64 &&
+      source.author?.id === raw.application_id &&
+      (!source.interaction_metadata?.user || source.interaction_metadata.user.id === user?.id)
+    )
+  }
   if (raw.type === 2 && data.type === 3) {
     event.data.target_id = data.target_id
   } else if (raw.type === 2 || raw.type === 4) {

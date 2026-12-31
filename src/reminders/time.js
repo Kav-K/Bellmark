@@ -8,6 +8,7 @@ const { check, text } = require('../shared/validation')
 const { DateTime, IANAZone } = require('luxon')
 const chrono = require('chrono-node')
 const { wallClock } = require('./wall-clock')
+const { sourceClock } = require('./zone-input')
 const localZones = [
   'UTC',
   'America/Toronto',
@@ -210,8 +211,8 @@ function recurrenceInput(value, selected) {
   }
   return { expr, rule }
 }
-function localSchedule(value, z, ms) {
-  const ref = DT(ms, z)
+function localSchedule(value, z, ms, calendarZone = z) {
+  const ref = DT(ms, calendarZone)
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value)
   const secondFold = value.endsWith(' [second]')
   if (secondFold) value = value.slice(0, -9)
@@ -347,11 +348,28 @@ function parseWhen(value, z, selected = 'once', now = Date.now()) {
   z = zone(z || 'UTC')
   // Resolve the first matching ordinal, leaving clipping (e.g. the 31st)
   // to the anchored recurrence engine only after the first valid occurrence.
+  const foreign = sourceClock(expr, zone)
   const ordinal =
     rule === 'monthly' &&
     expr.match(/^(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?(?:\s+(?:at\s+)?(.+))?$/i)
   let dt
-  if (ordinal && (/^(?:on|the)\s/i.test(expr) || /\d(?:st|nd|rd|th)\b/i.test(expr))) {
+  if (foreign) {
+    check(rule === 'once', 'For repeats, use a time in your saved time zone.')
+    // Named calendar days refer to the saved calendar. A bare clock is
+    // the next occurrence in the named region. Never guess a fixed offset.
+    const calendarZone =
+      /\b(?:today|tomorrow|tonight|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(
+        foreign.expr,
+      )
+        ? z
+        : foreign.sourceZone
+    dt = localSchedule(foreign.expr, foreign.sourceZone, now, calendarZone)
+    check(
+      dt.getPossibleOffsets().length === 1,
+      'That hour repeats in the requested time zone. Choose an exact local time.',
+    )
+    dt = dt.setZone(z)
+  } else if (ordinal && (/^(?:on|the)\s/i.test(expr) || /\d(?:st|nd|rd|th)\b/i.test(expr))) {
     const day = Number(ordinal[1])
     check(day >= 1 && day <= 31, 'Choose a day between 1 and 31.')
     const timePart = ordinal[2] || '9am'
@@ -383,6 +401,7 @@ function parseWhen(value, z, selected = 'once', now = Date.now()) {
     rule,
     zone: z,
     anchor: due,
+    ...(foreign && { sourceZone: foreign.sourceZone }),
     // Only pure delays move with the clock while the editor is open.
     ...(delay !== null && due === now + Math.round(delay * MIN) ? { delayMs: due - now } : {}),
     label: dt

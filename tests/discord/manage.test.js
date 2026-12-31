@@ -54,7 +54,12 @@ test('Private management asks, clarifies and previews before a single versioned 
   const modal = press(option(ask, 'mgrreply'))
   assert.equal(modal.type, 9)
   const review = await form(modal.data.custom_id, { answer: 'Design, at 3 next Friday' }).finish()
-  assert.match(review.data.content, /Review changes/)
+  assert.equal(review.data.content, '')
+  assert.equal(review.data.components[0].components[0].label, 'Move reminder')
+  const [diff] = review.data.embeds[0].fields
+  assert.equal(diff.name, 'Design review')
+  assert.match(diff.value, /Jan 2 .*3 PM.*\n→ .*Jan 8, 2027 .*3 PM EST/)
+  assert.doesNotMatch(diff.value, /Once|unchanged|delivery|if enabled|Discord only/)
   assert.deepEqual(p.list(uid), before)
   assert.deepEqual(seen[1].session.turns, [
     'move my review',
@@ -82,7 +87,7 @@ test('Private management asks, clarifies and previews before a single versioned 
     assert.ok(!body.input.includes(value))
   const apply = option(review, 'mgrapply')
   assert.doesNotMatch(press(apply, other).data.content, /Saved/)
-  assert.match(press(apply).data.content, /Saved 1/)
+  assert.match(press(apply).data.content, /Saved.*Jan 8, 2027 .*3 PM EST/)
   assert.doesNotMatch(press(apply).data.content, /Saved/)
   assert.equal(p.list(uid)[1].due, Date.parse('2027-01-08T20:00:00Z'))
   assert.deepEqual(p.list(uid)[0], before[0])
@@ -171,7 +176,11 @@ test('Invalid rows, ambiguous hours, unsupported operations and mixed responses 
         content: [
           {
             type: 'output_text',
-            text: JSON.stringify({ question: 'Which?', actions: [action('cancel', 1)] }),
+            text: JSON.stringify({
+              matched: 1,
+              question: 'Which?',
+              actions: [action('cancel', 1)],
+            }),
           },
         ],
       },

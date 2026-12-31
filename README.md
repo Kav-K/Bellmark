@@ -26,13 +26,13 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 
 **Manual controls.** In `/reminders` or `/manage`, select a reminder. **Edit details** changes the note, repeat, priority, follow-ups or phone permission without moving it. **Reschedule** moves it. **Snooze** moves only this occurrence. No web login is required. The phone switch uses only existing consent.
 
-**Changing several reminders.** Start with `/manage request:` and describe the changes. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. Review up to ten changes at a time and choose **Apply** or **Discard**. Create, edit, snooze, complete, cancel or find reminders. New reminders from this command use Discord only. A changed list invalidates the proposal.
+**Changing several reminders.** Start with `/manage request:` and describe the changes. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. The private card updates in place. Check the changed dates or settings, then choose the named action or discard it. Larger requests may need smaller groups. Create, edit, snooze, complete, cancel or find reminders. New reminders from this command use Discord only. A changed list invalidates the proposal.
 
 **Your morning.** Pick an hour from 5 to 11 AM in your saved time zone. One private DM lists upcoming reminders for that day when there are any. Choose **Off** to stop.
 
 **Duplicate check.** When saving a new reminder, Bellmark checks for the same message or a matching typed note within ten minutes. Keep the first reminder or deliberately schedule both. This check runs without AI.
 
-Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. An explicit time skipped by the spring clock change requires a different choice. If the clock repeats, Bellmark labels each occurrence with its UTC offset. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
+Calendar schedules use the saved IANA time zone. The time preview shows the exact interpretation of phrases such as “next Friday”. Daily and monthly repeats follow local clock time. For a one-off reminder, try “tomorrow at 10 AM Pacific”. Check both clocks before saving. An explicit time skipped by the spring clock change requires a different choice. If the clock repeats, Bellmark labels each occurrence with its UTC offset. Snoozing moves one occurrence. Completing a series item advances it. Cancelling the series removes it.
 
 “Today at midnight” means the end of today in your saved time zone. For “Friday at midnight”, check the days on either side of midnight and choose the one you meant. Use **Reschedule** in Discord or **Change** on the calendar to correct the time.
 

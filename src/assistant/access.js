@@ -10,7 +10,8 @@ const { timingOnly } = require('./request')
 const { guards } = require('../reminders/limits')
 const { enabled, allowances } = require('./policy')
 const { calendar } = require('./calendar')
-const { DT, options } = require('../reminders/time')
+const { DT, options, zone } = require('../reminders/time')
+const { sourceClock } = require('../reminders/zone-input')
 const { candidates } = require('../reminders/interpretation')
 const vocabulary = new Set(
   (
@@ -23,6 +24,7 @@ const vocabulary = new Set(
 function eligible(raw) {
   try {
     const phrase = timingOnly(raw)
+    if (sourceClock(phrase, zone)) return false
     if (
       !/\p{L}/u.test(phrase) ||
       /^\d{4}-\d\d-\d\d|^\d{1,2}[/-]\d{1,2}|(?:^|\s)(?:last (?:week|month|year|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b(?! (?:of|in) )|yesterday\b|ago\b)|\b(?:utc|gmt|[ecmp][sd]t)\b|(?:^|\D)(?:[3-9]\d|2[4-9]):\d\d\b|\b\d{1,2}:[6-9]\d\b/i.test(
@@ -64,12 +66,28 @@ function classifyError(e) {
 // The model can disambiguate a clock, but cannot opt somebody into
 // daily delivery for a weekly request or invent an unsupported series.
 function cadence(raw) {
-  const s = raw.toLowerCase()
+  const s = raw
+    .toLowerCase()
+    .replace(
+      /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten) weekdays\b/g,
+      '$1 business days',
+    )
   const requested =
     /\b(?:every|each|daily|weekly|monthly|biweekly|yearly|hourly|annually|weekdays|weekends|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|cada|tous|toutes)\b/iu.test(
       s,
     )
   if (!requested) return 'once'
+  // Monthly jobs preserve a day number, not a weekday ordinal. And a
+  // single weekly job cannot represent two different weekdays.
+  const days = new Set(
+    Array.from(s.matchAll(/\b((?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\b/g), (m) => m[1]),
+  )
+  if (
+    days.size > 1 ||
+    (/\b(?:each month|every month|monthly)\b/.test(s) &&
+      (days.size || /\b(?:weekday|workday|business day|last day|end of)\b/.test(s)))
+  )
+    return null
   if (
     /\b(?:for (?:the )?(?:next )?(?:\d+|a|one|two|three|four|five|six)|until|ending|except|minutes?|seconds?)\b/.test(
       s,

@@ -48,8 +48,7 @@ function timeFlow(p, uid) {
           ':F>\nNew time · ' +
           time.date +
           ' · ' +
-          time.clock +
-          '\nNothing added yet.',
+          time.clock,
         [
           row(
             btn('Keep existing', 'discard:' + key, 1),
@@ -100,12 +99,11 @@ function timeFlow(p, uid) {
             t.clock +
             '** · <t:' +
             Math.floor(t.due / 1000) +
-            ':R> · ' +
-            options[t.rule] +
+            ':R>' +
+            (t.rule === 'once' ? '' : ' · ' + options[t.rule]) +
             (t.hint ? '\n' + t.hint : '') +
-            (t.estimate ? ' · Suggested time' : ''),
+            (t.estimate && !t.hint ? ' · Approximate' : ''),
         })),
-        footer: { text: picks[0].zone + '  •  Choose to confirm  •  Draft expires in 20 min' },
       },
     ]
     return result
@@ -115,9 +113,9 @@ function timeFlow(p, uid) {
     const line = canAsk
       ? '\nI can ask OpenAI about **“' +
         plain(draft.input.when) +
-        '”** using your local clock. Keep private details in the note.'
+        '” and your local time with OpenAI?'
       : ''
-    return response(problem + line + '\nYour private draft is available for 20 minutes.', [
+    return response(problem + line, [
       row(
         canAsk && btn('Suggest times', 'assist:' + key, 1),
         btn('Change time', 'retry:' + key),
@@ -146,8 +144,7 @@ function timeFlow(p, uid) {
           return card(
             current,
             picks,
-            picks.length === 1 ? 'Does this time look right?' : 'Which time works?',
-            'Suggested with OpenAI · Nothing has been changed yet.',
+            picks.length === 1 ? 'Suggested by OpenAI' : 'OpenAI suggestions',
           )
         } catch (e) {
           try {
@@ -174,7 +171,7 @@ function timeFlow(p, uid) {
           draft,
           alternatives,
           'That time has passed or is too close.',
-          'Here’s a later option. Nothing has been scheduled yet.',
+          'Choose a later time.',
         )
       const canAsk = classifyError(e) && eligible(cx.phrase) && available(p, uid)
       if (canAsk && explicit && p.member(uid).timeHelp && automatic(cx.phrase))
@@ -182,8 +179,9 @@ function timeFlow(p, uid) {
       if (canAsk) return clarify(draft, 'Let’s narrow down the time.', true)
       return draftResponse(p, uid, draft, e.message)
     }
+    if (parsed.sourceZone) return card(draft, [parsed], 'In your time zone')
     if (parsed.estimate && !parsed.alternatives?.length)
-      return card(draft, [parsed], 'Does this hour work?', 'You can change it before saving.')
+      return card(draft, [parsed], 'Suggested time')
     if (parsed.alternatives?.length)
       return card(
         draft,
@@ -202,7 +200,7 @@ function timeFlow(p, uid) {
     check(!draft.management, 'Use the buttons in /manage.')
     if (action === 'discard') {
       p.readDraft(uid, key, true)
-      return response('Draft discarded. Your reminders are unchanged.')
+      return response(draft.keepBoth ? 'Kept the original.' : 'Draft discarded.')
     }
     if (action === 'assist') {
       check(draft.canAsk, 'Try a new time.')

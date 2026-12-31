@@ -68,6 +68,16 @@ function preview(value, z, rule, now, snooze = null, prefer = false) {
     return first
   }
   const result = describe(calc(value))
+  if (result.sourceZone) {
+    const source = DT(result.due, result.sourceZone).setLocale('en-US')
+    const label =
+      source.toFormat('ccc, LLL d · h:mm a ZZZZ') +
+      ' (' +
+      result.sourceZone.split('/').at(-1).replace(/_/g, ' ') +
+      ')'
+    result.hint = [label, result.hint].filter(Boolean).join(' · ')
+    return result
+  }
   const dt = DT(result.due, result.zone),
     choices = []
   const other = (d) => {

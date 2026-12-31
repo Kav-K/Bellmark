@@ -32,3 +32,9 @@ The tests use fixed dates, simulated model responses and private in-memory fixtu
 ## Consistent local estimates
 
 Common parts of the day use the same editable estimates in Discord and on the calendar. For example, “tomorrow morning” suggests 9 AM, “after lunch tomorrow” suggests 1 PM and “halfway through next Tuesday afternoon” suggests 3 PM. You can pick another time. These estimates work with the model disabled. More complex phrases, such as “a little before the first lunch break next Tuesday”, can still ask for suggestions. Discord autocomplete pins an exact one-off choice to the date displayed, while relative delays start from submission.
+
+## Times in another region
+
+For a one-time alarm, a suffix such as “Pacific”, “in Tokyo” or “Europe/London” selects the clock. “Tomorrow” uses the saved calendar date. A bare clock uses its next occurrence in the named region. Bellmark converts using the offset on that date and shows the source and local times before saving. It does not change the account zone. A missing or repeated hour in the source region requires an exact local time.
+
+The time helper declines patterns that the scheduler cannot preserve, including “last Friday of every month” and a single weekly series on several weekdays. Use separate weekly reminders for the latter.

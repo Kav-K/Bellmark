@@ -159,7 +159,16 @@ function normalizeTime(raw) {
     .replace(/\b(a|p)\.?m\.?\b/g, '$1m')
     .replace(/\b(?:at )?(?:around|about|roughly) (?=\d{1,2}(?:\b|am|pm))/, '')
     .replace(/^(?:on |by )/, '')
-    .replace(/^(?:tmrw?|tmrw|tmr|tmw)\b/, 'tomorrow')
+    .replace(/^(?:tmrw?|tmro|tmw)\b/, 'tomorrow')
+    .replace(/\s+@\s+(?=\d|noon\b|midnight\b)/, ' at ')
+    .replace(
+      /^((?:in )?(?:\d{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)) weekdays?\b/,
+      '$1 business days',
+    )
+    .replace(
+      /^((?:in )?(?:\d{1,4}|[a-z]+) (?:workdays?|business days?)(?: from now| later)?) (?:at )?(\d{1,2}(?::\d\d)?) in the (morning|afternoon|evening)$/,
+      '$1 $3 at $2',
+    )
     .replace(/\bmid[- ]night\b/, 'midnight')
     .replace(/^this midnight$/, 'tonight at midnight')
     .replace(/\b12[ ]?(?:o'clock )?(?:at )?midnight\b/g, 'midnight')
@@ -203,6 +212,7 @@ function dayOf(value, day) {
     const offset = weekdays.indexOf(wd[2]) + 1 - day.weekday
     return day.plus({ days: wd[1] === 'next' ? offset + 7 : (offset + 7) % 7 })
   }
+  value = value.replace(/ (?:morning|afternoon|evening)$/, '')
   const shift =
     /^(?:in )?(\d{1,4}|[a-z]+) (business days?|workdays?|days?|weeks?|months?|years?)(?: from now| later)?$/.exec(
       value,

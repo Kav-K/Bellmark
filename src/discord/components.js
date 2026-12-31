@@ -65,7 +65,7 @@ const custom = (v = {}) =>
   label(
     'Or type a time',
     field('when', 'Tonight at midnight or after lunch Friday', 100, false, v.when || ''),
-    'Overrides the preset. OpenAI may suggest a time. Leave personal details in the note.',
+    'Overrides the preset. OpenAI may suggest a time. Keep personal details in the note.',
   )
 const repeatPicker = (v) =>
   label('Repeat', select('repeat', Object.entries(options), v.rule || 'once'))
@@ -91,7 +91,7 @@ function scheduleModal(token, initial = {}, edit = false) {
     label(
       'Important',
       { type: 23, custom_id: 'important', default: !!initial.important },
-      'Use your important notification settings, including calls if enabled.',
+      'Allow calls if enabled.',
     ),
   ])
 }
@@ -105,43 +105,34 @@ function editModal(reminder) {
     label(
       'Reminder',
       field('note', 'Your reminder', 240, !reminder.jump, reminder.note),
-      'Time stays at ' + local.clock + ' on ' + local.date + '. Use Reschedule to move it.',
+      'Time stays at ' + local.clock + ' on ' + local.date + '.',
     ),
     repeatPicker(reminder),
-    toggle(
-      'Important',
-      'important',
-      'Allows a call if phone alerts and important calls are enabled.',
-    ),
-    toggle(
-      'Follow-up DMs',
-      'escalate',
-      'Use your saved follow-up schedule until you mark this done.',
-    ),
-    toggle(
-      'Allow phone alerts',
-      'phone',
-      'Use your existing text and call settings. Uncheck for Discord only.',
-    ),
+    toggle('Important', 'important', 'Allows a call if enabled.'),
+    toggle('Follow-up DMs', 'escalate', 'Repeat until done, per your settings.'),
+    toggle('Allow phone alerts', 'phone', 'Off means Discord only.'),
   ])
 }
 function detailCard(planner, uid, reminder, heading = 'Reminder') {
   const local = clockInfo(reminder.due, reminder.zone)
   const lines = [
-    '**' + heading + '**',
+    ...(heading === 'Reminder' ? [] : ['**' + heading + '**']),
     title(reminder),
-    '**' + local.date + '** · ' + local.clock + ' · ' + reminder.zone,
-    rel(reminder.due) + ' · ' + options[reminder.rule] + (reminder.important ? ' · Important' : ''),
-    reminder.phone
-      ? reminder.important
-        ? 'Texts and calls if enabled.'
-        : 'Texts if enabled. Calls are off.'
-      : 'Discord only.',
+    '**' + local.date + '** · ' + local.clock + flag(reminder),
+    [
+      reminder.important && 'Important',
+      reminder.phone
+        ? reminder.important
+          ? 'Texts and calls if enabled'
+          : 'Texts if enabled'
+        : 'Discord only',
+      reminder.escalate && planner.member(uid).follow && 'Follow-up DMs',
+    ]
+      .filter(Boolean)
+      .join(' · '),
   ]
-  if (reminder.escalate && planner.member(uid).follow)
-    lines.push('Follow-up DMs if unacknowledged.')
-  if (reminder.rule !== 'once')
-    lines.push('Done advances one occurrence. Cancel series removes future reminders.')
+  if (local.hint) lines.push(local.hint)
+  if (reminder.rule !== 'once') lines.push('Done completes this occurrence.')
   if (!planner.member(uid).enabled) lines.push('Delivery is paused. Use /setup to resume.')
   return response(lines.join('\n'), actions(reminder, true))
 }
@@ -184,10 +175,7 @@ function delivery(reminder, kind) {
         : reminder.important
           ? 'Important reminder'
           : 'Reminder'
-  const extra =
-    reminder.rule === 'once'
-      ? ''
-      : '\nDone marks this occurrence complete. Next ' + when(reminder.next) + '.'
+  const extra = reminder.rule === 'once' ? '' : '\nNext · ' + when(reminder.next)
   return {
     embeds: [
       {
@@ -210,24 +198,16 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
   const lines = [
     '**' + message + '** · ' + rel(reminder.due),
     title(reminder),
-    '**' + local.date + '**\n' + local.clock + ' · ' + zone + flag(reminder),
+    '**' + local.date + '** · ' + local.clock + flag(reminder),
     ...(local.hint ? [local.hint] : []),
-    'On your device · ' + when(reminder.due),
   ]
-  if (count)
-    lines.push(
-      'If unacknowledged, I’ll DM again after ' +
-        (count === 1 ? '5 minutes.' : '5 and 15 minutes.'),
-    )
-  if (reminder.phone && limits.phone && limits.sms && limits.allSms)
-    lines.push('If you opted into texts, I can text you when due. Hours and limits apply.')
-  if (reminder.important && reminder.phone && limits.phone && limits.call && reminder.callAt)
-    lines.push(
-      'With a verified number and calls enabled, I can call at ' +
-        when(reminder.callAt) +
-        ' if it’s still unacknowledged. Quiet hours and limits apply. The usual wait limit is 25 minutes, or up to 75 if you opted in to a longer wait on busy lines.',
-    )
-  else if (reminder.important) lines.push('Calls are off for this reminder.')
+  const alerts = []
+  if (count) alerts.push(count === 1 ? 'Follow-up after 5 min' : 'Follow-ups after 5 & 15 min')
+  if (reminder.phone && limits.phone && limits.sms && limits.allSms) alerts.push('Text if enabled')
+  if (reminder.important && reminder.phone && limits.phone && limits.call && reminder.callAt) {
+    alerts.push('Call if enabled and still open · ' + clockInfo(reminder.callAt, zone).clock)
+  } else if (reminder.important) alerts.push('Calls off')
+  if (alerts.length) lines.push(alerts.join(' · '))
   if (!preferences.enabled) lines.push('**Delivery paused.** Resume it in /setup.')
   if (!preferences.zone) lines.push('Set your time zone in /setup for calendar reminders.')
   if (preferences.dmState === 'blocked')
@@ -240,7 +220,8 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
       btn('Edit details', 'edit:' + marker(reminder)),
       btn('Reschedule', 'move:' + marker(reminder)),
       jump(reminder),
-      setupButton(),
+      (!preferences.enabled || !preferences.zone || preferences.dmState === 'blocked') &&
+        setupButton(),
     ),
   ])
 }
@@ -249,17 +230,15 @@ function privateList(planner, uid, page = 0) {
     maxPage = Math.max(Math.ceil(items.length / 4) - 1, 0)
   page = Math.max(0, Math.min(maxPage, Number(page) || 0)) | 0
   if (!items.length)
-    return response(
-      '**Your list is clear.**\nUse New reminder or choose **Apps → Bellmark → Remind me** on a message.',
-      [row(btn('New reminder', 'new', 1), setupButton(), appLink())],
-    )
+    return response('**No reminders yet.** Use Apps → Remind me on any message.', [
+      row(btn('New reminder', 'new', 1), setupButton(), appLink()),
+    ])
   const slice = items.slice(4 * page, 4 * page + 4)
   const content = [
     '**My reminders** · ' +
       items.length +
       (maxPage ? ' · Page ' + (page + 1) + ' of ' + (maxPage + 1) : '') +
-      (planner.member(uid).enabled ? '' : ' · Delivery paused') +
-      '\nChoose a reminder below to edit its details, move it, snooze or mark it done.',
+      (planner.member(uid).enabled ? '' : ' · Delivery paused'),
   ]
   const list = []
   for (const [i, reminder] of slice.entries()) {
@@ -282,7 +261,7 @@ function privateList(planner, uid, page = 0) {
       description: options[reminder.rule] + ' · ' + reminder.zone,
     })
   }
-  return response(content.join('\n\n'), [
+  return response(content.join('\n'), [
     row({
       type: 3,
       custom_id: 'choose',
@@ -300,45 +279,32 @@ function privateList(planner, uid, page = 0) {
 }
 function setup(planner, uid) {
   const preferences = planner.member(uid)
-  return response(
-    '**Your Bellmark settings**\n' +
-      'Morning briefing · ' +
-      (preferences.briefing ? preferences.briefing + ':00 AM' : 'Off') +
-      ' · Change with /setup\n' +
-      (preferences.zone
-        ? 'New reminders use **' + preferences.zone + '**.'
-        : 'Set a time zone with /timezone or use your browser’s local time below.') +
-      '\n' +
-      [
-        'No repeat DMs.',
-        'One follow-up DM after 5 minutes.',
-        'Follow-up DMs after 5 and 15 minutes.',
-      ][Math.min(preferences.follow, planner.policy().limits.repeats)] +
-      (planner.timeClient && planner.policy().limits.ai
-        ? '\nTime help · ' +
-          (preferences.timeHelp
-            ? 'OpenAI can suggest times for unfamiliar calendar phrases.'
-            : 'Ask before using OpenAI.') +
-          ' Change this in Settings.'
-        : '') +
-      '\nSend a test DM to confirm delivery. Verify your number by call in Settings. You can choose reminder texts and important calls separately.' +
-      (preferences.enabled ? '' : '\n**All delivery is paused.**'),
-    [
-      row(
-        setupButton(),
-        testButton(),
-        btn(
-          preferences.enabled ? 'Pause all' : 'Resume all',
-          preferences.enabled ? 'pause' : 'resume',
-        ),
+  const follow = Math.min(preferences.follow, planner.policy().limits.repeats)
+  const lines = [
+    preferences.zone ? '**' + preferences.zone + '**' : 'Set your time zone with /timezone.',
+    'Morning briefing · ' + (preferences.briefing ? preferences.briefing + ' AM' : 'Off'),
+    'Follow-up DMs · ' + ['Off', '5 min', '5 & 15 min'][follow],
+    planner.timeClient &&
+      planner.policy().limits.ai &&
+      'OpenAI time suggestions · ' +
+        (preferences.timeHelp ? 'Automatic for time phrases' : 'Ask first'),
+    !preferences.enabled && '**Delivery paused**',
+  ]
+  return response(lines.filter(Boolean).join('\n'), [
+    row(
+      setupButton(),
+      testButton(),
+      btn(
+        preferences.enabled ? 'Pause all' : 'Resume all',
+        preferences.enabled ? 'pause' : 'resume',
       ),
-      row(manageButton(), appLink(), link('Privacy', ORIGIN + '/privacy')),
-    ],
-  )
+    ),
+    row(manageButton(), appLink(), link('Privacy', ORIGIN + '/privacy')),
+  ])
 }
 function draftResponse(planner, uid, draft, reason) {
   const token = planner.draft(uid, draft)
-  return response(reason + ' Your draft stays private for 20 minutes.', [
+  return response(reason, [
     row(appLink('#draft=' + token, 'Pick date & time'), btn('Try another time', 'retry:' + token)),
   ])
 }

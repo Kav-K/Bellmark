@@ -249,10 +249,7 @@ function interact(planner, interaction) {
     if (act === 'done' || act === 'cancel') {
       const next = planner.change(uid, { id: key, version: +rev, action: act })
       if (next) return confirm(planner, uid, next, 'Done · next occurrence')
-      return response(
-        act === 'done' ? '**Done.** This reminder has been removed.' : 'Reminder cancelled.',
-        [row(manageButton())],
-      )
+      return response(act === 'done' ? '**Done.**' : 'Reminder cancelled.', [row(manageButton())])
     }
     if (act === 'snooze')
       return modal('Snooze this reminder', 'nap:' + marker(reminder), [

@@ -11,6 +11,7 @@ const { guards } = require('../reminders/limits')
 const { DT, options } = require('../reminders/time')
 const { preview, stamp } = require('../reminders/interpretation')
 const { matching } = require('../reminders/duplicates')
+const { timing, reviewLine } = require('./review')
 const {
   row,
   btn,
@@ -33,11 +34,7 @@ function snapshot(p, uid) {
 }
 function checked(p, uid, d) {
   const state = snapshot(p, uid)
-  check(
-    state.revision === d.revision,
-    'Your list or time zone changed. Start /manage again to review the latest version.',
-    409,
-  )
+  check(state.revision === d.revision, 'Your list or time zone changed. Try /manage again.', 409)
   return state
 }
 function requestFor(state, turns, now) {
@@ -53,24 +50,10 @@ function requestFor(state, turns, now) {
     })),
   }
 }
-function delivery(phone, important, escalate) {
-  const extra = escalate ? ' · Follow-up DMs' : ''
-  return (
-    extra +
-    (phone ? (important ? ' · Text and call if enabled' : ' · Text if enabled') : ' · Discord only')
-  )
-}
 function prepare(plan, state, now) {
   const { zone, items } = state
-  const at = (t) =>
-    DT(t, zone).setLocale('en-US').toFormat('ccc, LLL d, yyyy · h:mm a ZZZZ') +
-    ' (<t:' +
-    Math.floor(t / 1000) +
-    ':R>)'
   const seen = new Set(),
-    changes = [],
-    lines = [],
-    created = []
+    entries = []
   check(
     Array.isArray(plan.actions) &&
       plan.actions.length > 0 &&
@@ -78,6 +61,12 @@ function prepare(plan, state, now) {
       !plan.question,
   )
   const showing = plan.actions[0].action === 'show'
+  // The provider can stop at the schema bound even when more items match.
+  // Never offer a potentially truncated mutation as a complete batch.
+  check(
+    showing || plan.actions.length < 10 || items.length <= 10,
+    'Choose a smaller group so no reminders get missed.',
+  )
   for (const a of plan.actions) {
     dict(a, ['action', 'row', 'note', 'at', 'repeat', 'priority'])
     const isNew = a.action === 'create'
@@ -94,32 +83,19 @@ function prepare(plan, state, now) {
     )
     const note = text(a.note, 240, true)
     check(typeof a.at === 'string' && (!a.at || /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(a.at)))
-    const title = plain(item?.note || note)
+    if (item && !showing) {
+      check(
+        !items.some((m) => m.id !== item.id && m.note === item.note && m.due === item.due),
+        'Two reminders have the same name and time. Choose one in /reminders.',
+      )
+    }
     const rule = a.repeat === 'keep' ? item?.rule || 'once' : a.repeat
     const action = a.action,
       important = a.priority === 'keep' ? item?.important || false : a.priority === 'important'
     const input = isNew ? {} : { action, id: item.id, version: item.version }
-    const before = isNew
-      ? ''
-      : at(item.due) +
-        ' · ' +
-        options[item.rule] +
-        (item.important ? ' · Important' : '') +
-        delivery(item.phone, item.important, item.escalate)
-    let after = '',
-      duplicate = false
+    let due = item?.due
     if (['cancel', 'done', 'show'].includes(action)) {
       check(!note && !a.at && a.repeat === 'keep' && a.priority === 'keep')
-      after =
-        action === 'cancel'
-          ? item.rule === 'once'
-            ? 'Remove reminder'
-            : 'Remove entire series'
-          : action === 'done'
-            ? item.rule === 'once'
-              ? 'Mark done'
-              : 'Complete this occurrence'
-            : ''
     } else {
       if (isNew) check(note && a.at, 'Please specify a reminder and its time.')
       if (action === 'snooze') check(a.at && !note && a.repeat === 'keep' && a.priority === 'keep')
@@ -139,10 +115,11 @@ function prepare(plan, state, now) {
         )
         input.when = time.exact
       }
-      const due = time?.due ?? item.due
+      due = time?.due ?? item.due
       check(due >= now + 15000, 'That time has passed or is too close. Try a later time.')
       if (action !== 'snooze') {
-        if (note) input.note = note
+        if (note && note !== item?.note) input.note = note
+        if (item && due === item.due) delete input.when
         if (isNew) {
           input.phone = false
           input.escalate = important
@@ -150,56 +127,57 @@ function prepare(plan, state, now) {
         input.important = important
         input.rule = rule
         if (item && important !== item.important) input.escalate = important
-        check(
-          isNew ||
-            due !== item.due ||
-            rule !== item.rule ||
-            important !== item.important ||
-            (note && note !== item.note),
-          'That reminder already matches your request.',
+        // Skip unchanged rows instead of aborting an otherwise valid batch.
+        if (
+          item &&
+          !input.when &&
+          !input.note &&
+          rule === item.rule &&
+          important === item.important
         )
+          continue
       }
+    }
+    entries.push({ isNew, input, action, item, due, note, rule, important })
+  }
+  check(entries.length > 0, 'Already up to date.')
+  const dates = timing(zone, now)
+  const changes = [],
+    lines = [],
+    labels = []
+  // Compare with the proposed final list, so exchanging two times doesn't
+  // mistake the old occurrence for a duplicate.
+  const replaced = new Set(entries.map((e) => e.item?.id))
+  const remaining = items.filter((m) => !replaced.has(m.id))
+  for (const entry of entries) {
+    const { item, action, due, note, input, isNew } = entry
+    let duplicate = false
+    if (['create', 'edit', 'snooze'].includes(action)) {
       const target = {
         note: note || item.note,
         due,
         jump: item?.jump,
         id: item?.id || 'new-' + lines.length,
       }
-      duplicate = !!matching([...items, ...created], target, item?.id)
-      created.push(target)
-      after =
-        (note && !isNew && note !== item.note ? plain(note) + '\n' : '') +
-        at(due) +
-        ' · ' +
-        options[rule] +
-        (important ? ' · Important' : '') +
-        delivery(!isNew && item.phone, important, input.escalate ?? item?.escalate) +
-        (duplicate ? '\n⚠ Possible duplicate. Applying keeps both.' : '')
+      duplicate = !!matching(remaining, target, item?.id)
+      remaining.push(target)
     }
+    const { field, label } = reviewLine({ ...entry, duplicate }, dates, entries.length > 1)
     changes.push({ isNew, input, duplicate })
-    const heading = {
-      create: 'Add',
-      edit: 'Update',
-      cancel: 'Cancel',
-      done: 'Complete',
-      show: 'Reminder',
-      snooze: 'Snooze',
-    }[action]
-    const name = heading + ' · ' + title
-    const value = [before, after].filter(Boolean).join('\n→ ')
-    lines.push(
-      name.length <= 256 ? { name, value } : { name: heading, value: title + '\n' + value },
-    )
-    check(
-      lines.at(-1).value.length <= 1024,
-      'Please shorten this note so the entire change is visible.',
-    )
+    lines.push(field)
+    labels.push(label)
   }
-  check(
-    JSON.stringify(lines).length < 5400,
-    'Please split this into two smaller requests so every change is visible.',
-  )
-  return { showing, changes, lines }
+  check(JSON.stringify(lines).length < 5400, 'Split this into smaller groups so every change fits.')
+  const hasCancel = changes.some((c) => c.input.action === 'cancel')
+  const hasDuplicate = changes.some((c) => c.duplicate)
+  const primary = hasDuplicate
+    ? hasCancel
+      ? 'Apply and keep duplicates'
+      : 'Apply and keep both'
+    : changes.length > 1
+      ? 'Apply ' + changes.length + ' changes'
+      : labels[0]
+  return { showing, changes, lines, primary, hasCancel }
 }
 function manage(p, uid, payload, kind) {
   const [act, key] = String(payload.custom_id || '').split(':')
@@ -213,40 +191,45 @@ function manage(p, uid, payload, kind) {
     const question = text(payload.options?.find((o) => o.name === 'request')?.value, 500)
     const state = snapshot(p, uid)
     const k = save({ step: 'start', revision: state.revision, turns: [question] })
-    return response(
-      '**Review your request**\n' +
-        plain(question) +
-        '\n\nContinue to share this request, follow-up answers and your ' +
-        state.items.length +
-        ' active reminder notes, local times, repeat and priority with OpenAI for this conversation. Bellmark excludes original chat messages, jump links and phone settings. Check your notes for sensitive details. Nothing changes without approval.',
-      [row(btn('Continue with AI', 'mgrrun:' + k, 1), cancel(k), manageButton())],
-    )
+    const count = state.items.length
+    const shared = count
+      ? ', replies, local time and ' +
+        count +
+        ' active reminder' +
+        (count === 1 ? '' : 's') +
+        ' (notes, times, repeats, priority)'
+      : ', replies and local time'
+    return response('Share your request' + shared + ' with OpenAI? No chat history.', [
+      row(btn('Continue with AI', 'mgrrun:' + k, 1), cancel(k)),
+    ])
   }
   const d = p.readDraft(uid, key)
   check(d.management, 'Open /manage again.')
   if (act === 'mgrcancel') {
     p.readDraft(uid, key, true)
-    return response('Discarded. Your reminders are unchanged.')
+    return response('Discarded.')
   }
   const state = checked(p, uid, d)
   if (act === 'mgrapply') {
     check(kind === 3 && d.step === 'review')
-    const count = p.tx(() => {
+    const saved = p.tx(() => {
       checked(p, uid, d)
       p.readDraft(uid, key, true)
-      for (const c of d.changes) {
-        if (c.isNew) p.create(uid, c.input)
-        else p.change(uid, c.input)
-      }
-      return d.changes.length
+      return d.changes.map((c) => (c.isNew ? p.create(uid, c.input) : p.change(uid, c.input)))
     })
-    return response(
-      '**Saved ' +
-        count +
-        (count === 1 ? ' change' : ' changes') +
-        '** · Your reminders are up to date.',
-      [row(manageButton())],
-    )
+    const [item] = saved
+    const receipt =
+      saved.length > 1
+        ? '**Saved ' + saved.length + ' changes**'
+        : item
+          ? (d.changes[0].input.action === 'done' ? '**Done** · Next ' : '**Saved** · ') +
+            timing(state.zone, p.clock()).at(item.due) +
+            '\n' +
+            plain(item.note)
+          : d.changes[0].input.action === 'cancel'
+            ? 'Reminder cancelled.'
+            : 'Done.'
+    return response(receipt, [row(manageButton())])
   }
   if (act === 'mgrreply') {
     check(kind === 3 && d.step === 'ask')
@@ -285,45 +268,36 @@ function manage(p, uid, payload, kind) {
         )
         const r = await p.timeClient.manage({ limits, session }).catch(() => null)
         checked(p, uid, d)
-        check(
-          r?.plan,
-          'I couldn’t prepare a reliable plan. Try a shorter request or /reminders. Nothing changed.',
-        )
-        if (r.plan.question) {
+        check(r?.plan, 'I couldn’t match that. Try /reminders.')
+        const tooMany =
+          r.plan.actions?.length === 10 &&
+          current.items.length > 10 &&
+          r.plan.actions[0].action !== 'show'
+        if (r.plan.question || tooMany) {
           check(turns.length < 7, 'Please restart with the exact reminder name and time.')
-          const q = text(r.plan.question, 500)
+          const q = tooMany
+            ? 'Which smaller group should I change first?'
+            : text(r.plan.question, 500)
           const k = save({ step: 'ask', revision: d.revision, turns: [...turns, q] })
-          return response(
-            '**A quick question**\n' +
-              plain(q) +
-              '\n\nYour answer goes to OpenAI. Nothing has changed.',
-            [row(btn('Answer', 'mgrreply:' + k, 1), cancel(k))],
-          )
+          return response(plain(q), [row(btn('Answer', 'mgrreply:' + k, 1), cancel(k))])
         }
-        const { changes, lines, showing } = prepare(r.plan, current, p.clock())
+        const { changes, lines, showing, primary, hasCancel } = prepare(r.plan, current, p.clock())
         const k = showing ? null : save({ step: 'review', revision: d.revision, changes })
+        const limited = showing && lines.length === 10 && current.items.length > 10
         const responseCard = response(
-          showing
-            ? '**Matching reminders** · ' + current.zone
-            : '**Review changes** · ' +
-                current.zone +
-                '\nNothing saved yet. Check the dates, series and delivery settings. This proposal expires in 20 minutes.',
+          showing ? (limited ? '**First 10 matches**' : '**Matching reminders**') : '',
           [
             showing
               ? row(manageButton())
               : row(
-                  btn(
-                    changes.some((c) => c.duplicate)
-                      ? 'Apply and keep both'
-                      : 'Apply ' + changes.length + (changes.length === 1 ? ' change' : ' changes'),
-                    'mgrapply:' + k,
-                    changes.some((c) => c.input.action === 'cancel') ? 4 : 1,
-                  ),
-                  cancel(k),
+                  btn(primary, 'mgrapply:' + k, hasCancel ? 4 : 1),
+                  hasCancel
+                    ? btn(changes.length === 1 ? 'Keep it' : 'Discard', 'mgrcancel:' + k)
+                    : cancel(k),
                 ),
           ],
         )
-        responseCard.data.embeds = [{ color: 0x286351, fields: lines }]
+        responseCard.data.embeds = [{ color: hasCancel ? 0xb24636 : 0x286351, fields: lines }]
         return responseCard
       } catch (e) {
         return response(notice(e), [row(manageButton())])

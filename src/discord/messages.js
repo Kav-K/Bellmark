@@ -13,6 +13,23 @@ function classify(error) {
     return 'blocked'
   return !error?.status || error.status === 429 || error.status >= 500 ? 'retry' : 'failed'
 }
+// Update only our own ephemeral cards. Ordinary DMs, first responses and
+// modals without a private parent always get a new private response.
+function callback(interaction, result, deferred) {
+  if (!interaction.privateCard || ![3, 5].includes(interaction.type)) return result
+  const waiting = result.type === 5 && deferred
+  if (!waiting && (result.type !== 4 || result.data.flags !== 64)) return result
+  const { content, components, embeds } = result.data
+  return {
+    type: 7,
+    data: {
+      content: waiting ? 'Checking…' : content,
+      components: components || [],
+      embeds: embeds || [],
+      allowed_mentions: secure,
+    },
+  }
+}
 function messenger(planner, rest, key) {
   const storage = vault(key)
   planner.db.exec(
@@ -118,7 +135,8 @@ function messenger(planner, rest, key) {
     try {
       result = interact(planner, interaction)
       if (!result) return
-      const { testFor, finish, ...body } = result
+      const { testFor, finish, ...reply } = result
+      const body = callback(interaction, reply, !!finish)
       await rest.post('/interactions/' + interaction.id + '/' + interaction.token + '/callback', {
         body,
         auth: false,

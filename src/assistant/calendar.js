@@ -10,7 +10,8 @@ const key = (s) => s.slice(0, 3)
 const index = (list, name) => list.findIndex((s) => s === name || key(s) === name)
 const weekday = '(' + days.flatMap((d) => [d, key(d)]).join('|') + ')'
 const month = '(' + months.flatMap((d) => [d, key(d)]).join('|') + ')'
-const ordinal = '(first|second|third|fourth|fifth|last|1st|2nd|3rd|4th|5th)'
+const ordinal =
+  '(first|second|third|fourth|fifth|last|second to last|second-to-last|penultimate|1st|2nd|3rd|4th|5th)'
 const target = '(weekday|business day|workday|day|' + days.join('|') + ')'
 const monthly = new RegExp(
   '\\b' +
@@ -31,8 +32,9 @@ function moveBusiness(d, n) {
   return next
 }
 function ordinalDate(base, which, label) {
-  const n =
-    which === 'last'
+  const n = /^(?:second[ -]to[ -]last|penultimate)$/.test(which)
+    ? -2
+    : which === 'last'
       ? -1
       : /^[1-5]/.test(which)
         ? Number(which[0])
@@ -51,14 +53,16 @@ function ordinalDate(base, which, label) {
 // still belong to the lunch date, while two days before Monday is Saturday.
 function relativeDate(d, left) {
   if (!d) return d
-  const name = new RegExp('\\b' + weekday + ' (?:right )?(after|before) (?:the )?$').exec(left)
+  const name = new RegExp(
+    '\\b' + weekday + ' (?:right )?(after|following|before|preceding) (?:the )?$',
+  ).exec(left)
   if (name) {
     const delta = index(days, name[1]) + 1 - d.weekday
     const next = (7 + delta) % 7
-    return d.plus({ days: name[2] === 'after' ? next || 7 : next - 7 })
+    return d.plus({ days: ['after', 'following'].includes(name[2]) ? next || 7 : next - 7 })
   }
   const daysAway =
-    /\b(?:(a|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,3}) )?(days?|mornings?|nights?|evenings?|afternoons?|weeks?) (?:right )?(after|before) (?:the )?$/.exec(
+    /\b(?:(a|one|two|three|four|five|six|seven|eight|nine|ten|\d{1,3}) )?(days?|mornings?|nights?|evenings?|afternoons?|weeks?) (?:right )?(after|following|before|preceding) (?:the )?$/.exec(
       left,
     )
   if (daysAway) {
@@ -77,7 +81,9 @@ function relativeDate(d, left) {
         ten: 10,
       }[daysAway[1]] || Number(daysAway[1] || 1)
     return d.plus({
-      days: (daysAway[3] === 'before' ? -n : n) * (daysAway[2].startsWith('week') ? 7 : 1),
+      days:
+        (['before', 'preceding'].includes(daysAway[3]) ? -n : n) *
+        (daysAway[2].startsWith('week') ? 7 : 1),
     })
   }
   if (
@@ -218,7 +224,7 @@ function anchor(phrase, day) {
 const direction =
   '(?:(?:(?:first )?' +
   weekday +
-  '|(?:(?:one|two|three|four|five|six|seven|[1-9]\\d?) )?(?:days?|weeks?)) (?:after|before) (?:the )?)?'
+  '|(?:(?:one|two|three|four|five|six|seven|[1-9]\\d?) )?(?:days?|weeks?)) (?:after|following|before|preceding) (?:the )?)?'
 const holidayName =
   "(?:new year(?:'s|s)?(?: day| eve)?|christmas(?: day| eve)?|halloween|valentine(?:'s|s)? day)(?: 20\\d\\d)?"
 const exactDay = new RegExp(
