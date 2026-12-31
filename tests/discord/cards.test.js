@@ -230,3 +230,34 @@ test('Time pairs keep distinct UTC offsets and include a new year at the boundar
   const crossing = zone.move(Date.parse('2026-12-31T21:00Z'), Date.parse('2027-01-01T20:00Z'))
   assert.match(crossing, /2026.*\n→ .*2027/)
 })
+
+test('A single AI addition has a direct path to opt into phone alerts, without enabling them by default', async (t) => {
+  const d = demo(t, packet([op('create', 0, { note: base.note, at: base.when })]))
+  const [, preview] = await d.press(option(await d.start('Add blue notebook'), 'mgrrun'))
+  const [saved] = await d.press(option({ data: preview }, 'mgrapply'))
+  const [item] = d.p.list(d.uid)
+  assert.equal(item.phone, false)
+  assert.equal(option(saved, 'edit'), 'edit:' + item.id + ':' + item.version)
+  const [modal] = await d.press(option(saved, 'edit'))
+  assert.equal(modal.type, 9)
+  assert.equal(modal.data.components.at(-1).component.default, false)
+  assert.deepEqual(d.p.list(d.uid), [item])
+  assert.equal(d.sessions.length, 1)
+})
+test('An explicit group of ten can follow a larger request without a clarification loop', (t) => {
+  const { p, uid } = clockRig(t)
+  for (let n = 1; n <= 12; n++) p.create(uid, { ...base, note: 'Box ' + n })
+  const actions = Array.from({ length: 10 }, (_, i) => op('edit', i + 1, { priority: 'important' }))
+  const preview = (answer) =>
+    prepare({ actions }, { zone: p.member(uid).zone, items: p.list(uid) }, p.clock(), answer)
+  for (const scope of ['The first ten', '1–10', 'items 1 through 10'])
+    assert.equal(preview(scope).changes.length, 10)
+  for (const scope of [
+    'All twelve',
+    'Everything for the next 10 days',
+    'Move all to 10 AM',
+    '1 to 12',
+  ])
+    assert.throws(() => preview(scope), /smaller group/)
+  assert.ok(p.list(uid).every((m) => !m.important))
+})

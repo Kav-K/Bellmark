@@ -95,3 +95,15 @@ test('private and unlisted assets keep their original access controls', () => {
   assert.throws(() => get('/admin'), /Sign in/)
   assert.throws(() => get('/brand.png'), /Page not found/)
 })
+
+test('Public pages distinguish typed reminder texts from generic Discord message alerts', () => {
+  for (const route of ['/', '/verify', '/privacy']) {
+    const text = get(route)
+      .body.toString()
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+    assert.match(text, /generic alert/i)
+    assert.match(text, /links or phone numbers/i)
+    assert.doesNotMatch(text, /include Discord links|receives the Discord jump link/i)
+  }
+})

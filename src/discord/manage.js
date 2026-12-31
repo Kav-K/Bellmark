@@ -22,6 +22,7 @@ const {
   label,
   values,
   manageButton,
+  marker,
 } = require('./components')
 
 function snapshot(p, uid) {
@@ -50,7 +51,21 @@ function requestFor(state, turns, now) {
     })),
   }
 }
-function prepare(plan, state, now) {
+// A full batch can be intentional, particularly after the user narrows
+// a larger request. Never infer consent to a partial result from a date.
+function needsScope(plan, state, request = '') {
+  if (plan.actions?.length !== 10 || state.items.length <= 10 || plan.actions[0].action === 'show')
+    return false
+  const range = /^(?:the )?(?:items? )?(\d{1,3})\s*(?:-|–|to|through)\s*(\d{1,3})[.!]?$/i.exec(
+    request,
+  )
+  const explicitTen =
+    /\b(?:first|next|last|only|these|those|earliest|latest) (?:10|ten)\b(?!\s*(?:am|pm|min|hour|day|week|month|year|:))/i.test(
+      request,
+    )
+  return !(explicitTen || (range && +range[2] - +range[1] === 9))
+}
+function prepare(plan, state, now, request) {
   const { zone, items } = state
   const seen = new Set(),
     entries = []
@@ -63,10 +78,7 @@ function prepare(plan, state, now) {
   const showing = plan.actions[0].action === 'show'
   // The provider can stop at the schema bound even when more items match.
   // Never offer a potentially truncated mutation as a complete batch.
-  check(
-    showing || plan.actions.length < 10 || items.length <= 10,
-    'Choose a smaller group so no reminders get missed.',
-  )
+  check(!needsScope(plan, state, request), 'Choose a smaller group so no reminders get missed.')
   for (const a of plan.actions) {
     dict(a, ['action', 'row', 'note', 'at', 'repeat', 'priority'])
     const isNew = a.action === 'create'
@@ -229,7 +241,10 @@ function manage(p, uid, payload, kind) {
           : d.changes[0].input.action === 'cancel'
             ? 'Reminder cancelled.'
             : 'Done.'
-    return response(receipt, [row(manageButton())])
+    const newReminder = saved.length === 1 && d.changes[0].isNew
+    return response(receipt, [
+      row(newReminder && btn('Edit details', 'edit:' + marker(item)), manageButton()),
+    ])
   }
   if (act === 'mgrreply') {
     check(kind === 3 && d.step === 'ask')
@@ -269,10 +284,7 @@ function manage(p, uid, payload, kind) {
         const r = await p.timeClient.manage({ limits, session }).catch(() => null)
         checked(p, uid, d)
         check(r?.plan, 'I couldn’t match that. Try /reminders.')
-        const tooMany =
-          r.plan.actions?.length === 10 &&
-          current.items.length > 10 &&
-          r.plan.actions[0].action !== 'show'
+        const tooMany = needsScope(r.plan, current, turns.at(-1))
         if (r.plan.question || tooMany) {
           check(turns.length < 7, 'Please restart with the exact reminder name and time.')
           const q = tooMany
@@ -281,7 +293,12 @@ function manage(p, uid, payload, kind) {
           const k = save({ step: 'ask', revision: d.revision, turns: [...turns, q] })
           return response(plain(q), [row(btn('Answer', 'mgrreply:' + k, 1), cancel(k))])
         }
-        const { changes, lines, showing, primary, hasCancel } = prepare(r.plan, current, p.clock())
+        const { changes, lines, showing, primary, hasCancel } = prepare(
+          r.plan,
+          current,
+          p.clock(),
+          turns.at(-1),
+        )
         const k = showing ? null : save({ step: 'review', revision: d.revision, changes })
         const limited = showing && lines.length === 10 && current.items.length > 10
         const responseCard = response(
