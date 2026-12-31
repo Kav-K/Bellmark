@@ -119,7 +119,7 @@ test('context modal and selection work across DM and guild contexts without savi
     const buttons = delivery(mm, 'dm').components[0].components
     assert.deepEqual(
       buttons.map((x) => x.label),
-      ['Done', 'Snooze', 'Reschedule', 'Jump to message'],
+      ['Done this time', 'Snooze', 'Reschedule', 'Jump to message'],
     )
     assert.match(button(buttons[0].custom_id, bob).data.content, /removed/)
     assert.ok(p.read(a, mm.id))

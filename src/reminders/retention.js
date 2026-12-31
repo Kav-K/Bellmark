@@ -32,6 +32,7 @@ function createRetention({ sql, clock, inc, get, claim, beforeRemoval }) {
       run('DELETE FROM handled WHERE expire<=?', now)
       run('DELETE FROM drafts WHERE expires<=?', now)
       run('DELETE FROM recent_edits WHERE expires<=?', now)
+      run('DELETE FROM recent_closed WHERE expires<=?', now)
       run('DELETE FROM reminders WHERE erase<=?', now)
       run('DELETE FROM hits WHERE at<=?', now - DAY)
       run('DELETE FROM counts WHERE day<?', Math.floor(now / DAY) - 90)

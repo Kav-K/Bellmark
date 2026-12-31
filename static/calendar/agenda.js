@@ -8,8 +8,12 @@ function resetFinder() {
 // Retain the action on the item after the short confirmation has gone away.
 // The server checks the account, edit deadline and version again on every click.
 const undoing = new Set()
-let expiryTimer
-function undoControl({ id, version, undoUntil }, label) {
+let expiryTimer,
+  dueTimer,
+  recoveryTimer,
+  recoveryPage = 0,
+  recoveryRequest = 0
+function undoControl({ id, version, undoUntil, undoKind }, label) {
   const key = id + ':' + version
   const control = button(
     label,
@@ -25,7 +29,17 @@ function undoControl({ id, version, undoUntil }, label) {
           currentMonth = day.slice(0, 7)
           await refresh()
           if (!data || data.suspended) return
-          flash('Edit undone. ' + format(item.due, { dateStyle: 'medium', timeStyle: 'short' }))
+          if (!item.state.dm) flash('Restored as due. Snooze for another alert.')
+          else {
+            const result = !undoKind
+              ? 'Edit undone.'
+              : undoKind === 'series'
+                ? 'Series restored.'
+                : item.rule === 'once'
+                  ? 'Reminder restored.'
+                  : 'Occurrence restored.'
+            flash(result + ' ' + format(item.due, { dateStyle: 'medium', timeStyle: 'short' }))
+          }
         } catch (error) {
           // A different tab or Discord may already have changed it.
           if (data) await refresh().catch(() => {})
@@ -41,6 +55,84 @@ function undoControl({ id, version, undoUntil }, label) {
   control.dataset.until = undoUntil
   control.dataset.edit = key
   return control
+}
+// Removed notes are fetched only while this private section is open.
+// Clear them on expiry, sign-out, account changes and stale responses.
+function resetRecovery() {
+  recoveryRequest++
+  clearTimeout(recoveryTimer)
+  recoveryPage = 0
+  $('recover').open = false
+  visible('recover', false)
+  $('recent').replaceChildren()
+}
+function updateRecovery() {
+  if (!data?.recentCount) return resetRecovery()
+  visible('recover', true)
+  txt('recent-title', 'Recently removed (' + data.recentCount + ')')
+  if ($('recover').open) showRemoved(recoveryPage)
+}
+$('recover').ontoggle = () => {
+  if ($('recover').open) showRemoved(0)
+  else {
+    recoveryRequest++
+    clearTimeout(recoveryTimer)
+    $('recent').replaceChildren()
+  }
+}
+async function showRemoved(page) {
+  const request = ++recoveryRequest
+  const list = $('recent')
+  clearTimeout(recoveryTimer)
+  list.replaceChildren()
+  try {
+    const start = performance.now()
+    const result = await api('recent', { page })
+    if (request !== recoveryRequest || !$('recover').open || !data || data.suspended) return
+    data.recentCount = result.total
+    if (!result.total) return resetRecovery()
+    recoveryPage = result.page
+    txt('recent-title', 'Recently removed (' + result.total + ')')
+    let earliest = Infinity
+    for (const item of result.items) {
+      // A device clock ahead of the service must not cause a retry loop.
+      const left = item.undoUntil - result.asOf - (performance.now() - start)
+      earliest = Math.min(earliest, left)
+      if (left <= 0) continue
+      const row = node('article')
+      const info = node('div')
+      const status =
+        item.undoKind === 'done'
+          ? 'Done'
+          : item.undoKind === 'series'
+            ? 'Series cancelled'
+            : 'Cancelled'
+      const scheduled = format(item.due, { dateStyle: 'medium', timeStyle: 'short' })
+      info.append(
+        node('strong', '', item.note),
+        node('p', 'fine', status + ' · ' + scheduled),
+        node('p', 'fine', 'Restore until ' + format(item.undoUntil, { timeStyle: 'medium' })),
+      )
+      const restore = undoControl(item, 'Restore')
+      restore.setAttribute('aria-label', 'Restore ' + item.note)
+      row.append(info, restore)
+      list.append(row)
+    }
+    if (result.pages > 1) {
+      const nav = node('nav')
+      if (result.page)
+        nav.append(button('Previous', () => showRemoved(result.page - 1), 'textlink'))
+      nav.append(node('span', 'fine', result.page + 1 + ' of ' + result.pages))
+      if (result.page + 1 < result.pages)
+        nav.append(button('Next', () => showRemoved(result.page + 1), 'textlink'))
+      list.append(nav)
+    }
+    if (earliest < Infinity)
+      recoveryTimer = setTimeout(() => showRemoved(recoveryPage), Math.max(earliest, 1000))
+  } catch {
+    if (request === recoveryRequest)
+      list.replaceChildren(button('Retry loading reminders', () => showRemoved(page), 'textlink'))
+  }
 }
 function syncUndoButtons() {
   clearTimeout(expiryTimer)
@@ -58,6 +150,14 @@ function syncUndoButtons() {
   if (next < Infinity) expiryTimer = setTimeout(syncUndoButtons, next)
 }
 function draw() {
+  clearTimeout(dueTimer)
+  // Switch to completion controls at the deadline even without a network refresh.
+  const nowMs = Date.now()
+  const nextDue = data.items.find((m) => m.due > nowMs)
+  if (nextDue && nextDue.due - nowMs <= 2147483647)
+    dueTimer = setTimeout(() => {
+      if (data && !data.suspended) draw()
+    }, nextDue.due - nowMs)
   const q = $('search').value.trim().toLocaleLowerCase(),
     which = $('show').value
   visible('finder', !!data.items.length)
@@ -137,7 +237,7 @@ function draw() {
   for (const m of items) {
     const el = node('article', 'item' + (m.important ? ' important' : ''))
     const tag = node('div', 'item-time'),
-      due = m.due < Date.now()
+      due = m.due <= nowMs
     const tm = node(
       'time',
       '',
@@ -162,7 +262,17 @@ function draw() {
       ),
     )
     if (due) tag.append(node('b', 'due', 'Due'))
-    if (m.undoUntil > Date.now()) tag.append(undoControl(m, 'Undo edit'))
+    if (m.undoUntil > nowMs)
+      tag.append(
+        undoControl(
+          m,
+          m.undoKind === 'skip'
+            ? 'Undo skip'
+            : m.undoKind === 'complete'
+              ? 'Undo completion'
+              : 'Undo edit',
+        ),
+      )
     const body = node('div', 'item-body'),
       labels = []
     if (m.important) labels.push('Important')
@@ -192,6 +302,7 @@ function draw() {
       accepted: 'submitted',
     }
     const notices = []
+    if (due && !m.state.dm) notices.push('Restored. Snooze to get another alert.')
     if (m.important && m.state.call === 'waiting' && m.callAt && m.callAt > Date.now()) {
       notices.push(callPlan(m.callAt, m.phone))
     }
@@ -230,15 +341,26 @@ function draw() {
         ),
       )
     const actions = node('div', 'item-actions')
+    if (due)
+      actions.append(
+        button(
+          m.rule === 'once' ? '✓ Done' : '✓ Done this time',
+          (e) => change(m, 'done', e.currentTarget),
+          'small positive',
+        ),
+      )
     actions.append(
-      button('✓ Done', (e) => change(m, 'done', e.currentTarget), 'small positive'),
+      button(due ? 'Reschedule' : 'Edit or reschedule', () => openForm({ item: m }), 'small'),
       button('Snooze', () => openForm({ item: m, nap: true }), 'small'),
-      button('Reschedule', () => openForm({ item: m }), 'small'),
+    )
+    if (!due && m.rule !== 'once')
+      actions.append(button('Skip this one', (e) => change(m, 'skip', e.currentTarget), 'small'))
+    actions.append(
       button(
         m.rule === 'once' ? 'Cancel' : 'Cancel series',
         () =>
           notice(
-            m.rule === 'once' ? 'Cancel this reminder?' : 'Cancel all future occurrences?',
+            m.rule === 'once' ? 'Cancel this reminder?' : 'Cancel this and all future occurrences?',
             m.note,
             'Confirm cancellation',
             () => change(m, 'cancel'),
@@ -274,12 +396,18 @@ function change(m, action, el) {
   return run(el, async () => {
     const r = await api('change', { id: m.id, version: m.version, action })
     await refresh()
+    if (!data || data.suspended) return
     flash(
       action === 'cancel'
-        ? 'Reminder cancelled.'
+        ? m.rule === 'once'
+          ? 'Reminder cancelled.'
+          : 'Series cancelled.'
         : r.item
-          ? 'Done. The next occurrence is scheduled.'
-          : 'Done. Reminder removed.',
+          ? (action === 'skip' ? 'Skipped. Next ' : 'Done. Next ') +
+            format(r.item.due, { dateStyle: 'medium', timeStyle: 'short' })
+          : 'Done.',
+      false,
+      r.item || r.undo,
     )
   })
 }

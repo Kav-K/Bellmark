@@ -244,7 +244,7 @@ function openForm(payload = {}) {
     rule: nap ? 'once' : info.rule || 'once',
     change: 0,
   }
-  txt('compose-title', nap ? 'Snooze reminder' : editing ? 'Reschedule' : 'New reminder')
+  txt('compose-title', nap ? 'Snooze reminder' : editing ? 'Edit reminder' : 'New reminder')
   txt('save', nap ? 'Snooze' : editing ? 'Save changes' : 'Set reminder')
   visible('source', !!jump)
   $('source').href = jump || '/app'
@@ -329,6 +329,16 @@ submit('form', async () => {
         phone: $('use-phone').checked,
       }
   if (!input.when) throw Error('Choose a time.')
+  // A wall-time field only carries whole seconds. A note-only edit must
+  // retain the exact instant and the original cadence of a snoozed series.
+  if (
+    item &&
+    !nap &&
+    !resolved.delayMs &&
+    item.rule === resolved.rule &&
+    Math.floor(item.due / 1000) === Math.floor(resolved.due / 1000)
+  )
+    delete input.when
   let result = item
     ? await api('change', {
         id: item.id,

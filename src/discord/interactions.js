@@ -16,6 +16,8 @@ const {
   marker,
   modal,
   privateList,
+  recentList,
+  undoButton,
   response,
   row,
   scheduleModal,
@@ -200,13 +202,31 @@ function interact(planner, interaction) {
     }
     if (['pick', 'assist', 'discard'].includes(act)) return choose(act, key, rev)
     if (act === 'undo' || act === 'undoBatch') {
+      const kind = act === 'undo' && planner.closed(uid, key, +rev)?.undoKind
       const restored = planner.undo(
         uid,
         act === 'undo' ? { id: key, version: +rev } : { batch: key },
       )
-      if (restored.length === 1) return detailCard(planner, uid, restored[0], 'Edit undone')
-      return response('**Undid ' + restored.length + ' edits.**', [row(manageButton())])
+      if (restored.length === 1) {
+        const heading = !kind
+          ? 'Edit undone'
+          : kind === 'series'
+            ? 'Series restored'
+            : restored[0].rule === 'once'
+              ? 'Reminder restored'
+              : 'Occurrence restored'
+        return detailCard(planner, uid, restored[0], heading)
+      }
+      const quiet = restored.some((m) => !m.state.dm)
+      return response(
+        '**Undid ' +
+          restored.length +
+          ' edits.**' +
+          (quiet ? ' Snooze past reminders for another alert.' : ''),
+        [row(manageButton())],
+      )
     }
+    if (act === 'recent') return recentList(planner, uid, key)
     if (act === 'list') return privateList(planner, uid, key)
     if (act === 'setup') return setup(planner, uid)
     if (act === 'pause' || act === 'resume') {
@@ -263,10 +283,23 @@ function interact(planner, interaction) {
           ),
         ],
       )
-    if (act === 'done' || act === 'cancel') {
+    if (act === 'done' || act === 'cancel' || act === 'skip') {
       const next = planner.change(uid, { id: key, version: +rev, action: act })
-      if (next) return confirm(planner, uid, next, 'Done · next occurrence')
-      return response(act === 'done' ? '**Done.**' : 'Reminder cancelled.', [row(manageButton())])
+      if (next)
+        return confirm(
+          planner,
+          uid,
+          next,
+          (act === 'skip' ? 'Skipped' : 'Done') + ' · next occurrence',
+        )
+      const receipt = planner.closed(uid, key, +rev + 1)
+      const message =
+        act === 'done'
+          ? '**Done.**'
+          : reminder.rule === 'once'
+            ? 'Reminder cancelled.'
+            : 'Series cancelled.'
+      return response(message, [row(undoButton(receipt), manageButton())])
     }
     if (act === 'snooze')
       return modal('Snooze this reminder', 'nap:' + marker(reminder), [

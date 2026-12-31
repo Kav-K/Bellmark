@@ -25,10 +25,12 @@ el('sample-go').onclick = () => {
 function finish(done) {
   el('demo-result').textContent = done ? 'All done.' : 'Snoozed for 10 minutes.'
   el('demo-outcome').textContent = done
-    ? 'The reminder leaves your list. The original message stays put.'
+    ? 'It’s off your list. You have five minutes to undo.'
     : 'Your next DM will have the same link back to Mara’s message.'
-  show(2)
+  el('sample-undo').hidden = !done
+  show(2, done ? '#sample-undo' : '[data-reset]')
 }
+el('sample-undo').onclick = () => show(1)
 el('sample-done').onclick = () => finish(true)
 el('sample-nap').onclick = () => finish(false)
 for (const btn of document.querySelectorAll('[data-reset]'))

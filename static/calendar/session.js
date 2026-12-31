@@ -3,6 +3,7 @@ for (const b of document.querySelectorAll('[data-close]'))
   b.onclick = () => b.closest('dialog').close()
 function login(message) {
   loadID++
+  resetRecovery()
   currentMonth = undefined
   chosen = ''
   for (const d of document.querySelectorAll('dialog[open]')) d.close()
@@ -101,6 +102,7 @@ async function refresh(full = false) {
   visible('restricted', result.suspended === true)
   visible('dashboard', !result.suspended)
   if (result.suspended) {
+    resetRecovery()
     visible('toast', false)
     $('toast').replaceChildren()
     for (const d of document.querySelectorAll('dialog[open]')) d.close()
@@ -142,5 +144,6 @@ async function refresh(full = false) {
   if (full) drawPrefs()
   lastSynced = Date.now()
   visible('onboard', view === 'list' && !data.preferences.zone)
+  updateRecovery()
   draw()
 }

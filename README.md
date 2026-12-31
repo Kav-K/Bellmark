@@ -29,7 +29,13 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 
 **Changing several reminders.** Start with `/manage request:` and describe the changes. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. The private card updates in place. Check the changed dates or settings, then choose the named action or discard it. Larger requests may need smaller groups. Create, edit, snooze, complete, cancel or find reminders. New reminders from this command use Discord only. For a single new reminder, **Edit details** on the receipt lets you allow phone alerts under your existing settings. A changed list invalidates the proposal.
 
-**Undo an edit.** Choose **Undo edit** on the private receipt, in a reminder’s details or in the calendar. You have up to five minutes, ending at the earlier of the old and new due times. The latest edit or snooze on each upcoming reminder can be reversed once. A group of edits can be undone together while every edit is still current. Done and Cancel are final.
+**Upcoming and due reminders.** Upcoming reminders offer editing and rescheduling. **Skip this one** moves a repeating reminder to its next occurrence. When it’s due, **Done this time** completes just that occurrence. **Cancel series** stops the entire schedule.
+
+**Undo a recent change.** Choose **Undo** on the private receipt or in the calendar. You have up to five minutes to undo the last change to each reminder.
+
+- Completed or cancelled reminders are under **Recently removed** in `/reminders` and on the calendar. Restoring a cancelled series brings back its schedule. Past occurrences return quietly. Snooze to get another alert.
+- For a skipped or completed occurrence, open the next reminder and undo before it comes due. Edits and early snoozes can be undone until either the old or new time arrives.
+- A group of changes can be undone together while every change is still eligible. Undo never resends a delivered alert or recalls a notification already in flight.
 
 **Your morning.** Pick an hour from 5 to 11 AM in your saved time zone. One private DM lists upcoming reminders for that day when there are any. Choose **Off** to stop.
 

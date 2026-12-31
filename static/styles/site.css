@@ -1103,6 +1103,39 @@ main,
 .undo:hover {
   text-decoration-thickness: 2px;
 }
+#recover {
+  margin-top: 12px;
+  color: var(--green);
+  font-size: 0.9rem;
+}
+#recover summary {
+  padding: 12px 0;
+  font-weight: 650;
+}
+#recent {
+  border-block: 1px solid var(--line);
+}
+#recent article,
+#recent nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 0;
+}
+#recent article + article {
+  border-top: 1px solid var(--line);
+}
+#recent article > div {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#recent article .fine {
+  margin: 3px 0 0;
+}
+#recent .undo {
+  flex: none;
+}
 .item-body h3 {
   overflow-wrap: anywhere;
   font-size: 1.13rem;
@@ -1606,6 +1639,10 @@ dialog h2 {
   }
   .item-actions .small {
     min-height: 39px;
+  }
+  .item-actions:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .panel {
     padding: 19px;

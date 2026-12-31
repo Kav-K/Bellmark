@@ -24,6 +24,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       csrf: session.csrf,
       preferences: planner.member(session.uid),
       items: planner.list(session.uid),
+      recentCount: planner.recentCount(session.uid),
       limits: publicPolicy(),
       live: discord.status().connected,
     }

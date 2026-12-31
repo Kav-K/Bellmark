@@ -234,6 +234,12 @@ function manage(p, uid, payload, kind) {
       )
     })
     const [item] = saved
+    // Removed reminders have a receipt but no live item. Offer group Undo only
+    // when every change, including a deletion, can be restored together.
+    const handles = saved.map((m, i) => {
+      const { id, version } = d.changes[i].input
+      return m ?? p.closed(uid, id, version + 1)
+    })
     const receipt =
       saved.length > 1
         ? '**Saved ' + saved.length + ' changes**'
@@ -242,15 +248,19 @@ function manage(p, uid, payload, kind) {
             timing(state.zone, p.clock()).at(item.due) +
             '\n' +
             plain(item.note)
-          : d.changes[0].input.action === 'cancel'
-            ? 'Reminder cancelled.'
-            : 'Done.'
+          : handles[0]?.undoKind === 'series'
+            ? 'Series cancelled.'
+            : d.changes[0].input.action === 'cancel'
+              ? 'Reminder cancelled.'
+              : 'Done.'
     const newReminder = saved.length === 1 && d.changes[0].isNew
-    // Never imply that a creation, completion or cancellation can be reversed.
     const undo = group
-      ? saved.every((m, i) => m?.undoUntil && m.version > d.changes[i].input.version) &&
-        btn('Undo ' + saved.length + ' edits', 'undoBatch:' + group.id)
-      : undoButton(item)
+      ? handles.every((m, i) => m?.undoUntil && m.version > d.changes[i].input.version) &&
+        btn(
+          'Undo ' + saved.length + (handles.some((m) => m.undoKind) ? ' changes' : ' edits'),
+          'undoBatch:' + group.id,
+        )
+      : undoButton(handles[0])
     return response(receipt, [
       row(undo, newReminder && btn('Edit details', 'edit:' + marker(item)), manageButton()),
     ])

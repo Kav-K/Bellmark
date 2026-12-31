@@ -105,7 +105,17 @@ function calendarAction({ p: planner, r: route, req, uid, body, res, rate, priva
     }
     return json(res, 200, { item })
   }
-  if (route === '/api/change') return json(res, 200, { item: planner.change(uid, body) })
+  if (route === '/api/change') {
+    const item = planner.change(uid, body)
+    return json(res, 200, {
+      item,
+      ...(!item && { undo: planner.closed(uid, body.id, body.version + 1) }),
+    })
+  }
+  if (route === '/api/recent') {
+    dict(body, ['page'])
+    return privateResult(planner.recent(uid, body.page))
+  }
   if (route === '/api/undo') {
     dict(body, ['id', 'version'])
     const [item] = planner.undo(uid, body)

@@ -34,7 +34,16 @@ const select = (custom_id, choices, pick) => ({
   required: true,
 })
 const marker = (reminder) => reminder.id + ':' + reminder.version
-const undoButton = (reminder) => reminder?.undoUntil && btn('Undo edit', 'undo:' + marker(reminder))
+const undoLabels = {
+  done: 'Undo',
+  complete: 'Undo completion',
+  skip: 'Undo skip',
+  cancel: 'Undo cancellation',
+  series: 'Restore series',
+}
+const undoButton = (reminder) =>
+  reminder?.undoUntil &&
+  btn(undoLabels[reminder.undoKind] || 'Undo edit', 'undo:' + marker(reminder))
 const when = (ms) => '<t:' + Math.floor(ms / 1000) + ':F>'
 const rel = (ms) => '<t:' + Math.floor(ms / 1000) + ':R>'
 const plain = (t) => t.replace(/([\\*~|_>\x60#\[\]<])/g, '\\$1').replace(/@/g, '@\u200b')
@@ -116,8 +125,9 @@ function editModal(reminder) {
 }
 function detailCard(planner, uid, reminder, heading = 'Reminder') {
   const local = clockInfo(reminder.due, reminder.zone)
+  const due = reminder.due <= planner.clock()
   const lines = [
-    ...(heading === 'Reminder' ? [] : ['**' + heading + '**']),
+    '**' + (heading === 'Reminder' ? (due ? 'Due' : 'Scheduled') : heading) + '**',
     title(reminder),
     '**' + local.date + '** · ' + local.clock + flag(reminder),
     [
@@ -133,9 +143,9 @@ function detailCard(planner, uid, reminder, heading = 'Reminder') {
       .join(' · '),
   ]
   if (local.hint) lines.push(local.hint)
-  if (reminder.rule !== 'once') lines.push('Done completes this occurrence.')
+  if (due && !reminder.state.dm) lines.push('Snooze to get another alert.')
   if (!planner.member(uid).enabled) lines.push('Delivery is paused. Use /setup to resume.')
-  return response(lines.join('\n'), actions(reminder, true))
+  return response(lines.join('\n'), actions(reminder, true, due))
 }
 function values(components) {
   const out = Object.create(null)
@@ -145,23 +155,26 @@ function values(components) {
   }
   return out
 }
-function actions(reminder, manager = false) {
+function actions(reminder, manager = false, due = true) {
   const mark = marker(reminder)
+  const repeats = reminder.rule !== 'once'
   const a = [
     row(
-      manager && undoButton(reminder),
-      btn('Done', 'done:' + mark, 3),
+      due
+        ? btn(repeats ? 'Done this time' : 'Done', 'done:' + mark, 3)
+        : btn('Edit details', 'edit:' + mark, 1),
       btn('Snooze', 'snooze:' + mark, 1),
       btn('Reschedule', 'move:' + mark),
       jump(reminder),
+      manager && undoButton(reminder),
     ),
   ]
   if (!manager) a.push(row(menuButton(reminder), manageButton()))
   if (manager)
     a.push(
       row(
-        btn('Edit details', 'edit:' + mark, 1),
-        btn(reminder.rule === 'once' ? 'Cancel reminder' : 'Cancel series', 'confirm:' + mark, 4),
+        !due && repeats && btn('Skip this one', 'skip:' + mark),
+        btn(repeats ? 'Cancel series' : 'Cancel reminder', 'confirm:' + mark, 4),
         manageButton(),
         appLink('#item=' + reminder.id, 'Edit on the web'),
       ),
@@ -229,14 +242,52 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
   if (buttons.length > 5) rows.push(row(...buttons.slice(5)))
   return response(lines.join('\n'), rows)
 }
+function recentList(planner, uid, index) {
+  const { items, page, pages } = planner.recent(uid, Number(index))
+  if (!items.length) return response('Nothing left to restore.', [row(manageButton())])
+  const lines = [
+    '**Recently removed**' + (pages > 1 ? ' · Page ' + (page + 1) + ' of ' + pages : ''),
+  ]
+  const buttons = items.map((m, i) => {
+    const why =
+      m.undoKind === 'series' ? 'Series cancelled' : m.undoKind === 'done' ? 'Done' : 'Cancelled'
+    lines.push(
+      i +
+        1 +
+        '. ' +
+        clip(plain(m.note), 150) +
+        '\n' +
+        when(m.due) +
+        flag(m) +
+        '\n' +
+        why +
+        ' · Undo expires ' +
+        rel(m.undoUntil),
+    )
+    return btn('Restore ' + (i + 1), 'undo:' + marker(m))
+  })
+  return response(lines.join('\n'), [
+    row(...buttons),
+    row(
+      page > 0 && btn('Previous', 'recent:' + (page - 1)),
+      page + 1 < pages && btn('Next', 'recent:' + (page + 1)),
+      manageButton(),
+    ),
+  ])
+}
 function privateList(planner, uid, page = 0) {
   const items = planner.list(uid),
     maxPage = Math.max(Math.ceil(items.length / 4) - 1, 0)
+  const removed = planner.recentCount(uid)
+  const recover = removed && btn('Recently removed (' + removed + ')', 'recent:0')
   page = Math.max(0, Math.min(maxPage, Number(page) || 0)) | 0
   if (!items.length)
-    return response('**No reminders yet.** Use Apps → Remind me on any message.', [
-      row(btn('New reminder', 'new', 1), setupButton(), appLink()),
-    ])
+    return response(
+      removed
+        ? '**No active reminders.**'
+        : '**No reminders yet.** Use Apps → Remind me on any message.',
+      [row(btn('New reminder', 'new', 1), recover, setupButton(), appLink())],
+    )
   const slice = items.slice(4 * page, 4 * page + 4)
   const content = [
     '**My reminders** · ' +
@@ -279,6 +330,7 @@ function privateList(planner, uid, page = 0) {
       appLink(),
       btn('Settings', 'setup'),
     ),
+    ...(recover ? [row(recover)] : []),
   ])
 }
 function setup(planner, uid) {
@@ -341,6 +393,7 @@ module.exports = {
   delivery,
   confirm,
   privateList,
+  recentList,
   setup,
   draftResponse,
 }

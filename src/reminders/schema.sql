@@ -73,6 +73,21 @@ CREATE TABLE IF NOT EXISTS recent_edits (
 CREATE INDEX IF NOT EXISTS edit_expiry ON recent_edits(expires);
 CREATE INDEX IF NOT EXISTS edit_batch ON recent_edits(batch) WHERE batch IS NOT NULL;
 
+-- A removed reminder has no live schedule or delivery jobs. Only the owner
+-- can recover its encrypted snapshot until the deadline.
+CREATE TABLE IF NOT EXISTS recent_closed (
+  rid TEXT PRIMARY KEY,
+  uid TEXT NOT NULL REFERENCES members(uid) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('done','cancel','series','skip','complete')),
+  expires INTEGER NOT NULL,
+  batch TEXT,
+  prior TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS closed_expiry ON recent_closed(expires);
+CREATE INDEX IF NOT EXISTS closed_owner ON recent_closed(uid,expires);
+CREATE INDEX IF NOT EXISTS closed_batch ON recent_closed(batch) WHERE batch IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS queue (
   job TEXT PRIMARY KEY,
   rid TEXT NOT NULL REFERENCES reminders ON DELETE CASCADE,
