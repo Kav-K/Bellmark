@@ -94,6 +94,13 @@ function interact(planner, interaction) {
       ([3, 5].includes(interaction.type) && /^mgr/.test(payload.custom_id))
     )
       return manage(planner, uid, payload, interaction.type)
+    if (
+      (interaction.type === 2 && payload.name === 'phone') ||
+      ([3, 5].includes(interaction.type) && /^ph(?:$|:)/.test(payload.custom_id))
+    ) {
+      check(planner.phoneControls, 'Phone settings are unavailable. Try /phone later.', 503)
+      return planner.phoneControls(uid, payload, interaction.type)
+    }
     const { submit: save, choose } = timeFlow(planner, uid)
     if (interaction.type === 2) {
       if (payload.name === 'Remind me' && payload.type === 3) {

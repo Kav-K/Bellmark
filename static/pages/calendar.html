@@ -227,7 +227,7 @@
               </section>
             </div>
             <div>
-              <section class="panel">
+              <section class="panel" id="phone" tabindex="-1">
                 <h3>
                   Phone alerts
                   <small>Optional</small>
@@ -319,6 +319,7 @@
                 <section
                   class="text-choices"
                   id="text-choices"
+                  tabindex="-1"
                   aria-labelledby="text-heading"
                   hidden
                 >
@@ -362,8 +363,11 @@
                     </p>
                     <button class="primary">Save text preferences</button>
                   </form>
+                  <button id="text-pause" class="border-button" type="button" hidden>
+                    Pause SMS
+                  </button>
                   <button id="text-off" class="border-button" type="button" hidden>
-                    Turn off texts
+                    Unsubscribe from SMS
                   </button>
                 </section>
                 <div class="delivery-note" id="delivery-note" hidden>

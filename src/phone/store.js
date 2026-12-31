@@ -8,7 +8,8 @@ const { createContacts } = require('./contacts')
 const { createDelivery } = require('./delivery')
 const { createReceipts } = require('./receipts')
 const { createVerification } = require('./verification')
-const { vault } = require('../shared/crypto')
+const { vault, same } = require('../shared/crypto')
+const { check, validId } = require('../shared/validation')
 const { database } = require('../shared/sqlite')
 
 // A separate Unix-socket service. No Discord credentials or message bodies.
@@ -26,7 +27,7 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     usSms = smsEnabled && carrier.usSms === true,
     detailsEnabled = smsEnabled && carrier.detailsEnabled === true,
     notesEnabled = detailsEnabled || (smsEnabled && carrier.notesEnabled === true)
-  const { log, profile, block, consent, remove } = createContacts({
+  const { log, profile, revision, block, consent, remove } = createContacts({
     sql,
     v: storage,
     clock,
@@ -78,6 +79,16 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     permission: texts.permission,
     lines,
   })
+  // Compare inside the broker, immediately before synchronous mutation or
+  // reservation. Web and Discord share this single writer.
+  function current(data, required = false) {
+    if (!required && data.revision === undefined) return
+    check(
+      validId(data.revision) && same(revision(data.ref), data.revision),
+      'Phone settings changed. Refresh and try again.',
+      409,
+    )
+  }
   return {
     db,
     all,
@@ -85,14 +96,35 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     clock,
     profile,
     usage: (data) => accountUsage(sql, clock(), data),
-    request,
-    verify,
-    consent,
-    texts: (data) => texts.save(data, dispatch),
+    async request(data) {
+      current(data)
+      return request(data)
+    },
+    verify(data) {
+      current(data)
+      return verify(data)
+    },
+    consent(ref, data) {
+      current({ ...data, ref })
+      return consent(ref, data)
+    },
+    async texts(data) {
+      current(data)
+      return texts.save(data, dispatch)
+    },
+    delivery(data) {
+      current(data, true)
+      if (data.paused === false)
+        check(profile(data.ref).smsAvailable, 'Text delivery is unavailable.', 409)
+      return texts.delivery(data)
+    },
     format: texts.format,
     textPermission: texts.permission,
     voiceDue: lines.due,
-    remove,
+    remove(ref, revision) {
+      current({ ref, revision })
+      return remove(ref)
+    },
     send,
     sample,
     summary,

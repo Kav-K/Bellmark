@@ -4,6 +4,7 @@
 
 const { timeClient } = require('./src/assistant/access')
 const { gateway } = require('./src/discord/gateway')
+const { createPhoneControls } = require('./src/discord/phone')
 const { planner } = require('./src/reminders/planner')
 const { scheduler } = require('./src/reminders/worker')
 const { phoneClient } = require('./src/shared/rpc')
@@ -37,6 +38,7 @@ async function boot() {
   const discord = gateway(reminders, credential('discord').toString('utf8').trim(), key)
   const phone = phoneClient(),
     ownerControls = admin(reminders, discord, phone)
+  reminders.phoneControls = createPhoneControls(reminders, phone, key)
   const owner = ownerGate()
   const { server, auth } = site({
     p: reminders,

@@ -127,7 +127,8 @@ function phoneClient(socketPath = phoneSocket) {
     texts: (data) => request('texts', data),
     format: (data) => request('format', data),
     textPermission: async (ref, at) => (await request('textPermission', { ref, at })).grant,
-    remove: (ref) => request('remove', { ref }),
+    delivery: (data) => request('delivery', data),
+    remove: (ref, revision) => request('remove', { ref, revision }),
     measurement: () => request('measurement', {}),
     summary: () => request('summary', {}),
     async send({ ref, job, kind, at, limits, detail, grant }) {

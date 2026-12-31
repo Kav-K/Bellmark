@@ -4,7 +4,7 @@
 
 const { textAllowed } = require('../reminders/limits')
 const { TEXT_CONSENT, DETAIL_CONSENT, NOTE_CONSENT } = require('../phone/policy')
-const { DAY } = require('../shared/constants')
+const { verification, textDelivery } = require('../phone/setup')
 const { Problem, check, dict } = require('../shared/validation')
 
 async function phoneAction({
@@ -23,6 +23,8 @@ async function phoneAction({
     preferences = planner.member(uid),
     limits = planner.policy().limits
   if (route === '/api/phone/remove') return privateResult(await phoneClient.remove(ref))
+  if (route === '/api/phone/delivery')
+    return privateResult(await textDelivery(planner, uid, phoneClient, body))
   if (route === '/api/phone/choices') {
     dict(body, ['sms', 'calls', 'urgent', 'extendedWait', 'confirm'])
     check(!body.sms, 'Use the separate text agreement.', 409)
@@ -84,32 +86,14 @@ async function phoneAction({
     check(planner.allow(uid, 'phone_test'), 'Please wait before testing again.', 429)
     return privateResult(await phoneClient.sample({ kind: 'call', ref, limits, confirm: true }))
   }
-  check(limits.verify, 'Phone setup is currently paused.', 503)
-  const created = Number(BigInt(planner.who(uid)) >> 22n) + 1420070400000
-  check(
-    planner.clock() - created > 7 * DAY,
-    'To protect phone delivery, use a Discord account at least seven days old.',
-    403,
-  )
-  if (route === '/api/phone/code') {
-    dict(body, ['number', 'confirm', 'channel'])
-    check(body.channel === 'voice', 'Choose the verification call.', 409)
-    rate(req, 'phone-code', 4)
-    check(planner.allow(uid, 'request_phone'), 'Please wait before requesting another code.', 429)
-    const result = await phoneClient.request({
-      ref,
-      channel: body.channel,
-      number: body.number,
-      ip: network(req),
-      confirm: body.confirm,
-      limits,
-    })
-    return privateResult(result)
-  }
-  if (route === '/api/phone/verify') {
-    dict(body, ['code'])
-    check(planner.allow(uid, 'check_phone'), 'Please try again later.', 429)
-    return privateResult(await phoneClient.verify({ ref, code: body.code, zone: preferences.zone }))
+  if (route === '/api/phone/code' || route === '/api/phone/verify') {
+    const tag = () => {
+      rate(req, 'phone-code', 4)
+      return network(req)
+    }
+    return privateResult(
+      await verification(planner, uid, phoneClient, route.split('/').at(-1), body, tag),
+    )
   }
   throw new Problem('Unknown action.', 404)
 }

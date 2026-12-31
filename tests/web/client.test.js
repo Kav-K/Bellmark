@@ -496,3 +496,29 @@ test('typed notes at signup require an independent choice that cannot be upgrade
   assert.match(get('text-status').textContent, /typed reminder/)
   assert.match(run("textPlan(Date.parse('2027-01-04T17:01Z'),true,true)"), /Generic alert/)
 })
+
+test('SMS pause and unsubscribe stay distinct across Discord and the web, without a second signup', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={preferences:{zone:'America/Toronto',installed:true,enabled:true},limits:{phone:1,call:3,verify:2,sms:30},phone:{verified:true,until:Date.now()+86400000,smsAvailable:true,notesAvailable:true,detailed:true,notesRequested:true,sms:true,calls:false,recent:[]}};drawPrefs()",
+  )
+  assert.equal(get('text-pause').textContent, 'Pause SMS')
+  run('data.phone.sms=false;data.phone.smsPaused=true;drawPrefs()')
+  assert.equal(get('text-pause').textContent, 'Resume SMS')
+  assert.equal(get('text-pause').hidden, false)
+  assert.equal(get('text-form').hidden, true)
+  assert.equal(get('text-off').hidden, false)
+  assert.equal(get('text-detail').checked, true)
+  assert.match(get('text-status').textContent, /paused/)
+  assert.match(run('textPlan(Date.now(),true)'), /paused/)
+  run('data.limits.sms=0;drawPrefs()')
+  assert.equal(get('text-off').hidden, false)
+  assert.equal(get('text-pause').hidden, true)
+  run(
+    'data.limits.sms=30;data.phone.smsPaused=false;data.phone.notesRequested=false;data.phone.detailed=false;drawPrefs()',
+  )
+  assert.equal(get('text-form').hidden, false)
+  assert.equal(get('text-agree').checked, false)
+  assert.equal(get('text-detail').checked, false)
+  assert.equal(get('text-pause').hidden, true)
+})

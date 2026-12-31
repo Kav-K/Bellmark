@@ -39,6 +39,38 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled, not
     if (item.policy === NOTE_CONSENT) return { notesOnly: true, grant: item.grant_id }
     return detailsEnabled && item.policy === DETAIL_CONSENT ? item.grant_id : null
   }
+  // Pause only delivery. The verified, carrier-accepted enrollment is the
+  // authority to resume. STOP, removal and unsubscribe all delete that row.
+  // Keeping people.sms false also makes a paused contact safe on rollback.
+  function delivery({ ref, paused }) {
+    valid(ref)
+    check(typeof paused === 'boolean')
+    return tx(() => {
+      const current = one(
+        'SELECT p.ph,p.sms FROM people p JOIN text_signups s USING(ref) WHERE p.ref=? AND p.until>? AND s.enabled IS NOT NULL',
+        ref,
+        clock(),
+      )
+      check(current, 'Sign up for texts on the website first.', 409)
+      check(!!current.sms === paused, 'Settings changed. Refresh and try again.', 409)
+      if (!paused) {
+        check(
+          !one(
+            'SELECT 1 FROM suppressed WHERE ph=? UNION ALL SELECT 1 FROM text_stops WHERE ph=?',
+            current.ph,
+            current.ph,
+          ),
+          'This number has opted out.',
+          409,
+        )
+        // Do not replay a quiet or queued reminder from the pause.
+        run('UPDATE text_signups SET enabled=? WHERE ref=?', clock(), ref)
+      }
+      run('UPDATE people SET sms=? WHERE ref=?', +!paused, ref)
+      log(ref, current.ph, paused ? 'texts-paused' : 'texts-resumed')
+      return profile(ref)
+    })
+  }
   function writeFormat(ref, ph, details) {
     if (details) {
       check(
@@ -60,7 +92,7 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled, not
     )
     return tx(() => {
       const contact = one(
-        'SELECT p.ph FROM people p JOIN text_signups s USING(ref) WHERE p.ref=? AND p.until>? AND p.sms=1 AND s.enabled IS NOT NULL',
+        'SELECT p.ph FROM people p JOIN text_signups s USING(ref) WHERE p.ref=? AND p.until>? AND s.enabled IS NOT NULL',
         ref,
         clock(),
       )
@@ -93,7 +125,7 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled, not
         409,
       )
       const current = one('SELECT requested,enabled FROM text_signups WHERE ref=?', ref)
-      if (person.sms && current?.enabled) return null
+      if (current?.enabled) return null
       check(
         !current || current.requested <= now - 2 * MIN,
         'Your confirmation is already being sent.',
@@ -164,6 +196,6 @@ function createTexts({ sql, clock, v, log, profile, reserve, detailsEnabled, not
     }
     return profile(data.ref)
   }
-  return { save, receipt, format, permission }
+  return { save, receipt, format, delivery, permission }
 }
 module.exports = { createTexts }

@@ -54,11 +54,11 @@ function createContacts({
       'UPDATE people SET calls=?,urgent=?,zone=?,updated=? WHERE ref=?',
       +calls,
       +urgent,
-      timeZone,
+      !calls && info.keepTextZone ? current.zone : timeZone,
       clock(),
       ref,
     )
-    run('UPDATE text_signups SET zone=? WHERE ref=?', timeZone, ref)
+    if (!info.keepTextZone) run('UPDATE text_signups SET zone=? WHERE ref=?', timeZone, ref)
     if (extended) run('INSERT OR REPLACE INTO extended_call_wait VALUES (?,?)', ref, clock())
     else run('DELETE FROM extended_call_wait WHERE ref=?', ref)
     log(
@@ -67,6 +67,24 @@ function createContacts({
       'voice:' + Number(calls) + Number(urgent) + ':extended:' + Number(extended),
     )
     return profile(ref)
+  }
+  // A phone card is valid for one contact and one consent state only. Also
+  // bind it to the current challenge so an old modal cannot consume attempts
+  // on a replacement call. The digest carries no usable grant or phone ID.
+  function revision(ref) {
+    valid(ref)
+    const now = clock()
+    const person = one(
+      'SELECT ph,verified,updated,until,calls,sms FROM people WHERE ref=? AND until>?',
+      ref,
+      now,
+    )
+    const challenge = one('SELECT challenge FROM codes WHERE ref=? AND expires>?', ref, now)
+    const seq = one('SELECT max(seq) AS n FROM consent WHERE ref=?', ref).n
+    const signup = one('SELECT job,enabled FROM text_signups WHERE ref=?', ref)
+    return storage
+      .tag('phone-ui-version', JSON.stringify([ref, person, challenge, seq, signup]))
+      .slice(0, 22)
   }
   function profile(ref) {
     valid(ref)
@@ -79,6 +97,7 @@ function createContacts({
       since,
     ).map((o) => ({ ...o, sample: !!o.sample, signup: !!o.signup }))
     const base = {
+      revision: revision(ref),
       smsEnabled,
       usSms,
       pending: code?.expires || null,
@@ -91,9 +110,7 @@ function createContacts({
       last = num.slice(-4),
       smsAvailable = smsEnabled && canText(num, usSms)
     const choice =
-      person.sms &&
-      enrollment?.enabled &&
-      one('SELECT policy FROM text_formats WHERE ref=?', ref)?.policy
+      enrollment?.enabled && one('SELECT policy FROM text_formats WHERE ref=?', ref)?.policy
     return {
       ...base,
       verified: true,
@@ -107,6 +124,7 @@ function createContacts({
         (notesEnabled && choice === NOTE_CONSENT)
       ),
       sms: !!(person.sms && enrollment?.enabled),
+      smsPaused: !!(!person.sms && enrollment?.enabled),
       smsZone: enrollment?.zone || person.zone,
       smsPending: !!(enrollment && !enrollment.enabled && enrollment.requested > clock() - 120000),
       smsStopped: !!one('SELECT 1 FROM text_stops WHERE ph=?', person.ph),
@@ -133,7 +151,7 @@ function createContacts({
     })
     return { verified: false }
   }
-  return { log, consent, profile, block, remove }
+  return { log, consent, profile, revision, block, remove }
 }
 
 module.exports = { createContacts }

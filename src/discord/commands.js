@@ -23,6 +23,11 @@ const commands = [
   { type: 3, name: 'Remind me' },
   {
     type: 1,
+    name: 'phone',
+    description: 'Privately verify your phone, manage important calls and pause or resume SMS',
+  },
+  {
+    type: 1,
     name: 'remind',
     description: 'Send me a private reminder DM at a time I choose',
     options: [

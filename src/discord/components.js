@@ -69,7 +69,7 @@ const custom = (v = {}) =>
   )
 const repeatPicker = (v) =>
   label('Repeat', select('repeat', Object.entries(options), v.rule || 'once'))
-const setupButton = () => link('Time zone & phone', ORIGIN + '/app#settings')
+const setupButton = () => btn('Settings', 'setup')
 const manageButton = () => btn('My reminders', 'list:0')
 const testButton = () => btn('Send a test DM', 'test', 1)
 const appLink = (path, label = 'Open calendar') => link(label, ORIGIN + '/app' + (path || ''))
@@ -292,14 +292,14 @@ function setup(planner, uid) {
   ]
   return response(lines.filter(Boolean).join('\n'), [
     row(
-      setupButton(),
+      btn('Phone alerts', 'ph'),
       testButton(),
       btn(
         preferences.enabled ? 'Pause all' : 'Resume all',
         preferences.enabled ? 'pause' : 'resume',
       ),
     ),
-    row(manageButton(), appLink(), link('Privacy', ORIGIN + '/privacy')),
+    row(manageButton(), appLink('#settings', 'Web settings'), link('Privacy', ORIGIN + '/privacy')),
   ])
 }
 function draftResponse(planner, uid, draft, reason) {
@@ -312,6 +312,8 @@ function draftResponse(planner, uid, draft, reason) {
 module.exports = {
   row,
   plain,
+  field,
+  rel,
   btn,
   link,
   label,

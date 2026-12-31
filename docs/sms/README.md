@@ -8,7 +8,9 @@ Kaveen Kumarasinghe operates Bellmark under the registered brand Kaveen. The onl
 
 ## 1. Verify your number
 
-Sign in to My reminders with Discord, add Bellmark and set your time zone. Under Settings → Phone alerts, enter your own US or Canadian mobile number and request a single voice call. Enter the six spoken digits on the website. This step only confirms control of the phone.
+Sign in to My reminders with Discord, add Bellmark and set your time zone. Under Settings → Phone alerts, enter your own US or Canadian mobile number and request a single voice call. Enter the six spoken digits on the website. This step only confirms control of the phone. You may also verify by voice through `/phone` in Discord. Discord processes fields entered there. Both verification paths start with alerts off.
+
+Already subscribed? Pause or resume delivery in `/phone` or [Phone settings](https://remind.kaveenk.com/app#phone). Pausing preserves your format and agreement. Unsubscribing ends that agreement. Only the web form below can start a subscription.
 
 ![Bellmark phone verification with a separate checkbox for one voice call](verify.jpg)
 

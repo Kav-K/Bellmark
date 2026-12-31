@@ -577,3 +577,29 @@ test('the SMS signup endpoint forwards an explicit notes-only choice for the sig
     zone: 'America/Toronto',
   })
 })
+
+test('Pause and resume require the current account, a revision, CSRF and enabled delivery to resume', async (t) => {
+  const { req, login, tel, p, uid } = await rig(t)
+  const headers = await login()
+  p.preferences(uid, { zone: 'America/Toronto' })
+  const revision = id()
+  const actions = []
+  tel.delivery = async (action) => {
+    actions.push(action)
+    return { sms: !action.paused, smsPaused: action.paused }
+  }
+  const post = (body, h = headers) => req('/api/phone/delivery', 'POST', body, h)
+  const pause = { paused: true, revision }
+  assert.equal((await post(pause, { ...headers, 'X-Bellmark-CSRF': 'x' })).code, 403)
+  assert.equal((await post({ ...pause, ref: id(32) })).code, 400)
+  assert.equal((await post({ paused: true })).code, 400)
+  assert.equal((await post({ ...pause, enabled: true })).code, 400)
+  assert.equal((await post({ paused: false, revision })).code, 409)
+  assert.equal((await post(pause)).obj().smsPaused, true)
+  p.setLimits({ rev: p.policy().rev, limits: { ...defaults, sms: 30, allSms: 250 } }, 'monitor')
+  assert.equal((await post({ paused: false, revision })).obj().sms, true)
+  assert.deepEqual(actions, [
+    { ...pause, ref: p.phoneRef(uid) },
+    { paused: false, revision, ref: p.phoneRef(uid) },
+  ])
+})

@@ -34,7 +34,7 @@ function textPlan(at, allowed, jump = false) {
   const { phone, limits, preferences } = data
   if (!preferences.enabled) return 'Delivery is paused.'
   if (!allowed) return 'Discord only for this reminder.'
-  if (!limits?.phone || !limits.sms) return 'Text delivery is paused.'
+  if (!limits?.phone || !limits.sms || phone?.smsPaused) return 'Text delivery is paused.'
   if (!at) return 'Texts follow your saved phone hours.'
   if (at >= phone.until) return 'Renew your phone verification before this reminder to get a text.'
   const zone = phone.smsZone || phone.zone || tz()
@@ -304,6 +304,7 @@ function drawTexts(keepInput = false) {
     return
   }
   const available = !!(p.smsAvailable && l.phone && l.sms && m.enabled && m.installed)
+  const subscribed = p.sms || p.smsPaused
   const format = availableFormat(p)
   const notesOnly = format === 'bellmark-notes-v1'
   const canChoose = !!(format && !p.smsPending && (available || p.detailed || p.notesRequested))
@@ -325,35 +326,39 @@ function drawTexts(keepInput = false) {
       'Twilio and my carrier can see these details. They may appear on my lock screen. Long texts may use several SMS segments.',
   )
   visible('text-mode', canChoose)
-  visible('save-format', canChoose && p.sms)
+  visible('save-format', canChoose && subscribed)
   if (!keepInput || !canChoose)
     $('text-detail').checked = !!(canChoose && (p.detailed || p.notesRequested))
-  if (canChoose && p.sms) textFormatChanged()
-  visible('text-form', available && !p.sms && !p.smsPending)
-  visible('text-off', p.sms || p.smsPending)
-  if (!keepInput || p.sms || !available) $('text-agree').checked = false
+  if (canChoose && subscribed) textFormatChanged()
+  visible('text-form', available && !subscribed && !p.smsPending)
+  visible('text-off', subscribed || p.smsPending)
+  visible('text-pause', subscribed && (p.sms || available))
+  txt('text-pause', p.smsPaused ? 'Resume SMS' : 'Pause SMS')
+  if (!keepInput || subscribed || !available) $('text-agree').checked = false
   const status = p.smsPending
     ? 'Sending your signup confirmation…'
-    : p.sms
-      ? available
-        ? p.detailed
-          ? p.notesRequested
-            ? 'Texts include your typed reminder and local due time.'
-            : 'Text reminders include details.'
-          : p.notesRequested
-            ? 'Notes requested. Alerts stay generic pending carrier review.'
-            : 'Text reminders are on. Alerts are generic.'
-        : 'You’re subscribed. Text delivery is paused.'
-      : !available
-        ? 'Text signup is paused.'
-        : p.smsStopped
-          ? 'The carrier blocked texts. Reply START to the same number, then sign up here again.'
-          : 'Get a text when a reminder is due.'
+    : p.smsPaused
+      ? 'SMS paused. Your subscription and format are saved. Missed texts won’t be sent later.'
+      : p.sms
+        ? available
+          ? p.detailed
+            ? p.notesRequested
+              ? 'Texts include your typed reminder and local due time.'
+              : 'Text reminders include details.'
+            : p.notesRequested
+              ? 'Notes requested. Alerts stay generic pending carrier review.'
+              : 'Text reminders are on. Alerts are generic.'
+          : 'You’re subscribed. Text delivery is paused.'
+        : !available
+          ? 'Text signup is paused.'
+          : p.smsStopped
+            ? 'The carrier blocked texts. Reply START to the same number, then sign up here again.'
+            : 'Get a text when a reminder is due.'
   txt('text-status', status)
-  const zone = p.sms ? p.smsZone || p.zone || tz() : tz()
+  const zone = subscribed ? p.smsZone || p.zone || tz() : tz()
   txt(
     'text-hours',
-    (p.sms ? 'Reply STOP to unsubscribe or HELP for help. ' : '') +
+    (subscribed ? 'Reply STOP to unsubscribe or HELP for help. ' : '') +
       (l.sms
         ? 'Up to ' +
           l.sms +
@@ -416,6 +421,14 @@ submit('text-form', async () => {
     !result.sms,
   )
 })
+on('text-pause', (e) =>
+  run(e.currentTarget, async () => {
+    const paused = !data.phone.smsPaused
+    data.phone = await api('phone/delivery', { paused, revision: data.phone.revision })
+    drawTexts()
+    flash(paused ? 'SMS paused. You’re still subscribed.' : 'SMS resumed for future reminders.')
+  }),
+)
 on('text-off', (e) =>
   run(e.currentTarget, async () => {
     data.phone = await api('phone/texts', { enabled: false })

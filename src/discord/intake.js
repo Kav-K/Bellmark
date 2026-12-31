@@ -26,6 +26,14 @@ const formFields = new Set([
   'phone',
   'escalate',
 ])
+// Only the corresponding private modal may submit phone fields. Do not
+// forward a number or code to any command, reminder editor or AI handler.
+const phoneFields = new Map([
+  ['request', new Set(['mobile', 'owned'])],
+  ['verify', new Set(['digits'])],
+  ['enable', new Set(['calls'])],
+  ['zone', new Set(['city'])],
+])
 function intake(raw) {
   const user = raw.member?.user || raw.user
   const data = raw.data || {}
@@ -65,9 +73,11 @@ function intake(raw) {
   } else if (raw.type === 5) {
     event.data.custom_id = data.custom_id
     event.data.components = []
+    const [area, action] = String(data.custom_id).split(':')
+    const allowed = area === 'ph' ? phoneFields.get(action) : formFields
     for (const row of data.components || []) {
       const c = row.component || row.components?.[0] || row
-      if (formFields.has(c.custom_id))
+      if (allowed?.has(c.custom_id))
         event.data.components.push({
           custom_id: c.custom_id,
           value: c.value,

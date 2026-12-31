@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS consent (
   expires INTEGER
 );
 
+CREATE INDEX IF NOT EXISTS consent_profile ON consent(ref, seq);
+
 CREATE TABLE IF NOT EXISTS spend (
   job TEXT PRIMARY KEY,
   kind TEXT,
