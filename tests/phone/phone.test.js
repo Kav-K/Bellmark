@@ -434,6 +434,53 @@ test('verification retries open at fifteen seconds without weakening the daily c
     assert.throws(() => p.verify({ ref: a, zone: z, code: out[0].code }))
   assert.equal(p.verify({ ref: a, zone: z, code: out[1].code }).verified, true)
   hop(15000)
-  await assert.rejects(ask(), /Daily phone limit/)
+  await assert.rejects(ask(), /Verification call limit/)
   assert.equal(out.length, 2)
+})
+
+test('verification uses the saved limit on one network, across accounts and numbers, for exactly 24 hours', async (t) => {
+  const { p, ask, a, b, hop, out } = rig(t)
+  const limits = { ...defaults, verify: 5 }
+  await ask()
+  hop(2 * MIN)
+  await ask()
+  hop(2 * MIN)
+  // The two calls made under the old policy must still count.
+  await assert.rejects(ask(), { status: 429 })
+  for (let i = 2; i < 5; i++) {
+    await ask(a, num, limits)
+    hop(2 * MIN)
+  }
+  assert.equal(out.length, 5)
+  assert.deepEqual(p.summary().usage.verify, { used: 5, peak: 5 })
+  const fresh = (ref, number) => p.request({ ref, number, limits, ip: id(32), confirm: true })
+  await assert.rejects(ask(a, num, limits), /Verification call limit/)
+  await assert.rejects(fresh(a, num2), /Verification call limit/)
+  await assert.rejects(fresh(b, num), /Verification call limit/)
+  await assert.rejects(ask(b, num2, limits), /Verification call limit/)
+  assert.equal(p.summary().committed, 5 * 60000)
+  assert.equal(p.verify({ ref: a, zone: z, code: out[4].code }).verified, true)
+  hop(DAY - 10 * MIN - 1)
+  await assert.rejects(ask(a, num, limits), { status: 429 })
+  hop(1)
+  await ask(a, num, limits)
+  assert.equal(out.length, 6)
+  assert.equal(p.summary().usage.verify.used, 5)
+})
+
+test('the last verification slot cannot be double spent and shared limits still apply', async (t) => {
+  const { p, a, b, ask, hop, out } = rig(t)
+  const limits = { ...defaults, verify: 5, allVerify: 5 }
+  for (let i = 0; i < 4; i++) {
+    await ask(a, num, limits)
+    hop(2 * MIN)
+  }
+  const race = await Promise.allSettled([ask(a, num, limits), ask(a, num, limits)])
+  assert.equal(race.filter((r) => r.status === 'fulfilled').length, 1)
+  hop(2 * MIN)
+  await assert.rejects(p.request({ ref: b, number: num2, ip: id(32), confirm: true, limits }), {
+    status: 429,
+  })
+  assert.equal(out.length, 5)
+  assert.equal(p.summary().usage.allVerify.used, 5)
 })

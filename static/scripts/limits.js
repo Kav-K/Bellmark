@@ -42,7 +42,7 @@
     const level = capacity?.level || 'unavailable'
     const status = $('usage-status')
     const headings = {
-      ok: 'All active allowances are below 75%.',
+      ok: 'No capacity warnings.',
       warn: 'Approaching a limit',
       critical: 'Check remaining capacity',
       full: 'A limit has been reached',

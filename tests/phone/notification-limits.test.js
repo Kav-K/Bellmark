@@ -344,12 +344,60 @@ test('the approved budget takes precedence even when daily allowances are high',
   assert.equal(summary(x).alerts[0].key, 'capCents')
 })
 
+test('personal verification is visible without raising a dashboard warning, shared shortages still alert', async (t) => {
+  const x = await scenario(t, { people: 1 })
+  const state = x.p.summary()
+  const phone = x.b.summary()
+  function report(used, limit, shared, peak = used) {
+    return capacity({
+      ...state,
+      limits: { ...state.limits, verify: limit, allVerify: 8 },
+      phone: {
+        ...phone,
+        usage: {
+          ...phone.usage,
+          verify: { used, peak },
+          allVerify: { used: shared, peak: Math.max(peak, shared) },
+        },
+      },
+    })
+  }
+  for (const [used, limit, peak, expected] of [
+    [2, 2, 2, 'full'],
+    [2, 5, 2, 'ok'],
+    [4, 5, 4, 'warn'],
+    [5, 5, 5, 'full'],
+    [1, 5, 5, 'past'],
+  ]) {
+    const status = report(used, limit, used, peak)
+    const row = status.rows.find((r) => r.key === 'verify')
+    assert.equal(row.reading, used + ' of ' + limit)
+    assert.equal(row.level, expected)
+    assert.deepEqual(status.alerts, [])
+    assert.equal(status.level, 'ok')
+  }
+  for (const [total, level] of [
+    [6, 'warn'],
+    [8, 'full'],
+  ]) {
+    const status = report(5, 5, total)
+    assert.equal(status.level, level)
+    assert.deepEqual(
+      status.alerts.map((a) => a.key),
+      ['allVerify'],
+    )
+  }
+  assert.throws(() => validateLimits({ ...state.limits, verify: 6 }))
+  assert.throws(() => validateLimits({ ...state.limits, verify: 4.5 }))
+})
 test('phased Monitor upgrades never clamp or rewrite owner choices in either schema', async (t) => {
   const { monitorState } = require('../../src/web/admin')
   const x = await scenario(t, { people: 1, limits: { call: 3, sms: 10, allCall: 25, allSms: 80 } })
   const before = x.p.summary()
   const legacy = monitorState(before)
   assert.equal(legacy.spec.call[2], 3)
+  assert.equal(legacy.spec.verify[2], 3)
+  assert.equal(legacy.expandedSpec.verify[2], 5)
   assert.equal(legacy.spec.allSms[2], 80)
   assert.equal(legacy.expandedSpec.call[2], 24)
   assert.equal(legacy.expandedSpec.allSms[2], 250)
@@ -360,7 +408,12 @@ test('phased Monitor upgrades never clamp or rewrite owner choices in either sch
   assert.equal(legacy.expandedSpec.capCents[2], 2500)
   assert.deepEqual(before, x.p.summary())
   assert.deepEqual(legacy.limits, before.limits)
-  for (const [key, larger] of Object.entries({ ...limits, dayCents: 2200, capCents: 2500 })) {
+  for (const [key, larger] of Object.entries({
+    ...limits,
+    verify: 5,
+    dayCents: 2200,
+    capCents: 2500,
+  })) {
     const wide = monitorState({ ...before, limits: { ...before.limits, [key]: larger } })
     assert.equal(wide.limits[key], larger)
     assert.equal(wide.expandedSpec, undefined)

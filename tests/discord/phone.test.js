@@ -331,6 +331,19 @@ test('An expired card, replay, different user and changed web preference cannot 
   assert.equal(x.sent.length, 1)
 })
 
+test('Discord can request five voice codes when configured, with no sixth call or lost challenge', async (t) => {
+  const x = await fixture(t)
+  x.p.setLimits({ rev: x.p.policy().rev, limits: { ...x.limits, verify: 5 } }, 'monitor')
+  let card = await x.request(us)
+  for (let i = 2; i <= 6; i++) {
+    x.advance(2 * MIN)
+    card = await x.submit(await x.press(card, 'Try another call'), { mobile: us, owned: true })
+    assert.equal(x.sent.length, Math.min(5, i))
+  }
+  assert.match(card.data.content, /Please wait before requesting another code/)
+  await x.submit(await x.press(card, 'Enter code'), { digits: x.sent.at(-1).code })
+  assert.ok(x.profile().verified)
+})
 test('One call per approved request, replacement challenge, attempts and per-number daily limits', async (t) => {
   const x = await fixture(t)
   const first = await x.request(us)
@@ -358,7 +371,7 @@ test('One call per approved request, replacement challenge, attempts and per-num
     mobile: us,
     owned: true,
   })
-  assert.match(limited.data.content, /Daily phone limit/)
+  assert.match(limited.data.content, /Verification call limit/)
   assert.equal(x.sent.length, 2)
   await x.submit(await x.press(limited, 'Enter code'), { digits: x.sent[1].code })
   assert.ok(x.profile().verified)

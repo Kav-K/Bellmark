@@ -77,7 +77,7 @@ A single notification may span [several segments](https://www.twilio.com/docs/gl
 
 ## Usage warnings
 
-Both owner surfaces share the same [capacity calculations](../src/web/capacity.js). Warnings start at 75% of a phone limit, escalate at 90% and indicate when the allowance is exhausted. The rolling totals include signup and one-time tests. An anonymous maximum shows when a personal allowance is close to exhaustion independently of the shared pool. The broker reconstructs recent peaks from existing reservations so an owner can see a spike after it has cleared. No contact identifiers leave the broker in these summaries. Phone and Discord allowances are separate.
+Both owner surfaces share the same [capacity calculations](../src/web/capacity.js). Warnings start at 75% of a phone limit, escalate at 90% and indicate when the allowance is exhausted. The rolling totals include signup and one-time tests. An anonymous maximum shows when a personal allowance is close to exhaustion independently of the shared pool. Personal verification retries stay on the usage row. The dashboard warns on the shared verification pool, which is separate from reminder calls. The owner can set zero to five voice codes per account or number in a rolling 24 hours. A network normally allows four verification calls per day, rising to five when the owner enables a fifth attempt. The 15-second cooldown and five code requests per hour still apply. The broker reconstructs recent peaks from existing reservations so an owner can see a spike after it has cleared. No contact identifiers leave the broker in these summaries. Phone and Discord allowances are separate.
 
 ## Delivery privacy and accounting
 

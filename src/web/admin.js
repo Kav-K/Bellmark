@@ -11,7 +11,15 @@ const { rpc } = require('../shared/rpc')
 // represent the saved values and advertise the wider controls separately.
 // Never round, hide or clamp the actual policy in either direction.
 function monitorState(state) {
-  const previous = { call: 3, allCall: 25, sms: 10, allSms: 80, dayCents: 1000, capCents: 1000 }
+  const previous = {
+    verify: 3,
+    call: 3,
+    allCall: 25,
+    sms: 10,
+    allSms: 80,
+    dayCents: 1000,
+    capCents: 1000,
+  }
   const spec = { ...state.spec }
   for (const [key, max] of Object.entries(previous)) {
     if (state.limits[key] > max) return state

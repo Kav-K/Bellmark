@@ -103,11 +103,14 @@ function createBudget({ sql, clock, smsEnabled, usSms, lines }) {
       const personalAt = history.filter((r) => r.personal)[limits[kind] - 1]?.at
       throw new Spacing(Math.max(sharedAt ?? -Infinity, personalAt ?? -Infinity) + DAY)
     }
+    // Keep the four-call network guard for lower policies. One person must
+    // be able to use the full configured allowance on the same connection.
+    const networkRoom = kind !== 'verify' || usage.network < Math.max(4, limits.verify)
     check(
-      usage.n < ceiling &&
-        usage.personal < limits[kind] &&
-        (kind !== 'verify' || usage.network < 4),
-      'Daily phone limit reached. You can still use Discord.',
+      usage.n < ceiling && usage.personal < limits[kind] && networkRoom,
+      kind === 'verify'
+        ? 'Verification call limit reached. You can still enter your latest code or use Discord.'
+        : 'Daily phone limit reached. You can still use Discord.',
       429,
     )
     // An enrollment counts toward both text ceilings. It must not suppress

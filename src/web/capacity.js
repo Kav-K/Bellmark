@@ -12,7 +12,7 @@ const categories = [
   ['call', 'Most calls for one user or number'],
   ['sms', 'Most texts for one user or number'],
   ['allVerify', 'Verification calls across Bellmark'],
-  ['verify', 'Most verification calls for one user or number'],
+  ['verify', 'Verification calls · highest personal use'],
 ]
 const levels = ['ok', 'past', 'warn', 'critical', 'full']
 const dollars = (amount) => '$' + (amount / 1e6).toFixed(2)
@@ -79,7 +79,9 @@ function capacity({ limits, phone, callQueue, textQueue, assistant, maxTimeReque
               ? 'No standard delivery fits'
               : key.startsWith('all')
                 ? 'Shared allowance used'
-                : 'Personal allowance used'
+                : key === 'verify'
+                  ? 'At the limit for one account or number'
+                  : 'Personal allowance used'
             : fmt(left) + ' left'
       let detail = level === 'past' ? 'Reached ' + high + ' in the past 24 hours' : note
       const channel = channels[key]
@@ -113,7 +115,10 @@ function capacity({ limits, phone, callQueue, textQueue, assistant, maxTimeReque
         level,
         unit: money ? 'microUSD' : 'count',
       })
-      if (level !== 'ok' && level !== 'paused') {
+      // Verification retries are a local abuse guard. Show the highest
+      // personal use in its own row. Only the shared pool, budget or service
+      // health can trigger a verification warning across the dashboard.
+      if (key !== 'verify' && level !== 'ok' && level !== 'paused') {
         const suffix =
           level === 'past'
             ? detail + ' · ' + reading + ' now'

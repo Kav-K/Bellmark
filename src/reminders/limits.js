@@ -16,7 +16,7 @@ const LIMITS = {
   dmburst: [8, 1, 20, 'Reminder DMs per person / 10 min'],
   repeats: [2, 0, 2, 'Follow-up DMs per reminder'],
   phone: [1, 0, 1, 'Phone delivery'],
-  verify: [2, 0, 3, 'Verification calls per person or number / day'],
+  verify: [2, 0, 5, 'Verification calls per person or number / 24 h'],
   sms: [0, 0, 60, 'Texts including signup per person or number / day'],
   call: [1, 0, 24, 'Important and test calls per person or number / day'],
   allVerify: [8, 0, 30, 'Verification calls across the app / day'],
