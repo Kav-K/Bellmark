@@ -8,7 +8,8 @@ const { intake } = require('../../src/discord/intake')
 const { prepare } = require('../../src/discord/manage')
 const { plan, MODEL } = require('../../src/assistant/management')
 const { timing } = require('../../src/discord/review')
-const { plain } = require('../../src/discord/components')
+const { plain, delivery } = require('../../src/discord/components')
+const { present, colors } = require('../../src/discord/embeds')
 
 const base = { note: 'Blue notebook', when: '2027-01-06T16:00', phone: false }
 const op = (action, row = 1, extra = {}) => ({
@@ -58,6 +59,114 @@ function demo(t, ...steps) {
   const press = (custom_id, source = ephemeral(), who) => event(3, { custom_id }, source, who)
   return { p, uid, history, sessions, event, start, press }
 }
+function validEmbed(body) {
+  assert.equal(body.embeds.length, 1)
+  const [card] = body.embeds
+  assert.ok(card.color > 0 && card.color <= 0xffffff)
+  assert.ok(card.author.name.length > 0 && card.author.name.length <= 256)
+  assert.ok(!card.title || card.title.length <= 256)
+  assert.ok(!card.description || card.description.length <= 4096)
+  assert.ok(!card.footer || card.footer.text.length <= 2048)
+  assert.ok((card.fields?.length || 0) <= 25)
+  const parts = [card.title, card.description, card.author.name, card.footer?.text]
+  for (const f of card.fields || []) {
+    assert.ok(f.name.length > 0 && f.name.length <= 256)
+    assert.ok(f.value.length > 0 && f.value.length <= 1024)
+    parts.push(f.name, f.value)
+  }
+  assert.ok(parts.join('').length <= 6000)
+  assert.equal(parts.join('').isWellFormed(), true)
+  assert.doesNotMatch(JSON.stringify(card), /icon_url|https:\/\/discord.com\/channels|@everyone/)
+  assert.deepEqual(body.allowed_mentions.parse, [])
+  assert.ok(
+    body.components.length <= 5 &&
+      body.components.every((r) => r.components.length <= 5 && r.components.length),
+  )
+  return card
+}
+test('Discord sends one compact private embed, then updates the same card for skip, Undo and cancellation', async (t) => {
+  const d = demo(t)
+  const [saved] = await d.event(2, {
+    type: 1,
+    name: 'remind',
+    options: [
+      { name: 'thing', value: 'Blue notebook' },
+      { name: 'when', value: 'today at midnight' },
+      { name: 'repeat', value: 'weekly' },
+    ],
+  })
+  const card = validEmbed(saved.data)
+  assert.equal(saved.data.flags, 64)
+  assert.equal(saved.data.content, '')
+  assert.equal(card.title, 'Blue notebook')
+  assert.match(card.author.name, /Scheduled.*Every week/)
+  assert.match(card.description, /12:00 AM EST.*<t:\d+:R>[\s\S]*Midnight between/)
+  const [details] = await d.press(option(saved, 'item'))
+  assert.equal(details.type, 7)
+  assert.equal(option(details, 'done'), undefined)
+  assert.match(validEmbed(details.data).description, /Next .*<t:\d+:f>/)
+  const [skipped] = await d.press(option(details, 'skip'))
+  assert.match(validEmbed(skipped.data).author.name, /Skipped/)
+  const [restored] = await d.press(option(skipped, 'undo'))
+  assert.equal(validEmbed(restored.data).color, colors.restored)
+  const [question] = await d.press(option(restored, 'confirm'))
+  assert.equal(validEmbed(question.data).color, colors.cancel)
+  const [removed] = await d.press(option(question, 'cancel'))
+  assert.match(validEmbed(removed.data).description, /Undo expires <t:\d+:R>/)
+  const [recent] = await d.press('recent:0')
+  assert.match(validEmbed(recent.data).fields[0].value, /Series cancelled.*\nUndo expires/)
+  const [back] = await d.press(option(recent, 'undo'))
+  assert.match(validEmbed(back.data).author.name, /Series restored/)
+  assert.ok(d.history.every((e) => !Object.hasOwn(e.body, 'embed')))
+})
+test('The list and all delivery stages handle long escaped notes, emoji, priority, dates and live countdowns', async (t) => {
+  const d = demo(t)
+  for (let i = 0; i < 5; i++) {
+    const item = d.p.create(d.uid, {
+      when: i + 1 + 'h',
+      note: '@everyone ' + '*'.repeat(50) + '📗'.repeat(90),
+      important: i === 0,
+      rule: 'daily',
+      phone: false,
+    })
+    for (const kind of ['dm', 'again1', 'again2']) {
+      const c = validEmbed(delivery(item, kind))
+      assert.match(c.description, /<t:\d+:R>/)
+      assert.equal(c.color, i === 0 ? colors.important : colors.due)
+      assert.ok(c.description.includes('📗'.repeat(90)))
+      assert.match(c.description, /Next/)
+    }
+  }
+  const [list] = await d.press('list:0')
+  assert.equal(validEmbed(list.data).fields.length, 4)
+  assert.equal(list.data.content, '')
+  assert.match(list.data.embeds[0].footer.text, /Page 1 of 2/)
+  const [next] = await d.press('list:1')
+  assert.equal(validEmbed(next.data).fields.length, 1)
+  assert.ok(controls(next).some((b) => b.label === 'Refresh'))
+})
+test('Guilds without Embed Links get plain cards and never a partial approval', (t) => {
+  const { p, uid, interaction, press } = clockRig(t)
+  p.create(uid, base)
+  const raw = interaction(3, { custom_id: 'list:0' })
+  raw.guild_id = '350000000000000001'
+  raw.app_permissions = '2048'
+  const fallback = present(press('list:0'), intake(raw).textOnly)
+  assert.match(fallback.data.content, /Blue notebook/)
+  assert.equal(fallback.data.embeds, undefined)
+  raw.app_permissions = '18432'
+  validEmbed(present(press('list:0'), intake(raw).textOnly).data)
+  const review = {
+    type: 4,
+    data: {
+      flags: 64,
+      content: '',
+      embeds: [{ fields: Array(5).fill({ name: 'Note', value: 'a'.repeat(500) }) }],
+      components: [{}],
+    },
+  }
+  assert.deepEqual(present(review, true).data.components, [])
+})
 test('One private card covers consent, clarification, edit, and a dated receipt without a reply chain', async (t) => {
   const d = demo(
     t,
@@ -68,17 +177,18 @@ test('One private card covers consent, clarification, edit, and a dated receipt 
   const first = await d.start()
   assert.equal(first.type, 4)
   assert.equal(first.data.flags, 64)
-  assert.match(first.data.content, /OpenAI/)
-  assert.match(first.data.content, /1 active reminder \(notes, times, repeats, priority\)/)
-  assert.ok(first.data.content.length < 135)
-  assert.doesNotMatch(first.data.content, /Blue notebook|Move the blue|Review your request/)
+  const consent = first.data.embeds[0].description
+  assert.match(consent, /OpenAI/)
+  assert.match(consent, /1 active reminder \(notes, times, repeats, priority\)/)
+  assert.ok(consent.length < 135)
+  assert.doesNotMatch(JSON.stringify(first.data), /Blue notebook|Move the blue|Review your request/)
   assert.equal(controls(first).length, 2)
   assert.equal(d.sessions.length, 0)
   const [waiting, question] = await d.press(option(first, 'mgrrun'))
   assert.equal(waiting.type, 7)
   assert.equal(waiting.data.flags, undefined)
   assert.deepEqual(waiting.data.components, [])
-  assert.equal(question.content, 'What day and time?')
+  assert.equal(question.embeds[0].description, 'What day and time?')
   assert.equal(d.sessions.length, 1)
   const [modal] = await d.press(option({ data: question }, 'mgrreply'))
   assert.equal(modal.type, 9)
@@ -107,14 +217,15 @@ test('One private card covers consent, clarification, edit, and a dated receipt 
   assert.equal(d.p.list(d.uid)[0].version, 1)
   const [saved] = await d.press(option({ data: review }, 'mgrapply'))
   assert.equal(saved.type, 7)
-  assert.deepEqual(saved.data.embeds, [])
-  assert.match(saved.data.content, /Saved.*Jan 7, 2027 · 2 PM EST/)
+  assert.equal(saved.data.embeds.length, 1)
+  assert.match(saved.data.embeds[0].author.name, /Saved/)
+  assert.match(saved.data.embeds[0].description, /2:00 PM EST[\s\S]*January 7, 2027/)
   assert.equal(d.p.list(d.uid)[0].version, 2)
   const undo = option(saved, 'undo')
   assert.ok(undo)
   const [restored] = await d.press(undo)
   assert.equal(restored.type, 7)
-  assert.match(restored.data.content, /Edit undone/)
+  assert.match(restored.data.embeds[0].author.name, /Edit undone/)
   assert.equal(option(restored, 'undo'), undefined)
   assert.deepEqual(d.p.list(d.uid)[0], { ...initial, version: 3 })
   assert.equal(d.sessions.length, 2)

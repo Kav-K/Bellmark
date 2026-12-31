@@ -3,6 +3,7 @@
 // Discord delivery, private interaction responses and removal of expired bot messages.
 
 const { delivery, secure } = require('./components')
+const { present, testDM } = require('./embeds')
 const { interact } = require('./interactions')
 const { APP, MIN } = require('../shared/constants')
 const { id, vault } = require('../shared/crypto')
@@ -136,14 +137,14 @@ function messenger(planner, rest, key) {
       result = interact(planner, interaction)
       if (!result) return
       const { testFor, finish, ...reply } = result
-      const body = callback(interaction, reply, !!finish)
+      const body = callback(interaction, present(reply, interaction.textOnly), !!finish)
       await rest.post('/interactions/' + interaction.id + '/' + interaction.token + '/callback', {
         body,
         auth: false,
       })
       if (finish) {
         const followup = await finish()
-        const { content, components, embeds } = followup.data
+        const { content, components, embeds } = present(followup, interaction.textOnly).data
         await rest.patch('/webhooks/' + APP + '/' + interaction.token + '/messages/@original', {
           body: { content, components, embeds: embeds || [], allowed_mentions: secure },
           auth: false,
@@ -152,15 +153,7 @@ function messenger(planner, rest, key) {
       if (testFor) {
         let state = 'sent'
         try {
-          await send(
-            testFor,
-            {
-              content:
-                '**Your Bellmark DMs work.**\nA reminder will arrive here at your chosen time. Manage it with /reminders.',
-              allowed_mentions: secure,
-            },
-            id(),
-          )
+          await send(testFor, testDM(), id())
         } catch (e) {
           metric(e, 'test')
           state = classify(e) === 'blocked' ? 'blocked' : 'failed'

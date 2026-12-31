@@ -50,6 +50,12 @@ function intake(raw) {
     authorizing_integration_owners: { 1: raw.authorizing_integration_owners?.['1'] },
     data: { type: data.type, name: data.name },
   }
+  if (
+    raw.guild_id &&
+    typeof raw.app_permissions === 'string' &&
+    /^\d{1,24}$/.test(raw.app_permissions)
+  )
+    event.textOnly = (BigInt(raw.app_permissions) & (1n << 14n)) === 0n
   // A component may originate on a lasting DM or a private interaction.
   // Carry one bit for in-place updates. Never inspect the message on a
   // context-menu command or pass its text or other fields to the scheduler.

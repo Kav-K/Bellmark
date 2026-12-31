@@ -5,6 +5,7 @@
 const { clockInfo } = require('../reminders/interpretation')
 const { options } = require('../reminders/time')
 const { ORIGIN } = require('../shared/constants')
+const { colors, card, schedule, agenda, plain, clip, relative: rel } = require('./embeds')
 
 const row = (...components) => ({ type: 1, components: components.filter(Boolean) })
 const btn = (label, custom_id, style = 2) => ({ type: 2, label, style, custom_id })
@@ -45,16 +46,14 @@ const undoButton = (reminder) =>
   reminder?.undoUntil &&
   btn(undoLabels[reminder.undoKind] || 'Undo edit', 'undo:' + marker(reminder))
 const when = (ms) => '<t:' + Math.floor(ms / 1000) + ':F>'
-const rel = (ms) => '<t:' + Math.floor(ms / 1000) + ':R>'
-const plain = (t) => t.replace(/([\\*~|_>\x60#\[\]<])/g, '\\$1').replace(/@/g, '@\u200b')
-const clip = (t, count) => (t.length > count ? t.slice(0, count - 1) + '…' : t)
 const title = (reminder) => (reminder.important ? '🔔  ' : '') + plain(reminder.note)
 const flag = (reminder) => (reminder.rule === 'once' ? '' : ' · ' + options[reminder.rule])
 const line = (reminder) => title(reminder) + '\n' + when(reminder.due) + flag(reminder)
 const secure = { parse: [], replied_user: false }
-const response = (content, components = []) => ({
+const response = (content, components = [], embed) => ({
   type: 4,
   data: { content, components, flags: 64, allowed_mentions: secure },
+  ...(embed && { embed }),
 })
 const modal = (title, custom_id, components) => ({
   type: 9,
@@ -126,26 +125,38 @@ function editModal(reminder) {
 function detailCard(planner, uid, reminder, heading = 'Reminder') {
   const local = clockInfo(reminder.due, reminder.zone)
   const due = reminder.due <= planner.clock()
+  const status = heading === 'Reminder' ? (due ? 'Due' : 'Scheduled') : heading
+  const deliveryInfo = [
+    reminder.phone
+      ? reminder.important
+        ? 'Texts and calls if enabled'
+        : 'Texts if enabled'
+      : 'Discord only',
+    reminder.escalate && planner.member(uid).follow && 'Follow-up DMs',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const lines = [
-    '**' + (heading === 'Reminder' ? (due ? 'Due' : 'Scheduled') : heading) + '**',
+    '**' + status + '**',
     title(reminder),
     '**' + local.date + '** · ' + local.clock + flag(reminder),
-    [
-      reminder.important && 'Important',
-      reminder.phone
-        ? reminder.important
-          ? 'Texts and calls if enabled'
-          : 'Texts if enabled'
-        : 'Discord only',
-      reminder.escalate && planner.member(uid).follow && 'Follow-up DMs',
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    (reminder.important ? 'Important · ' : '') + deliveryInfo,
   ]
   if (local.hint) lines.push(local.hint)
-  if (due && !reminder.state.dm) lines.push('Snooze to get another alert.')
-  if (!planner.member(uid).enabled) lines.push('Delivery is paused. Use /setup to resume.')
-  return response(lines.join('\n'), actions(reminder, true, due))
+  const notices = []
+  if (due && !reminder.state.dm) notices.push('Snooze to get another alert.')
+  if (!planner.member(uid).enabled) notices.push('Delivery is paused. Use /setup to resume.')
+  const restored = /restored|undone/.test(status)
+  return response(
+    [...lines, ...notices].join('\n'),
+    actions(reminder, true, due),
+    schedule(reminder, (restored ? '↶  ' : due ? '' : '✓  ') + status, {
+      tone: restored ? colors.restored : due && !reminder.important ? colors.due : undefined,
+      notices,
+      footer: due && !reminder.state.dm ? undefined : deliveryInfo,
+      next: true,
+    }),
+  )
 }
 function values(components) {
   const out = Object.create(null)
@@ -163,20 +174,20 @@ function actions(reminder, manager = false, due = true) {
       due
         ? btn(repeats ? 'Done this time' : 'Done', 'done:' + mark, 3)
         : btn('Edit details', 'edit:' + mark, 1),
-      btn('Snooze', 'snooze:' + mark, 1),
+      btn('Snooze', 'snooze:' + mark, due ? 1 : 2),
       btn('Reschedule', 'move:' + mark),
       jump(reminder),
-      manager && undoButton(reminder),
     ),
   ]
   if (!manager) a.push(row(menuButton(reminder), manageButton()))
   if (manager)
     a.push(
       row(
+        undoButton(reminder),
         !due && repeats && btn('Skip this one', 'skip:' + mark),
         btn(repeats ? 'Cancel series' : 'Cancel reminder', 'confirm:' + mark, 4),
         manageButton(),
-        appLink('#item=' + reminder.id, 'Edit on the web'),
+        !reminder.undoUntil && appLink('#item=' + reminder.id, 'Edit on the web'),
       ),
     )
   return a
@@ -189,16 +200,13 @@ function delivery(reminder, kind) {
         ? 'Last follow-up · 15 min'
         : reminder.important
           ? 'Important reminder'
-          : 'Reminder'
-  const extra = reminder.rule === 'once' ? '' : '\nNext · ' + when(reminder.next)
+          : 'Due now'
   return {
     embeds: [
-      {
-        title: header,
-        description: plain(reminder.note),
-        color: reminder.important ? 0xd95d29 : 0x20705b,
-        fields: [{ name: 'Scheduled for', value: when(reminder.due) + flag(reminder) + extra }],
-      },
+      schedule(reminder, header, {
+        tone: reminder.important ? colors.important : colors.due,
+        next: true,
+      }),
     ],
     components: actions(reminder),
     allowed_mentions: secure,
@@ -223,10 +231,11 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
     alerts.push('Call if enabled and still open · ' + clockInfo(reminder.callAt, zone).clock)
   } else if (reminder.important) alerts.push('Calls off')
   if (alerts.length) lines.push(alerts.join(' · '))
-  if (!preferences.enabled) lines.push('**Delivery paused.** Resume it in /setup.')
-  if (!preferences.zone) lines.push('Set your time zone in /setup for calendar reminders.')
+  const notices = []
+  if (!preferences.enabled) notices.push('**Delivery paused.** Resume it in /setup.')
+  if (!preferences.zone) notices.push('Set your time zone in /setup for calendar reminders.')
   if (preferences.dmState === 'blocked')
-    lines.push(
+    notices.push(
       '**Discord blocked your last DM.** Check your app and privacy settings, then use /setup to test.',
     )
   const buttons = [
@@ -240,10 +249,19 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
   ].filter(Boolean)
   const rows = [row(...buttons.slice(0, 5))]
   if (buttons.length > 5) rows.push(row(...buttons.slice(5)))
-  return response(lines.join('\n'), rows)
+  return response(
+    [...lines, ...notices].join('\n'),
+    rows,
+    schedule(reminder, '✓  ' + message, {
+      zone,
+      notices,
+      footer: alerts.join('  ·  ') || 'Discord only',
+      tone: message === 'Snoozed' ? colors.calendar : undefined,
+    }),
+  )
 }
 function recentList(planner, uid, index) {
-  const { items, page, pages } = planner.recent(uid, Number(index))
+  const { items, page, pages, total } = planner.recent(uid, Number(index))
   if (!items.length) return response('Nothing left to restore.', [row(manageButton())])
   const lines = [
     '**Recently removed**' + (pages > 1 ? ' · Page ' + (page + 1) + ' of ' + pages : ''),
@@ -266,14 +284,18 @@ function recentList(planner, uid, index) {
     )
     return btn('Restore ' + (i + 1), 'undo:' + marker(m))
   })
-  return response(lines.join('\n'), [
-    row(...buttons),
-    row(
-      page > 0 && btn('Previous', 'recent:' + (page - 1)),
-      page + 1 < pages && btn('Next', 'recent:' + (page + 1)),
-      manageButton(),
-    ),
-  ])
+  return response(
+    lines.join('\n'),
+    [
+      row(...buttons),
+      row(
+        page > 0 && btn('Previous', 'recent:' + (page - 1)),
+        page + 1 < pages && btn('Next', 'recent:' + (page + 1)),
+        manageButton(),
+      ),
+    ],
+    agenda(items, { page, pages, total, removed: true, now: planner.clock() }),
+  )
 }
 function privateList(planner, uid, page = 0) {
   const items = planner.list(uid),
@@ -287,6 +309,13 @@ function privateList(planner, uid, page = 0) {
         ? '**No active reminders.**'
         : '**No reminders yet.** Use Apps → Remind me on any message.',
       [row(btn('New reminder', 'new', 1), recover, setupButton(), appLink())],
+      card(
+        'My reminders',
+        colors.schedule,
+        removed
+          ? 'All clear. You can still restore recently removed reminders.'
+          : 'Nothing scheduled. Choose **Apps → Remind me** on a message or start here.',
+      ),
     )
   const slice = items.slice(4 * page, 4 * page + 4)
   const content = [
@@ -316,22 +345,40 @@ function privateList(planner, uid, page = 0) {
       description: options[reminder.rule] + ' · ' + reminder.zone,
     })
   }
-  return response(content.join('\n'), [
-    row({
-      type: 3,
-      custom_id: 'choose',
-      placeholder: 'Choose a reminder to manage',
-      options: list,
+  return response(
+    content.join('\n'),
+    [
+      row({
+        type: 3,
+        custom_id: 'choose',
+        placeholder: 'Choose a reminder to manage',
+        options: list,
+      }),
+      ...(maxPage
+        ? [
+            row(
+              page > 0 && btn('Previous', 'list:' + (page - 1)),
+              btn('Refresh', 'list:' + page),
+              page < maxPage && btn('Next', 'list:' + (page + 1)),
+            ),
+          ]
+        : []),
+      row(
+        btn('New', 'new', 1),
+        !maxPage && btn('Refresh', 'list:0'),
+        appLink(),
+        btn('Settings', 'setup'),
+      ),
+      ...(recover ? [row(recover)] : []),
+    ],
+    agenda(slice, {
+      total: items.length,
+      page,
+      pages: maxPage + 1,
+      now: planner.clock(),
+      paused: !planner.member(uid).enabled,
     }),
-    row(
-      page > 0 && btn('Previous', 'list:' + (page - 1)),
-      page < maxPage && btn('Next', 'list:' + (page + 1)),
-      btn('New', 'new', 1),
-      appLink(),
-      btn('Settings', 'setup'),
-    ),
-    ...(recover ? [row(recover)] : []),
-  ])
+  )
 }
 function setup(planner, uid) {
   const preferences = planner.member(uid)
@@ -346,23 +393,42 @@ function setup(planner, uid) {
         (preferences.timeHelp ? 'Automatic for time phrases' : 'Ask first'),
     !preferences.enabled && '**Delivery paused**',
   ]
-  return response(lines.filter(Boolean).join('\n'), [
-    row(
-      btn('Phone alerts', 'ph'),
-      testButton(),
-      btn(
-        preferences.enabled ? 'Pause all' : 'Resume all',
-        preferences.enabled ? 'pause' : 'resume',
+  return response(
+    lines.filter(Boolean).join('\n'),
+    [
+      row(
+        btn('Phone alerts', 'ph'),
+        testButton(),
+        btn(
+          preferences.enabled ? 'Pause all' : 'Resume all',
+          preferences.enabled ? 'pause' : 'resume',
+        ),
       ),
+      row(
+        manageButton(),
+        appLink('#settings', 'Web settings'),
+        link('Privacy', ORIGIN + '/privacy'),
+      ),
+    ],
+    card(
+      'Delivery settings',
+      preferences.enabled ? colors.schedule : colors.due,
+      lines.filter(Boolean).join('\n'),
     ),
-    row(manageButton(), appLink('#settings', 'Web settings'), link('Privacy', ORIGIN + '/privacy')),
-  ])
+  )
 }
 function draftResponse(planner, uid, draft, reason) {
   const token = planner.draft(uid, draft)
-  return response(reason, [
-    row(appLink('#draft=' + token, 'Pick date & time'), btn('Try another time', 'retry:' + token)),
-  ])
+  return response(
+    reason,
+    [
+      row(
+        appLink('#draft=' + token, 'Pick date & time'),
+        btn('Try another time', 'retry:' + token),
+      ),
+    ],
+    card('Choose a time', colors.due, reason),
+  )
 }
 
 module.exports = {

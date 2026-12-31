@@ -8,6 +8,7 @@ const { options } = require('../reminders/time')
 const { eligible, automatic, available, classifyError, interpret } = require('../assistant/access')
 const { Problem, check, notice } = require('../shared/validation')
 const { ORIGIN } = require('../shared/constants')
+const { card: panel, colors } = require('./embeds')
 const { btn, link, row, clip, confirm, response, draftResponse, plain } = require('./components')
 
 function timeFlow(p, uid) {
@@ -56,6 +57,13 @@ function timeFlow(p, uid) {
             btn('My reminders', 'list:0'),
           ),
         ],
+        {
+          ...panel('Possible duplicate', colors.due, clip(plain(other.note), 220)),
+          fields: [
+            { name: 'Already scheduled', value: '<t:' + Math.floor(other.due / 1000) + ':f>' },
+            { name: 'New time', value: time.date + '  ·  ' + time.clock },
+          ],
+        },
       )
     }
     return confirm(
@@ -91,7 +99,7 @@ function timeFlow(p, uid) {
     const result = response('**' + heading + '**' + (detail ? '\n' + detail : ''), rows)
     result.data.embeds = [
       {
-        color: 0x267261,
+        color: colors.calendar,
         fields: picks.map((t) => ({
           name: t.date,
           value:
@@ -111,17 +119,19 @@ function timeFlow(p, uid) {
   function clarify(draft, problem, canAsk = false) {
     const key = p.draft(uid, { ...draft, canAsk })
     const line = canAsk
-      ? '\nI can ask OpenAI about **“' +
-        plain(draft.input.when) +
-        '” and your local time with OpenAI?'
+      ? '\nAsk OpenAI about **“' + plain(draft.input.when) + '”** using your local time?'
       : ''
-    return response(problem + line, [
-      row(
-        canAsk && btn('Suggest times', 'assist:' + key, 1),
-        btn('Change time', 'retry:' + key),
-        link('Pick a date', ORIGIN + '/app#draft=' + key),
-      ),
-    ])
+    return response(
+      problem + line,
+      [
+        row(
+          canAsk && btn('Suggest times', 'assist:' + key, 1),
+          btn('Change time', 'retry:' + key),
+          link('Pick a date', ORIGIN + '/app#draft=' + key),
+        ),
+      ],
+      panel('Choose a time', colors.calendar, problem + line),
+    )
   }
   function later(draft, manual) {
     // Acknowledge immediately and run the private request only once Discord
@@ -221,7 +231,8 @@ function timeFlow(p, uid) {
     } catch (e) {
       if (!(e instanceof Problem) || e.status !== 400) throw e
       p.readDraft(uid, key, true)
-      const { picks, ...original } = draft
+      const original = { ...draft }
+      delete original.picks
       return clarify(original, e.message)
     }
   }

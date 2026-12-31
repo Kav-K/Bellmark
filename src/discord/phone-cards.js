@@ -5,6 +5,7 @@
 const { row, btn, link, label, field, modal, response, rel, setupButton } = require('./components')
 const { ORIGIN } = require('../shared/constants')
 const { textAllowed } = require('../reminders/limits')
+const { colors, card } = require('./embeds')
 
 const openPhone = () => btn('Phone alerts', 'ph')
 const web = (name = 'Use website') => link(name, ORIGIN + '/app#phone')
@@ -62,7 +63,19 @@ function prompt(action, issue, zone) {
 
 function phoneCard({ person: s, member, limits: l, issue, action, hint }) {
   const button = (label, act, style = 2) => btn(label, issue(act), style)
-  const show = (lines, ...rows) => response([hint, ...lines].filter(Boolean).join('\n'), rows)
+  const show = (lines, ...rows) => {
+    const [heading, ...info] = lines
+    const danger = action === 'forget' || action === 'unsubscribe'
+    return response(
+      [hint, ...lines].filter(Boolean).join('\n'),
+      rows,
+      card(
+        heading.replaceAll('**', ''),
+        danger ? colors.cancel : colors.calendar,
+        [hint, ...info].filter(Boolean).join('\n'),
+      ),
+    )
+  }
   const back = () => btn('Back', 'ph')
   const limited = !member.enabled
     ? 'All reminders paused · Resume in /setup.'

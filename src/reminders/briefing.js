@@ -3,6 +3,7 @@ const { DT, nextAfter } = require('./time')
 const { MIN, DAY, ORIGIN } = require('../shared/constants')
 const { plain, clip, row, btn, link } = require('../discord/components')
 const { id } = require('../shared/crypto')
+const { card, colors, relative } = require('../discord/embeds')
 
 // The briefing is computed locally. It uses no model, phone service or original chat text.
 function morningItems(p, uid, now, zone) {
@@ -27,11 +28,7 @@ function morningItems(p, uid, now, zone) {
   return items.sort((a, b) => a.at - b.at)
 }
 function digest(items, local) {
-  const lines = [
-    '**Good morning · ' + local.setLocale('en-US').toFormat('cccc, LLLL d') + '**',
-    items.length + ' upcoming reminder' + (items.length === 1 ? '' : 's') + ' · ' + local.zoneName,
-    '',
-  ]
+  const lines = []
   for (const m of items.slice(0, 10))
     lines.push(
       '**' +
@@ -42,9 +39,26 @@ function digest(items, local) {
         (m.rule === 'hourly' ? ' · hourly' : ''),
     )
   if (items.length > 10) lines.push('And ' + (items.length - 10) + ' more in your calendar.')
+  const summary = card(
+    'Good morning  ·  ' + local.setLocale('en-US').toFormat('cccc, LLLL d'),
+    colors.calendar,
+    lines.join('\n'),
+    items.length +
+      ' upcoming reminder' +
+      (items.length === 1 ? '' : 's') +
+      '  ·  ' +
+      local.zoneName,
+  )
   return {
-    content: lines.join('\n'),
-    flags: 4,
+    embeds: [
+      {
+        ...summary,
+        title: 'Your day ahead',
+        description:
+          (items.length ? 'First reminder ' + relative(items[0].at) + '\n\n' : '') +
+          summary.description,
+      },
+    ],
     components: [
       row(
         btn('My reminders', 'list:0', 1),

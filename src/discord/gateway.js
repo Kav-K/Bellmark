@@ -5,6 +5,7 @@
 const { publicKey } = require('./events')
 const { intake } = require('./intake')
 const { classify, messenger } = require('./messages')
+const { testDM } = require('./embeds')
 const { api } = require('./registration')
 const { APP, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
@@ -74,14 +75,7 @@ function gateway(planner, token, key) {
       let state = 'sent',
         address
       try {
-        address = await messages.send(
-          uid,
-          {
-            content:
-              '**Your Bellmark DMs work.**\nA reminder will arrive here at your chosen time. Manage it with /reminders.',
-          },
-          id(),
-        )
+        address = await messages.send(uid, testDM(), id())
       } catch (e) {
         state = classify(e) === 'blocked' ? 'blocked' : 'failed'
       }

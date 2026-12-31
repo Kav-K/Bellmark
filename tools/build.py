@@ -28,6 +28,7 @@ SOURCES = [
     "src/assistant/summary.js",
     "src/discord/commands.js",
     "src/discord/components.js",
+    "src/discord/embeds.js",
     "src/discord/events.js",
     "src/discord/gateway.js",
     "src/discord/manage.js",

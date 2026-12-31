@@ -12,6 +12,7 @@ const { DT, options } = require('../reminders/time')
 const { preview, stamp } = require('../reminders/interpretation')
 const { matching } = require('../reminders/duplicates')
 const { timing, reviewLine } = require('./review')
+const { card, colors, schedule, relative } = require('./embeds')
 const {
   row,
   btn,
@@ -212,9 +213,12 @@ function manage(p, uid, payload, kind) {
         (count === 1 ? '' : 's') +
         ' (notes, times, repeats, priority)'
       : ', replies and local time'
-    return response('Share your request' + shared + ' with OpenAI? No chat history.', [
-      row(btn('Continue with AI', 'mgrrun:' + k, 1), cancel(k)),
-    ])
+    const consent = 'Share your request' + shared + ' with OpenAI? No chat history.'
+    return response(
+      consent,
+      [row(btn('Continue with AI', 'mgrrun:' + k, 1), cancel(k))],
+      card('Manage with AI', colors.review, consent),
+    )
   }
   const d = p.readDraft(uid, key)
   check(d.management, 'Open /manage again.')
@@ -261,9 +265,24 @@ function manage(p, uid, payload, kind) {
           'undoBatch:' + group.id,
         )
       : undoButton(handles[0])
-    return response(receipt, [
-      row(undo, newReminder && btn('Edit details', 'edit:' + marker(item)), manageButton()),
-    ])
+    const deadline = undo && Math.min(...handles.map((m) => m.undoUntil))
+    const result =
+      !group && item
+        ? schedule(
+            item,
+            d.changes[0].input.action === 'done' ? 'Done  ·  Next occurrence' : '✓  Saved',
+            { zone: state.zone, footer: newReminder ? 'Discord only' : undefined },
+          )
+        : card(
+            receipt.replace(/[*\.]/g, ''),
+            colors.restored,
+            deadline && 'Undo expires ' + relative(deadline),
+          )
+    return response(
+      receipt,
+      [row(undo, newReminder && btn('Edit details', 'edit:' + marker(item)), manageButton())],
+      result,
+    )
   }
   if (act === 'mgrreply') {
     check(kind === 3 && d.step === 'ask')
@@ -310,7 +329,11 @@ function manage(p, uid, payload, kind) {
             ? 'Which smaller group should I change first?'
             : text(r.plan.question, 500)
           const k = save({ step: 'ask', revision: d.revision, turns: [...turns, q] })
-          return response(plain(q), [row(btn('Answer', 'mgrreply:' + k, 1), cancel(k))])
+          return response(
+            plain(q),
+            [row(btn('Answer', 'mgrreply:' + k, 1), cancel(k))],
+            card('One detail', colors.review, plain(q)),
+          )
         }
         const { changes, lines, showing, primary, hasCancel } = prepare(
           r.plan,
@@ -333,7 +356,19 @@ function manage(p, uid, payload, kind) {
                 ),
           ],
         )
-        responseCard.data.embeds = [{ color: hasCancel ? 0xb24636 : 0x286351, fields: lines }]
+        responseCard.data.embeds = [
+          {
+            ...card(
+              showing
+                ? 'Your search'
+                : changes.length === 1
+                  ? 'Review change'
+                  : 'Review ' + changes.length + ' changes',
+              hasCancel ? colors.cancel : colors.review,
+            ),
+            fields: lines,
+          },
+        ]
         return responseCard
       } catch (e) {
         return response(notice(e), [row(manageButton())])

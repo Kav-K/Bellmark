@@ -341,8 +341,8 @@ test('Briefings use local boundaries, include upcoming repeats, and claim only o
   const { ok, u, body, expires } = calls[0]
   assert.ok(ok)
   assert.equal(u, uid)
-  assert.match(body.content, /Commute[\s\S]*Today/)
-  assert.doesNotMatch(body.content, /Tomorrow|Earlier/)
+  assert.match(body.embeds[0].description, /Commute[\s\S]*Today/)
+  assert.doesNotMatch(body.embeds[0].description, /Tomorrow|Earlier/)
   assert.equal(expires, Date.parse('2027-01-01T05:00:00Z'))
   advance(DAY)
   await mornings(p, discord)
@@ -369,8 +369,8 @@ test('Empty days are quiet, DST uses local midnight, lengthy notes stay inside D
   )
   const local = DT(now, 'America/Toronto')
   const report = digest(Array(15).fill({ note: '*'.repeat(240), at: now }), local)
-  assert.ok(report.content.length < 2000)
-  assert.match(report.content, /5 more/)
+  assert.ok(report.embeds[0].description.length < 2000)
+  assert.match(report.embeds[0].description, /5 more/)
 })
 
 test('Manual management works with no AI, in both commands, for user DMs, bot DMs and servers', (t) => {

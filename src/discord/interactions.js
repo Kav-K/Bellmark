@@ -27,6 +27,7 @@ const {
   values,
 } = require('./components')
 const { manage } = require('./manage')
+const { colors, card, schedule, relative } = require('./embeds')
 const { timeFlow } = require('./time-help')
 const { sourceUrl } = require('./links')
 const { autoComplete, parseOneLine } = require('./phrases')
@@ -282,6 +283,14 @@ function interact(planner, interaction) {
             btn('Keep it', 'item:' + marker(reminder)),
           ),
         ],
+        schedule(
+          reminder,
+          reminder.rule === 'once' ? 'Cancel this reminder?' : 'Cancel the entire series?',
+          {
+            tone: colors.cancel,
+            notices: reminder.rule === 'once' ? [] : ['This stops all future occurrences.'],
+          },
+        ),
       )
     if (act === 'done' || act === 'cancel' || act === 'skip') {
       const next = planner.change(uid, { id: key, version: +rev, action: act })
@@ -299,7 +308,15 @@ function interact(planner, interaction) {
           : reminder.rule === 'once'
             ? 'Reminder cancelled.'
             : 'Series cancelled.'
-      return response(message, [row(undoButton(receipt), manageButton())])
+      return response(
+        message,
+        [row(undoButton(receipt), manageButton())],
+        card(
+          message.replace(/[*\.]/g, ''),
+          act === 'done' ? colors.restored : colors.cancel,
+          receipt && 'Undo expires ' + relative(receipt.undoUntil),
+        ),
+      )
     }
     if (act === 'snooze')
       return modal('Snooze this reminder', 'nap:' + marker(reminder), [
