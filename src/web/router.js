@@ -2,7 +2,7 @@
 
 // Keep public routes, owner access and authenticated writes distinct. Recheck the session after asynchronous work.
 
-const { revocation } = require('../discord/events')
+const { installationEvent } = require('../discord/events')
 const { ORIGIN, CALL_SPACING } = require('../shared/constants')
 const { same } = require('../shared/crypto')
 const { json, read } = require('../shared/rpc')
@@ -71,7 +71,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
     }
     if (route === '/discord/events') {
       rate(req, 'discord-events', 100)
-      return revocation(req, res, planner, auth, discord.eventKey?.())
+      return installationEvent(req, res, planner, auth, discord.eventKey?.())
     }
     if (route === '/build.json') {
       check(method === 'GET' || method === 'HEAD', 'Use GET.', 405)

@@ -75,6 +75,7 @@ SOURCES = [
     "src/reminders/access.js",
     "src/reminders/accounts.js",
     "src/reminders/drafts.js",
+    "src/reminders/installations.js",
     "src/reminders/interpretation.js",
     "src/reminders/items.js",
     "src/reminders/limits.js",

@@ -2,8 +2,8 @@
 
 // Explicit deployment step. The web service does not modify commands at startup.
 
-const { api, install } = require('../src/discord/registration')
-const { APP, ORIGIN } = require('../src/shared/constants')
+const { api, install, installEvents } = require('../src/discord/registration')
+const { APP } = require('../src/shared/constants')
 const { check, Problem } = require('../src/shared/validation')
 
 const fs = require('node:fs')
@@ -16,31 +16,8 @@ async function publish() {
   )
   const rest = api(fs.readFileSync(process.env.CREDENTIALS_DIRECTORY + '/discord', 'utf8').trim())
   if (process.argv[2] === '--events') {
-    const before = await rest.get('/applications/@me')
-    const url = ORIGIN + '/discord/events',
-      type = 'APPLICATION_DEAUTHORIZED'
-    check(
-      before.id === APP &&
-        (!before.event_webhooks_url || before.event_webhooks_url === url) &&
-        (before.event_webhooks_types || []).every((x) => x === type),
-    )
-    if (
-      before.event_webhooks_url !== url ||
-      before.event_webhooks_status !== 2 ||
-      !before.event_webhooks_types?.includes(type)
-    ) {
-      await rest.patch('/applications/@me', {
-        body: { event_webhooks_url: url, event_webhooks_status: 2, event_webhooks_types: [type] },
-      })
-    }
-    const active = await rest.get('/applications/@me')
-    check(
-      active.id === APP &&
-        active.event_webhooks_url === url &&
-        active.event_webhooks_status === 2 &&
-        active.event_webhooks_types.join() === type,
-    )
-    console.log('Discord validated the events URL. Only deauthorization is enabled.')
+    await installEvents(rest)
+    console.log('Verified signed personal installation and removal events.')
     return
   }
   const apply = args[0] === '--apply'

@@ -108,7 +108,7 @@ function chatSettings(p, uid, custom = 'chat:menu') {
 function directChat(p, { open, reply, typing }) {
   const waiting = new Map()
   const local = directActions(p)
-  async function handle(m, uid, intakeVersion) {
+  async function handle(m, uid, intakeVersion, verifiedChannel) {
     const valid = () =>
       p.access.read(uid)?.handle === intakeVersion.handle &&
       p.access.read(uid)?.version === intakeVersion.version &&
@@ -116,7 +116,7 @@ function directChat(p, { open, reply, typing }) {
     if (!valid()) return
     const member = p.member(uid)
     if (!member.installed) return
-    const channel = await open(m.user)
+    const channel = verifiedChannel || (await open(m.user))
     if (!valid() || channel !== m.channel) return
     const send = async (r, epoch) => {
       const current = () => valid() && (!epoch || p.chat.valid(uid, epoch))
@@ -233,11 +233,52 @@ function directChat(p, { open, reply, typing }) {
       return send(response(notice(err), [row(manageButton())]), epoch)
     }
   }
-  return function direct(raw) {
+  // A Discord-only install has no web callback. Before creating the
+  // account, bind the signed proof to a fresh event in the user's own DM.
+  const joining = new Map()
+  async function firstMessage(m, uid) {
+    if (!p.installs.fresh(m.at)) return
+    const pending = joining.get(uid)
+    if (pending) {
+      if (
+        pending.length < 3 &&
+        pending[0].channel === m.channel &&
+        !pending.some((x) => x.id === m.id)
+      )
+        pending.push(m)
+      return
+    }
+    if (joining.size >= 512) return
+    const batch = [m]
+    joining.set(uid, batch)
+    try {
+      const at = await p.installs.wait(uid)
+      if (at === undefined || m.at < at || !p.installs.fresh(m.at)) return
+      if ((await open(m.user)) !== m.channel) return
+      if (!p.installs.redeem(m.user, at, m.at)) return
+      const session = p.access.read(uid)
+      return Promise.all(
+        batch
+          .filter((x) => x.at >= at && p.installs.fresh(x.at))
+          .map((x) => dispatch(x, uid, session, m.channel)),
+      )
+    } finally {
+      joining.delete(uid)
+    }
+  }
+  function direct(raw) {
     const m = incoming(raw)
     if (!m) return
     const uid = p.uidFor(m.user)
     const session = p.access.read(uid)
+    if (session?.suspended) return
+    if (!session || !p.member(uid).installed) return firstMessage(m, uid)
+    // An event replay must not act on a new account with the same Discord ID.
+    if (m.at !== undefined && (!p.installs.fresh(m.at) || p.installs.predatesAccount(uid, m.at)))
+      return
+    return dispatch(m, uid, session)
+  }
+  function dispatch(m, uid, session, verifiedChannel) {
     if (
       !session ||
       session.suspended ||
@@ -262,7 +303,7 @@ function directChat(p, { open, reply, typing }) {
     const start = previous && !urgent ? previous.task : Promise.resolve()
     const task = start
       .then(() => {
-        if (!queue.cancelled) return handle(m, uid, session)
+        if (!queue.cancelled) return handle(m, uid, session, verifiedChannel)
       })
       .catch(() => p.inc('chat_error'))
       .finally(() => {
@@ -271,5 +312,6 @@ function directChat(p, { open, reply, typing }) {
     waiting.set(uid, { task, depth: urgent ? 1 : (previous?.depth || 0) + 1, queue })
     return task
   }
+  return direct
 }
 module.exports = { directChat, chatSettings, incoming }

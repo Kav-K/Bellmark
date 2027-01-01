@@ -7,6 +7,7 @@ const { createAccess } = require('./access')
 const { conversations } = require('./conversations')
 const { createAccounts } = require('./accounts')
 const { createDrafts } = require('./drafts')
+const { installations } = require('./installations')
 const { createItems } = require('./items')
 const { createPolicy } = require('./policy')
 const { createQueue } = require('./queue')
@@ -42,7 +43,9 @@ function planner(file, key, clock = Date.now) {
     claim,
     guard: access.guard,
   })
+  const installs = installations({ sql, clock, get, accounts, access, inc })
   const retention = createRetention({
+    installs,
     sql,
     clock,
     inc,
@@ -66,6 +69,7 @@ function planner(file, key, clock = Date.now) {
     ...sql,
     clock,
     access,
+    installs,
     delivery,
     chat,
     ...accounts,

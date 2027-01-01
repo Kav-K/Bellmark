@@ -6,7 +6,7 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 
 ## Start here
 
-1. Add Bellmark and confirm your time zone. Use `/setup` in Discord to test delivery.
+1. Add Bellmark to your account. You can DM “Remind me to return the books in 20 minutes” straight away. If you use a local time, Bellmark can ask for your city. Use `/setup` to test delivery.
 2. Right-click or long-press a message, then choose **Apps → Bellmark → Remind me**. Some clients show **Remind me** directly under Apps. Choose a delay, type a time, or select the calendar option to finish on the web.
 3. Use **Done**, **Snooze**, **Reschedule** or **Jump to message** in the reminder DM. The link still requires permission to view the original message.
 4. Use `/reminders` privately or open the calendar to search and filter your list, edit a reminder, cancel a series, or pause delivery.
@@ -17,7 +17,7 @@ Check [My reminders](https://remind.kaveenk.com/app) before trying again. Copy a
 
 You can skip the command menu. Send “Remind me to return the books Saturday at noon” in your Bellmark DM. Try “move it to Sunday at 2pm”, “what’s due today?” or “cancel the books reminder”. A partial match lets you choose the right item. Send the single word `remind` for the private form.
 
-Clear DM requests can take effect immediately, with no AI setup. “Cancel all pending reminders” covers the whole open list, including recurring series. Use **Undo all** or reply `undo` within five minutes. Date-specific cancellation affects matching open occurrences. Phone alerts start off for DM creations. Use **Edit details** to include them. Send `refresh` for the instructions. Both shortcuts work with AI chat off after setup. You can also [open the web form](https://remind.kaveenk.com/app#new).
+Clear DM requests can take effect immediately, with no AI setup. “Cancel all pending reminders” covers the whole open list, including recurring series. Use **Undo all** or reply `undo` within five minutes. Date-specific cancellation affects matching open occurrences. Phone alerts start off for DM creations. Use **Edit details** to include them. Send `refresh` for the instructions. Both shortcuts work with AI chat off. If you added Bellmark a while ago and never used it, run `/setup` once to confirm the installation. You can also [open the web form](https://remind.kaveenk.com/app#new).
 
 ### Commands
 

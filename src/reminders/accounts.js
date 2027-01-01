@@ -35,6 +35,7 @@ function createAccounts({ chat, sql, v: storage, clock, access }) {
     else if ((installed && !old.installed) || now - old.seen > HOUR)
       run('UPDATE members SET seen=?,installed=max(?,installed) WHERE uid=?', now, +installed, uid)
     if (!old) access.onJoin(uid)
+    if (installed && !old?.installed) run('DELETE FROM dm_installs WHERE uid=? AND usable=1', uid)
     if (granted)
       run('INSERT INTO grants VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET at=excluded.at', uid, now)
     return uid

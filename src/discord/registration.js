@@ -4,7 +4,7 @@
 
 const { isDeepStrictEqual } = require('node:util')
 const { commands } = require('./commands')
-const { APP } = require('../shared/constants')
+const { APP, ORIGIN } = require('../shared/constants')
 const { check } = require('../shared/validation')
 
 const { REST } = require('@discordjs/rest')
@@ -158,4 +158,37 @@ async function install(rest, { apply = false } = {}) {
   }
   return { names: commands.map((c) => c.name), changed: changes.map((x) => x.desired.name) }
 }
-module.exports = { api, install }
+
+// Explicitly separate Discord's two installation events from both message
+// access and command publication. Leave a working endpoint untouched.
+async function installEvents(rest) {
+  const url = ORIGIN + '/discord/events'
+  const types = ['APPLICATION_DEAUTHORIZED', 'APPLICATION_AUTHORIZED']
+  const route = '/applications/@me'
+  const before = await rest.get(route)
+  check(
+    before.id === APP &&
+      before.name === 'Bellmark' &&
+      (!before.event_webhooks_url || before.event_webhooks_url === url) &&
+      before.event_webhooks_status !== 3 &&
+      (before.event_webhooks_types || []).every((x) => types.includes(x)),
+    'Review the existing event subscriptions first.',
+  )
+  const both = (app) =>
+    app.event_webhooks_types?.length === types.length &&
+    types.every((t) => app.event_webhooks_types.includes(t))
+  const body = {}
+  if (before.event_webhooks_url !== url) body.event_webhooks_url = url
+  if (before.event_webhooks_status !== 2) body.event_webhooks_status = 2
+  if (!both(before)) body.event_webhooks_types = types
+  if (Object.keys(body).length) await rest.patch(route, { body })
+  const active = await rest.get(route)
+  check(
+    active.id === APP &&
+      active.event_webhooks_url === url &&
+      active.event_webhooks_status === 2 &&
+      both(active),
+    'Could not verify the installation events.',
+  )
+}
+module.exports = { api, install, installEvents }

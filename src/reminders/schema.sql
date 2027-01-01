@@ -245,6 +245,16 @@ CREATE TABLE IF NOT EXISTS erase_phone (
   requested INTEGER
 );
 
+-- No profile or message body. Resolve an install received before the first DM.
+-- A short negative marker prevents reordered events from undoing removal.
+CREATE TABLE IF NOT EXISTS dm_installs (
+  uid TEXT PRIMARY KEY,
+  at INTEGER NOT NULL,
+  usable INTEGER NOT NULL CHECK(usable IN (0,1)),
+  expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS dm_install_expiry ON dm_installs(expires);
+
 CREATE TABLE IF NOT EXISTS grants (
   uid TEXT PRIMARY KEY REFERENCES members(uid) ON DELETE CASCADE,
   at INTEGER NOT NULL

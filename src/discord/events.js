@@ -5,8 +5,8 @@ const { check, validSnow } = require('../shared/validation')
 
 const { createPublicKey, verify } = require('node:crypto')
 
-// Discord's APPLICATION_DEAUTHORIZED subscription is separate from Gateway
-// commands. We subscribe only to revocations, never to user message events.
+// These two signed lifecycle notifications are separate from Gateway DMs.
+// An installation never enables AI, sends a welcome DM or authorizes login.
 function publicKey(hex) {
   check(
     typeof hex === 'string' && /^[a-fA-F0-9]{64}$/.test(hex),
@@ -19,7 +19,7 @@ function publicKey(hex) {
     key: Buffer.from('302a300506032b6570032100' + hex, 'hex'),
   })
 }
-async function revocation(req, res, planner, auth, key) {
+async function installationEvent(req, res, planner, auth, key) {
   check(req.method === 'POST' && req.url === '/discord/events', 'Unknown event.', 404)
   check(key, 'Event verification is starting.', 503)
   const stamp = req.headers['x-signature-timestamp'],
@@ -61,8 +61,9 @@ async function revocation(req, res, planner, auth, key) {
   }
   check(event?.application_id === APP && event.version === 1, 'Unexpected application.', 403)
   if (event.type !== 0) {
+    const kind = event.event?.type
     check(
-      event.type === 1 && event.event?.type === 'APPLICATION_DEAUTHORIZED',
+      event.type === 1 && ['APPLICATION_AUTHORIZED', 'APPLICATION_DEAUTHORIZED'].includes(kind),
       'Unsupported event.',
     )
     const raw = event.event.timestamp,
@@ -71,17 +72,31 @@ async function revocation(req, res, planner, auth, key) {
       typeof raw === 'string' &&
         /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)?$/.test(raw) &&
         validSnow(who),
-      'Invalid revocation.',
+      'Invalid installation event.',
     )
     const at = Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(raw) ? raw : raw + 'Z')
     check(Number.isFinite(at) && at <= planner.clock() + 300000, 'Invalid event time.')
     const uid = planner.uidFor(who)
-    // Acknowledge retries without repeating their effects. A delayed event
-    // must never erase a newer installation of the same Discord account.
-    if (planner.revokeGrant(uid, at)) auth.revoke(uid)
+    if (kind === 'APPLICATION_AUTHORIZED') {
+      const { user, scopes, integration_type, guild } = event.event.data
+      // Sign-in alone, server installs, bots and missing context confer no
+      // authority. Respond to a valid signed event without retaining the user.
+      if (
+        integration_type === 1 &&
+        !guild &&
+        !user.bot &&
+        !user.system &&
+        Array.isArray(scopes) &&
+        scopes.includes('applications.commands')
+      ) {
+        planner.installs.authorize(uid, at)
+      }
+    } else if (planner.revokeGrant(uid, at)) {
+      auth.revoke(uid)
+    }
   }
   res.statusCode = 204
   res.end()
 }
 
-module.exports = { publicKey, revocation }
+module.exports = { publicKey, installationEvent }
