@@ -126,7 +126,7 @@ const testDM = () => ({
     card(
       '✓  DMs connected',
       colors.schedule,
-      'Your reminders will arrive here. Use /reminders to manage them.',
+      'Your reminders arrive here. Send “remind” to make one, or “refresh” if a command is outdated.',
     ),
   ],
 })

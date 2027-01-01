@@ -11,6 +11,12 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 3. Use **Done**, **Snooze**, **Reschedule** or **Jump to message** in the reminder DM. The link still requires permission to view the original message.
 4. Use `/reminders` privately or open the calendar to search and filter your list, edit a reminder, cancel a series, or pause delivery.
 
+### If Discord says a command is outdated
+
+Check [My reminders](https://remind.kaveenk.com/app) before trying again. Copy any unsent text and dismiss the old command. Use **Ctrl + R** on Windows or Linux, **⌘ + R** on Mac, or reload your browser tab. On a phone, swipe Discord away in the app switcher and reopen it. Type `/remind` again and pick Bellmark from the command menu.
+
+You can skip the command menu. Send the single word `remind` in your direct conversation with Bellmark and choose **New reminder**. Send `refresh` for the instructions. Both shortcuts work with AI chat off after setup. You can also [open the web form](https://remind.kaveenk.com/app#new).
+
 ### Commands
 
 | Command | Example |

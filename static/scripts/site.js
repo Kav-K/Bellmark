@@ -35,3 +35,12 @@ el('sample-done').onclick = () => finish(true)
 el('sample-nap').onclick = () => finish(false)
 for (const btn of document.querySelectorAll('[data-reset]'))
   btn.onclick = () => show(0, '[aria-pressed=true]')
+
+function openRefreshHelp() {
+  if (location.hash !== '#discord-refresh') return
+  const help = el('discord-refresh')
+  help.open = true
+  help.scrollIntoView({ block: 'center' })
+}
+window.addEventListener('hashchange', openRefreshHelp)
+openRefreshHelp()

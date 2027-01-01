@@ -194,3 +194,104 @@ test('chat fails closed across suspension, changed settings, or stale approval',
   assert.equal(sent.length, 2)
   assert.equal(p.list(uid).length, 0)
 })
+
+test('manual DM shortcut creates once without requiring a slash command or sharing the note with chat', async (t) => {
+  const { p, uid, msg, model, press, form, calls, sent, bot, raw, requests } = rig(t)
+  const shortcut = raw('remind')
+  await Promise.all([bot.direct(shortcut), bot.direct(shortcut)])
+  assert.equal(sent.length, 1)
+  const menu = sent[0]
+  const ids = menu.data.components.flatMap((row) => row.components.map((c) => c.custom_id))
+  assert.deepEqual(ids, ['new', 'list:0', 'command-help'])
+  const modal = press('new')
+  assert.equal(modal.type, 9)
+  const answer = { note: 'Library visit', choice: '10m', repeat: 'once', important: false }
+  const queued = form(modal.data.custom_id, answer)
+  assert.equal(queued.data.flags, 64)
+  assert.equal(p.list(uid).length, 1)
+  assert.equal(p.list(uid)[0].note, answer.note)
+  form(modal.data.custom_id, answer)
+  assert.equal(p.list(uid).length, 1)
+  assert.deepEqual(model, [])
+  assert.deepEqual(calls, [])
+  assert.equal(
+    requests.some((s) => s.endsWith('/typing')),
+    false,
+  )
+  assert.equal(p.member(uid).chat, false)
+  const more = await msg('refresh')
+  const data = JSON.stringify(more)
+  for (const copy of [
+    'Windows',
+    'Ctrl + R',
+    'Mac',
+    '⌘ + R',
+    'Phone',
+    'Browser',
+    'New reminder',
+    '/app#new',
+  ])
+    assert.ok(data.includes(copy))
+  assert.doesNotMatch(data, /Library visit/)
+  assert.deepEqual(press('command-help').embed, more.data.embeds[0])
+})
+test('manual help works with exhausted intro, no AI service and no chat context changes', async (t) => {
+  const { p, uid, msg, model, sent } = rig(t)
+  await msg('Not sending my note')
+  await msg('Another private note')
+  await msg('A third private note')
+  assert.equal(sent.length, 2)
+  assert.doesNotMatch(JSON.stringify(sent), /private note|sending my note/)
+  assert.match(JSON.stringify(await msg('!remind')), /New reminder/)
+  p.preferences(uid, { chat: true })
+  const previous = p.one('SELECT memory FROM chat_settings WHERE uid=?', uid).memory
+  p.timeClient = null
+  for (const message of [
+    'remind',
+    '/remind',
+    'refresh',
+    'Discord help',
+    'This command is outdated, please try again in a few minutes',
+  ]) {
+    assert.match(JSON.stringify(await msg(message)), /New reminder/)
+  }
+  assert.equal(sent.length, 8)
+  await msg('refresh')
+  assert.equal(sent.length, 8)
+  assert.deepEqual(model, [])
+  assert.equal(p.member(uid).chat, true)
+  assert.equal(previous, p.one('SELECT memory FROM chat_settings WHERE uid=?', uid).memory)
+})
+test('shortcut setup binds a time zone to the right account and cannot replace a later setting', async (t) => {
+  const { p, uid, msg, press, form, dispatch, model } = rig(t)
+  p.run('UPDATE members SET zone=NULL WHERE uid=?', uid)
+  const menu = await msg('remind')
+  assert.match(JSON.stringify(menu), /New reminder/)
+  const first = press('new')
+  assert.match(first.data.custom_id, /^start-zone:/)
+  const another = press('new')
+  dispatch(
+    5,
+    { custom_id: first.data.custom_id, components: [{ custom_id: 'city', value: 'Paris' }] },
+    other,
+  )
+  assert.equal(p.member(uid).zone, null)
+  const saved = form(first.data.custom_id, { city: 'Toronto' })
+  assert.equal(p.member(uid).zone, 'America/Toronto')
+  assert.match(saved.data.content, /America\/Toronto/)
+  form(another.data.custom_id, { city: 'Paris' })
+  assert.equal(p.member(uid).zone, 'America/Toronto')
+  assert.match(press('new').data.custom_id, /^form:/)
+  assert.deepEqual(model, [])
+})
+test('a forwarded partial remind command opens a draft instead of creating a blank reminder', (t) => {
+  const { p, uid, cmd, dispatch } = rig(t)
+  const result = dispatch(2, cmd({ when: '1h', important: true }))
+  assert.equal(result.type, 9)
+  assert.match(result.data.custom_id, /^form:/)
+  assert.equal(
+    result.data.components.find((r) => r.component.custom_id === 'when').component.value,
+    '1h',
+  )
+  assert.equal(p.list(uid).length, 0)
+})

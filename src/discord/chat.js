@@ -5,7 +5,16 @@
 const { validSnow, text, notice, check } = require('../shared/validation')
 const { APP, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
-const { row, btn, response, privateList, manageButton } = require('./components')
+const {
+  row,
+  btn,
+  response,
+  privateList,
+  manageButton,
+  newButton,
+  helpButton,
+  commandHelp,
+} = require('./components')
 const { colors, card, present } = require('./embeds')
 const { conversation } = require('./manage')
 const { available } = require('../assistant/access')
@@ -35,7 +44,9 @@ function chatSettings(p, uid, custom = 'chat:menu') {
   const member = p.member(uid)
   if (action === 'off') {
     p.preferences(uid, { chat: false })
-    return response('Chat off. Recent context cleared.', [row(manageButton())])
+    return response('Chat off. Recent context cleared.', [
+      row(newButton(), manageButton(), helpButton()),
+    ])
   }
   if (action === 'forget') {
     p.chat.begin(uid, true)
@@ -57,12 +68,15 @@ function chatSettings(p, uid, custom = 'chat:menu') {
       card('Chat is on', colors.schedule, intro, 'Type “forget” to start fresh'),
     )
   }
-  if (!member.installed || !member.zone)
-    return response('Add Bellmark and set your time zone with /setup first.')
+  if (!member.installed) return response('Add Bellmark to your Discord account first.')
+  if (!member.zone)
+    return response('Choose New reminder to set your time zone and get started.', [
+      row(newButton(), helpButton()),
+    ])
   const enabled = member.chat
   const message = enabled
     ? 'Try “What’s due tomorrow?” then “Move the second one to Friday.”'
-    : 'Chat with Bellmark in a private DM. Review changes before saving.'
+    : 'Use New reminder without chat, or enable chat to schedule by conversation.'
   const privacy =
     'OpenAI receives what you type to this bot, recent context, your local time and active reminders. Context clears after 20 minutes or when you type “forget”.'
   const copy = message + '\n\n' + privacy
@@ -72,9 +86,10 @@ function chatSettings(p, uid, custom = 'chat:menu') {
   return response(
     copy,
     [
+      row(newButton(), manageButton(), helpButton()),
       enabled
         ? row(btn('Forget context', 'chat:forget'), btn('Turn off', 'chat:off'))
-        : row(btn('Enable chat', 'chat:enable:' + token, 1), manageButton()),
+        : row(btn('Enable chat', 'chat:enable:' + token)),
     ],
     card(enabled ? 'Chat is on' : 'Chat with Bellmark', colors.calendar, copy),
   )
@@ -107,6 +122,20 @@ function directChat(p, { open, reply, typing }) {
     }
     let epoch
     try {
+      // These exact shortcuts use Discord buttons. A stale command can fail
+      // before reaching our gateway, and chat consent is not needed to recover.
+      const shortcut = m.content.trim()
+      const recovery =
+        /^(?:[!/]?refresh|outdated|discord help|(?:this )?command is outdated(?:,? please try again in a few minutes)?)[.!?]?$/i.test(
+          shortcut,
+        )
+      if (recovery || /^[!/]?(?:remind(?: me)?|new reminder)$/i.test(shortcut)) {
+        if (p.hit(uid, 'manual-menu', 6, 5 * MIN)) {
+          p.inc(recovery ? 'command_help' : 'manual_menu')
+          await send(commandHelp(recovery))
+        }
+        return
+      }
       const enabled = p.member(uid).chat
       if (!enabled) {
         if (p.hit(uid, 'chat-intro', 2, 5 * MIN)) await send(chatSettings(p, uid))

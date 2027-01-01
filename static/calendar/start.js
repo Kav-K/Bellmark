@@ -1,4 +1,55 @@
 // Resume a draft after sign-in and refresh only while the calendar is idle.
+const validReturn =
+  /^#(?:settings(?:\/(?:general|discord|texts|calls|devices|ai|account|calendar))?|phone|new|(?:draft|item)=[A-Za-z0-9_-]{22})$/
+function rememberReturn(dest) {
+  if (validReturn.test(dest))
+    try {
+      sessionStorage.setItem(
+        'bellmark-return',
+        JSON.stringify({ dest, until: Date.now() + 20 * MIN_MS }),
+      )
+    } catch {}
+}
+function isShortcut(dest) {
+  return (
+    validReturn.test(dest) && (dest === '#new' || dest === '#phone' || dest.startsWith('#settings'))
+  )
+}
+function openShortcut(dest) {
+  if (dest === '#new') {
+    navigate('list', false)
+    history.replaceState(null, '', '/app')
+    if (data.preferences.installed) openForm()
+    else flash('Add Bellmark to your Discord account to create reminders.')
+    return
+  }
+  const section =
+    dest === '#phone' ? (data.phone?.verified ? 'texts' : 'calls') : dest.split('/')[1] || 'general'
+  navigate('settings', true, section)
+}
+
+// A link to a different section in the same tab does not reload the page.
+// Keep an open reminder intact and let users cancel a settings change.
+function followShortcut() {
+  const dest = location.hash
+  if (!isShortcut(dest)) return
+  if (!data) return rememberReturn(dest)
+  if (data.suspended) return
+  const busy = document.querySelector('dialog[open]')
+  if (busy || (view === 'settings' && changedSettings)) {
+    const previous =
+      view === 'settings'
+        ? '#settings' + (currentSection === 'general' ? '' : '/' + currentSection)
+        : ''
+    history.replaceState(null, '', '/app' + previous)
+    if (busy) return
+    return withSavedSettings(() => {
+      if (data && !data.suspended) openShortcut(dest)
+    })
+  }
+  openShortcut(dest)
+}
+window.addEventListener('hashchange', followShortcut)
 async function start() {
   const result = new URL(location.href).searchParams.get('signin')
   const problem = {
@@ -7,32 +58,19 @@ async function start() {
     deleted: 'Your schedule and account were removed.',
     invalid: 'Discord could not complete sign-in. Please retry.',
   }[result]
-  const valid =
-    /^#(?:settings(?:\/(?:general|discord|texts|calls|devices|ai|account|calendar))?|phone|(?:draft|item)=[A-Za-z0-9_-]{22})$/
   let dest = location.hash
-  if (valid.test(dest))
-    try {
-      sessionStorage.setItem(
-        'bellmark-return',
-        JSON.stringify({ dest, until: Date.now() + 20 * MIN_MS }),
-      )
-    } catch {}
+  rememberReturn(dest)
   if (problem) history.replaceState(null, '', '/app')
   await refresh(true)
   if (!data) return login(problem)
   try {
     const d = JSON.parse(sessionStorage.getItem('bellmark-return'))
-    if (!dest && d?.until > Date.now() && valid.test(d.dest)) dest = d.dest
+    if (!dest && d?.until > Date.now() && validReturn.test(d.dest)) dest = d.dest
     sessionStorage.removeItem('bellmark-return')
   } catch {}
   if (data.suspended) return
   setupNext = !data.preferences.zone
-  if (dest === '#phone') {
-    navigate('settings', true, data.phone?.verified ? 'texts' : 'calls')
-    return
-  }
-  if (dest.startsWith('#settings') && valid.test(dest))
-    return navigate('settings', true, dest.split('/')[1] || 'general')
+  if (isShortcut(dest)) return openShortcut(dest)
   navigate('list', false)
   if (dest.startsWith('#draft=')) {
     const token = dest.slice(7),

@@ -5,6 +5,10 @@
 const {
   detailCard,
   editModal,
+  field,
+  commandHelp,
+  newButton,
+  helpButton,
   line,
   btn,
   confirm,
@@ -135,9 +139,11 @@ function interact(planner, interaction) {
       if (payload.name === 'reminders') return privateList(planner, uid)
       if (payload.name === 'remind') {
         if (options.timezone) planner.preferences(uid, { zone: options.timezone })
-        const parsed = options.when
-          ? { note: options.thing, when: options.when }
-          : parseOneLine(text(options.thing))
+        // Discord can forward a partial option list. Ask for missing
+        // fields in the form, without submitting an incomplete reminder.
+        const note = typeof options.thing === 'string' ? options.thing.trim() : ''
+        const parsed =
+          options.when || !note ? { note, when: options.when } : parseOneLine(text(note))
         const input = {
           ...parsed,
           rule: options.repeat || 'once',
@@ -154,6 +160,21 @@ function interact(planner, interaction) {
     let [act, key, rev] = String(payload.custom_id || '').split(':')
     if (interaction.type === 5) {
       const fields = values(payload.components)
+      if (act === 'start-zone') {
+        const draft = planner.readDraft(uid, key, true)
+        const member = planner.member(uid)
+        check(
+          member.installed &&
+            !member.zone &&
+            draft.prompt === 'start-zone' &&
+            draft.session === planner.access.sessionVersion(uid),
+          'Your settings changed. Start again.',
+        )
+        planner.preferences(uid, { zone: text(fields.city, 65) })
+        return response('Time zone saved · ' + planner.member(uid).zone, [
+          row(newButton(), manageButton()),
+        ])
+      }
       if (act === 'cadence') {
         check(/^[0-9]{1,4}$/.test(fields.persistent), 'Choose an interval.')
         const item = planner.change(uid, {
@@ -262,7 +283,25 @@ function interact(planner, interaction) {
       )
       return { type: 5, data: { flags: 64 }, testFor: uid }
     }
-    if (act === 'new') return scheduleModal(planner.draft(uid, { input: {} }))
+    if (act === 'command-help') return commandHelp(true)
+    if (act === 'new') {
+      const member = planner.member(uid)
+      check(member.installed, 'Add Bellmark to your Discord account first.')
+      if (!member.zone) {
+        const key = planner.draft(uid, {
+          prompt: 'start-zone',
+          session: planner.access.sessionVersion(uid),
+        })
+        return modal('Set your time zone', 'start-zone:' + key, [
+          label(
+            'City or time zone',
+            field('city', 'Toronto or Europe/London', 65, true),
+            'Used for your reminders and daily briefing.',
+          ),
+        ])
+      }
+      return scheduleModal(planner.draft(uid, { input: {} }))
+    }
     if (act === 'retry') {
       const draft = planner.readDraft(uid, key)
       if (draft.nap) {
@@ -376,7 +415,9 @@ function interact(planner, interaction) {
       }
       return scheduleModal(planner.draft(uid, draft), reminder, true)
     }
-    throw new Problem('Open /reminders to get a fresh control.')
+    return response('This control has changed. Choose a fresh one below.', [
+      row(newButton(), manageButton(), helpButton()),
+    ])
   } catch (e) {
     if (interaction.type === 4) return { type: 8, data: { choices: [] } }
     if (!(e instanceof Problem)) planner.inc('interaction_error')

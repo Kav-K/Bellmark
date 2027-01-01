@@ -4,10 +4,16 @@
 
 const { api, install } = require('../src/discord/registration')
 const { APP, ORIGIN } = require('../src/shared/constants')
-const { check } = require('../src/shared/validation')
+const { check, Problem } = require('../src/shared/validation')
 
 const fs = require('node:fs')
 async function publish() {
+  const args = process.argv.slice(2)
+  check(
+    args.length === 0 ||
+      (args.length === 1 && ['--events', '--check', '--apply'].includes(args[0])),
+    'Use --check, --apply or --events.',
+  )
   const rest = api(fs.readFileSync(process.env.CREDENTIALS_DIRECTORY + '/discord', 'utf8').trim())
   if (process.argv[2] === '--events') {
     const before = await rest.get('/applications/@me')
@@ -37,8 +43,11 @@ async function publish() {
     console.log('Discord validated the events URL. Only deauthorization is enabled.')
     return
   }
-  const verified = await install(rest)
-  console.log('Registered and verified for user installs, all three contexts:', verified.join(', '))
+  const apply = args[0] === '--apply'
+  const { names, changed } = await install(rest, { apply })
+  console.log('Verified personal commands in all three contexts:', names.join(', '))
+  console.log(changed.length ? 'Updated ' + changed.join(', ') : 'No command writes.')
+  if (!apply) return
   const image =
     'data:image/png;base64,' +
     fs.readFileSync(__dirname + '/../static/assets/brand.png').toString('base64')
@@ -65,6 +74,7 @@ if (require.main === module)
           else if (/^[\d_a-z]{1,30}$/i.test(k)) scan(v, at + '.' + k)
       }
       scan(e?.rawError?.errors, 'input')
-      console.error('Publication incomplete', safe(e?.status), safe(e?.code), fields.join(' '))
+      if (e instanceof Problem) console.error(e.message)
+      else console.error('Publication incomplete', safe(e?.status), safe(e?.code), fields.join(' '))
       process.exit(1)
     })

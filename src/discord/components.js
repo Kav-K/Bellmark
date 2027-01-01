@@ -95,6 +95,23 @@ const manageButton = () => btn('My reminders', 'list:0')
 const testButton = () => btn('Send a test DM', 'test', 1)
 const appLink = (path, label = 'Open calendar') => link(label, ORIGIN + '/app' + (path || ''))
 const menuButton = (reminder) => btn('Manage', 'item:' + marker(reminder))
+const newButton = () => btn('New reminder', 'new', 1)
+const helpButton = () => btn('Discord help', 'command-help')
+function commandHelp(expanded = false) {
+  const title = expanded ? 'Discord says “command is outdated”?' : 'New reminder'
+  const content = expanded
+    ? [
+        'Check **My reminders** first. Copy any unsent note, then dismiss the old command.',
+        '**Windows or Linux** · Ctrl + R\n**Mac** · ⌘ + R\n**Browser** · Reload the Discord tab\n**Phone** · Swipe Discord away in the app switcher, then reopen it.',
+        'Type /remind again and pick Bellmark from the menu. Or use **New reminder** below.',
+      ].join('\n\n')
+    : 'Set a time and write your note in the private form. No chat setup needed.'
+  return response(
+    content,
+    [row(newButton(), manageButton(), expanded ? appLink('#new', 'Open on web') : helpButton())],
+    card(title, colors.calendar, content),
+  )
+}
 function scheduleModal(token, initial = {}, edit = false) {
   return modal(edit ? 'Reschedule reminder' : 'Remind me', 'form:' + token, [
     label(
@@ -424,18 +441,14 @@ function setup(planner, uid) {
   return response(
     lines.filter(Boolean).join('\n'),
     [
+      row(newButton(), manageButton(), btn('Today', 'today:0')),
+      row(btn('Chat', 'chat:menu'), btn('Phone alerts', 'ph'), testButton()),
       row(
-        btn('Phone alerts', 'ph'),
-        testButton(),
         btn(
           preferences.enabled ? 'Pause all' : 'Resume all',
           preferences.enabled ? 'pause' : 'resume',
         ),
-      ),
-      row(
-        manageButton(),
-        btn('Today', 'today:0'),
-        btn('Chat', 'chat:menu'),
+        helpButton(),
         appLink('#settings', 'Web settings'),
         link('Privacy', ORIGIN + '/privacy'),
       ),
@@ -480,6 +493,9 @@ module.exports = {
   custom,
   setupButton,
   manageButton,
+  newButton,
+  helpButton,
+  commandHelp,
   undoButton,
   scheduleModal,
   editModal,

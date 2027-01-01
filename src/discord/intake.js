@@ -82,7 +82,12 @@ function intake(raw) {
     event.data.custom_id = data.custom_id
     event.data.components = []
     const [area, action] = String(data.custom_id).split(':')
-    const allowed = area === 'ph' ? phoneFields.get(action) : formFields
+    const allowed =
+      area === 'ph'
+        ? phoneFields.get(action)
+        : area === 'start-zone'
+          ? phoneFields.get('zone')
+          : formFields
     for (const row of data.components || []) {
       const c = row.component || row.components?.[0] || row
       if (allowed?.has(c.custom_id))

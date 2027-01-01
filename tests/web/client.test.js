@@ -545,3 +545,79 @@ test('Linked phones show a matching suffix and remove the last disconnected entr
   run('data.devices=[]; drawDevices()')
   assert.equal(list.children[0].textContent, 'No phones linked yet.')
 })
+
+test('new reminder link survives sign-in once and never opens the editor for suspended or missing installs', async () => {
+  const { run } = ui('calendar.js', () => new Promise(() => {}))
+  run(`
+ let launches=0, savedReturn=null, logins=0
+ const sessionStorage={setItem(k,v){savedReturn=v},getItem(){return savedReturn}, removeItem(){savedReturn=null}}
+ const history={replaceState(a,b,url){location.hash=''}}
+ navigate=()=>{};refresh=async()=>{};login=()=>{logins++};flash=()=>{}
+ openForm=()=>{launches++}
+ location.hash='#new'
+ data=null
+ `)
+  await run('start()')
+  assert.equal(run('logins'), 1)
+  assert.equal(run('JSON.parse(savedReturn).dest'), '#new')
+  assert.equal(run('launches'), 0)
+  run("location.hash=''; data={preferences:{installed:true,zone:'America/Toronto'}}")
+  await run('start()')
+  assert.equal(run('savedReturn'), null)
+  assert.equal(run('launches'), 1)
+  await run('start()')
+  assert.equal(run('launches'), 1)
+  run("location.hash='#new'; data.suspended=true")
+  await run('start()')
+  run('data.suspended=false; data.preferences.installed=false')
+  await run('start()')
+  run("location.hash='#new-extra'; data.preferences.installed=true")
+  await run('start()')
+  assert.equal(run('launches'), 1)
+  run("location.hash='#new'")
+  await run('start()')
+  assert.equal(run('launches'), 2)
+  assert.equal(run('location.hash'), '')
+})
+
+test('same-tab shortcuts preserve edits, require consent to discard, and accept only known routes', () => {
+  const { run } = ui('calendar.js', () => new Promise(() => {}))
+  run(`
+ let launches=0, confirmDiscard=null, busy=false, dest
+ data={preferences:{installed:true,zone:'America/Toronto'}}
+ const history={replaceState(a,b,url){location.hash=url.replace('/app','')}}
+ document.querySelector=()=>busy
+ openForm=()=>{launches++}
+ navigate=(mode,push,key)=>{view=mode;dest=key}
+ withSavedSettings=fn=>{confirmDiscard=fn}
+ const visit=hash=>{location.hash=hash;followShortcut()}
+ visit('#settings/discord')
+ `)
+  assert.equal(run('dest'), 'discord')
+  run("changedSettings=true;currentSection='discord';visit('#new')")
+  assert.equal(run('launches'), 0)
+  assert.equal(run('location.hash'), '#settings/discord')
+  run('confirmDiscard(); busy=true; visit("#new")')
+  assert.equal(run('launches'), 1)
+  run("busy=false;visit('#settings/unknown');visit('#new-extra');data.suspended=true;visit('#new')")
+  assert.equal(run('launches'), 1)
+  assert.equal(run('view'), 'list')
+})
+
+test('a settings link writes only the requested pane even if reloaded during navigation', () => {
+  const { run } = ui('calendar.js', () => new Promise(() => {}))
+  run(`
+ const writes=[]
+ const history={replaceState(a,b,url){writes.push(url)}}
+ drawPrefs=()=>{};forgetFeed=()=>{}
+ data={preferences:{installed:true,zone:'America/Toronto'}}
+ openShortcut('#settings/calendar')
+ openShortcut('#settings/discord')
+ openShortcut('#settings')
+ `)
+  assert.deepEqual(Array.from(run('writes')), [
+    '/app#settings/calendar',
+    '/app#settings/discord',
+    '/app#settings',
+  ])
+})

@@ -50,7 +50,9 @@ function navigate(mode, push = true, section = 'general') {
   visible('settings', settings)
   visible('onboard', !settings && !data.preferences.zone)
   visible('prefs-btn', !settings)
-  if (push) history.replaceState(null, '', '/app' + (settings ? '#settings' : ''))
+  // showSection writes the final settings URL. A second intermediate URL
+  // could land a concurrent reload on General instead of the requested pane.
+  if (push && !settings) history.replaceState(null, '', '/app')
   if (settings) {
     drawPrefs()
     showSection(section, push)

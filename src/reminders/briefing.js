@@ -122,6 +122,7 @@ function digest(items, local, index = 0, preview = false) {
   }
   controls.push(
     row(
+      page === 0 && btn('New reminder', 'new', 1),
       page > 0 && btn('Previous', 'today:' + (page - 1)),
       more > 0 && btn('Next', 'today:' + (page + 1), 1),
       btn('Refresh', 'today:' + page),
