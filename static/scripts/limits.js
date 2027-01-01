@@ -400,8 +400,13 @@
     try {
       await network('/api/owner/logout', {})
       location.replace('/')
-    } catch {
-      text('status', 'Unable to sign out. Please try again.')
+    } catch (error) {
+      text(
+        'status',
+        error.message?.startsWith('Signed out of Bellmark.')
+          ? error.message
+          : 'Unable to confirm sign-out. Please try again.',
+      )
     }
   }
   window.addEventListener('pageshow', (e) => {

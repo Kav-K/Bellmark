@@ -1,6 +1,7 @@
 'use strict'
 
 const { HOUR, MIN, ORIGIN } = require('../shared/constants')
+const { createHash } = require('node:crypto')
 const { hash, id, same } = require('../shared/crypto')
 const { json } = require('../shared/rpc')
 
@@ -121,6 +122,11 @@ function ownerGate({ clock = Date.now, fetchImpl = fetch } = {}) {
       while (sessions.size >= 32) sessions.delete(sessions.keys().next().value)
       sessions.set(hash(token), {
         generation: result.generation,
+        // Keep a client-bound sign-out capability on the server. The redeemed
+        // code and its verifier are never stored in the session.
+        revoke: createHash('sha256')
+          .update(['kaveenk/logout/v1', client, code, flow.verifier].join('\n'))
+          .digest('hex'),
         csrf: id(32),
         last: now,
         end: now + Math.min(2 * HOUR, result.expiresIn * 1000),
@@ -161,7 +167,24 @@ function ownerGate({ clock = Date.now, fetchImpl = fetch } = {}) {
       if (req.method === 'POST' && route === '/api/owner/logout') {
         sessions.delete(k)
         res.setHeader('Set-Cookie', cookie(name, '', 0))
-        return json(res, 200, { authenticated: false })
+        // Local sign-out is unconditional. The issuer accepts retries after
+        // a lost reply and cannot use this grant to end a later session.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const result = await get('exchange', { client, revoke: s.revoke })
+            if (result.revoked !== true || result.generation === s.generation) break
+            for (const [key, row] of sessions)
+              if (row.generation === s.generation) sessions.delete(key)
+            return json(res, 200, { authenticated: false, signedOut: 'owner_browsers' })
+          } catch {
+            // Retry the same grant once.
+          }
+        }
+        return json(res, 503, {
+          authenticated: false,
+          error:
+            'Signed out of Bellmark. Open the content editor to finish signing out everywhere.',
+        })
       }
     }
     req.ownerAccess = {
