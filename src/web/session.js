@@ -29,12 +29,15 @@ const setCookie = (name, value, lax = false, seconds = 12 * 3600) =>
   seconds
 function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.clock }) {
   const sessions = new Map(),
-    flows = new Map()
+    flows = new Map(),
+    revoked = new Map()
+  let sequence = 0
   function expire() {
     let now = clock()
     for (const [key, s] of sessions)
       if (s.expire <= now || s.last < now - 2 * HOUR) sessions.delete(key)
     for (const [key, s] of flows) if (s.expire <= now) flows.delete(key)
+    for (const [uid, entry] of revoked) if (entry.expire <= now) revoked.delete(uid)
   }
   function session(req) {
     const raw = cookie(req, COOKIE)
@@ -54,6 +57,9 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
     return s
   }
   function revoke(uid) {
+    // Do not let an older login re-create a deleted account after an
+    // asynchronous OAuth response. A fresh sign-in still works immediately.
+    revoked.set(uid, { sequence: ++sequence, expire: clock() + 10 * MIN })
     for (const [key, s] of sessions) if (s.uid === uid) sessions.delete(key)
   }
   function logout(req, res) {
@@ -67,6 +73,7 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
       state = id(32),
       verifier = id(32)
     flows.set(hash(state), {
+      sequence,
       binding: hash(binding),
       verifier,
       expire: clock() + 10 * MIN,
@@ -140,6 +147,12 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
       check(out.ok, 'Discord account unavailable.')
       const user = await out.json()
       check(validSnow(user.id) && !user.bot, 'Personal accounts only.')
+      const last = revoked.get(planner.uidFor(user.id))
+      check(
+        clock() < flow.expire && (!last || last.sequence <= flow.sequence),
+        'Sign-in expired.',
+        401,
+      )
       const uid = planner.enter(
         user.id,
         flow.install && scopes.includes('applications.commands'),
@@ -152,7 +165,11 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
         return redirect(res, flow.companion(uid))
       }
       expire()
-      if (sessions.size >= 5000) sessions.delete(sessions.keys().next().value)
+      // Only retire the prior session from this browser. Don't evict an
+      // unrelated signed-in person if the service is full.
+      const previous = cookie(req, COOKIE)
+      if (previous) sessions.delete(hash(previous))
+      if (sessions.size >= 5000) return redirect(res, '/app?signin=busy')
       const token = id(32)
       sessions.set(hash(token), {
         uid,

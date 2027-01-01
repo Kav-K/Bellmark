@@ -2,12 +2,11 @@
 
 // DIRECT_MESSAGES only. No guild messages or privileged message content intent.
 
-const { publicKey } = require('./events')
+const { connection } = require('./connection')
 const { intake } = require('./intake')
 const { classify, messenger } = require('./messages')
 const { testDM } = require('./embeds')
 const { api } = require('./registration')
-const { APP, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
 const { check, validSnow } = require('../shared/validation')
 
@@ -15,54 +14,20 @@ const { WebSocketManager } = require('@discordjs/ws')
 function gateway(planner, token, key) {
   const rest = api(token),
     messages = messenger(planner, rest, key)
-  const socket = new WebSocketManager({ rest, token, intents: 1 << 12, shardCount: 1 })
-  let eventKey = null
-  let up = false,
-    readyAt = null,
-    lastAck = null,
-    started = Date.now(),
-    stopped = false
-  const live = () => {
-    up = true
-    readyAt = lastAck = Date.now()
-  }
-  socket.on('ready', ({ data }) => {
-    if (data.user.id === APP) {
-      live()
-      planner.inc('gateway_ready')
-    }
-  })
-  socket.on('resumed', () => {
-    live()
-    planner.inc('gateway_resumed')
-  })
-  socket.on('heartbeat', () => {
-    lastAck = Date.now()
-  })
-  socket.on('closed', () => {
-    up = false
-    if (!stopped) planner.inc('disconnect')
-  })
-  socket.on('error', () => {
-    if (!stopped) planner.inc('gateway_error')
-  })
-  socket.on('dispatch', ({ data }) => {
-    try {
-      if (data.t === 'MESSAGE_CREATE') return void messages.direct(data.d)
-      if (data.t !== 'INTERACTION_CREATE') return
-      void messages.dispatch(intake(data.d)).catch(() => planner.inc('dispatch_error'))
-    } catch {
-      planner.inc('dispatch_error')
-    }
-  })
-  function status() {
-    return { connected: up && Date.now() - lastAck < 120000, readyAt, lastAck }
-  }
+  const link = connection(
+    planner,
+    key,
+    () => rest.get('/applications/@me'),
+    () => new WebSocketManager({ rest, token, intents: 1 << 12, shardCount: 1 }),
+    (data) =>
+      data.t === 'MESSAGE_CREATE' ? messages.direct(data.d) : messages.dispatch(intake(data.d)),
+  )
   return {
-    status,
+    ...link,
     // Look up only an existing member selected by the scheduler. Never
     // accept a Discord ID or arbitrary destination from a dashboard.
     async lookup(uid) {
+      link.requireIdentity()
       const discordId = planner.who(uid)
       check(validSnow(discordId))
       const user = await rest.get('/users/' + discordId)
@@ -73,6 +38,7 @@ function gateway(planner, token, key) {
     briefing: messages.briefing,
     clean: messages.clean,
     async test(uid) {
+      link.requireIdentity()
       let state = 'sent',
         address
       try {
@@ -89,18 +55,6 @@ function gateway(planner, token, key) {
         }),
       }
     },
-    eventKey: () => eventKey,
-    start: async () => {
-      const application = await rest.get('/applications/@me')
-      check(application.id === APP)
-      eventKey = publicKey(application.verify_key)
-      return socket.connect()
-    },
-    stop: () => {
-      stopped = true
-      return socket.destroy()
-    },
-    stalled: () => !stopped && Date.now() - (lastAck || started) > 5 * MIN,
   }
 }
 

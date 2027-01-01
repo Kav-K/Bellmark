@@ -54,18 +54,18 @@ async function boot() {
   const worker = scheduler(reminders, discord, phone)
   ownerControls.monitor.listen({ fd: 3 })
   server.listen(18961, '127.0.0.1')
-  await discord.start()
   const tick = () => void worker.tick().catch(() => reminders.inc('tick_error'))
   const sweep = () => {
     auth.expire()
-    if (discord.stalled()) stopNow()
+    // The gateway reconnects independently, including on a cold start.
+    void discord.maintain()
     void worker.sweep().catch(() => reminders.inc('sweep_error'))
   }
   tick()
   sweep()
   const runTimer = setInterval(tick, 1500),
     sweepTimer = setInterval(sweep, 15000)
-  console.log('Bellmark ready. Discord connection established.')
+  console.log('Bellmark ready. Delivery worker started.')
   async function stop() {
     if (closing) return
     closing = true

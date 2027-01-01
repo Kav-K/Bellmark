@@ -2,6 +2,10 @@
 
 Open **Today** to see what’s due and what’s still ahead. Use **All** for later reminders. Tap a reminder to inspect its schedule, skip one occurrence or cancel a series. **Done** and **Snooze** appear when a reminder is due. A recent completion or cancellation can be undone.
 
+## Try it without an account on iPhone
+
+Tap **Use on this iPhone → New reminder**, type a note and choose **In 1 min**. Allow notifications to see a generic local alert. Tap a reminder to edit it. From a synced account, open **Settings → On this iPhone** to return to the separate local list. Up to 48 one-time reminders can be saved there. When you return to that list, Bellmark clears entries more than seven days past due.
+
 ## Connect a phone
 
 1. Continue with Discord in the system browser. Confirm your time zone in Settings.
@@ -12,9 +16,11 @@ Open **Today** to see what’s due and what’s still ahead. Use **All** for lat
 
 A successful test request means the provider accepted it. Check Focus or Do Not Disturb, notification settings, the Android Reminders channel and your connection if it does not appear. If push is unavailable, verify the platform configuration before testing.
 
+Bellmark hides the agenda in the app switcher. Older Android releases use a secure window, which also blocks screenshots. A missed sync or an upstream authentication error leaves the saved credential intact. A phone that Bellmark has disconnected needs a fresh sign-in. On iPhone, only a read-only sync may automatically retry after a temporary service response.
+
 ## iPhone
 
-Use a Mac, Xcode with the iOS 26 SDK, XcodeGen 2.49 and an iOS 17 or newer target. From the repository root, generate the icon from the shared SVG, then the Xcode project.
+Use a Mac, Xcode with the iOS 26 SDK or later, XcodeGen 2.49 and an iOS 17 or newer target. From the repository root, generate the icon from the shared SVG, then the Xcode project.
 
 ```sh
 cd mobile/ios
@@ -23,9 +29,9 @@ xcodegen generate
 open Bellmark.xcodeproj
 ```
 
-Select the Bellmark scheme. For a device, select a team provisioned for the bundle ID and Push Notifications. The default is development signing and the APNs sandbox. For distribution, use a distribution profile, the production APNs entitlement and the `PRODUCTION_APNS` Swift compilation condition together. Inspect the final signed entitlements before distributing.
+Select the Bellmark scheme. For a device, select a team provisioned for the bundle ID and Push Notifications. Debug and Release device builds use the APNs sandbox. The scheme’s Archive action uses the TestFlight configuration with `PRODUCTION_APNS`. Export for App Store Connect with external testing enabled and a distribution profile. Inspect the exported app for the production APNs entitlement, beta reporting and disabled debugger attachment. The development-signed app inside an archive can have different entitlements from the exported binary.
 
-For a simulator, choose **Product → Test**. The UI tests use a debug-only fixture. To explore it manually, add `-BellmarkPreview` as a launch argument, optionally with `-Blank` for first use. Use a dedicated simulator and allow the notification prompt for the permission test. Preview mode never uses a Discord account or registers for remote push.
+For a simulator, choose **Product → Test**. The synced reminder UI tests use a debug-only fixture. The on-device test also creates a fictional reminder, checks persistence across a restart, waits for it to become due and cleans up. To explore it manually, add `-BellmarkPreview` as a launch argument, optionally with `-Blank` for first use. Use a dedicated simulator and allow the notification prompt for the permission test. Preview mode never uses a Discord account or registers for remote push.
 
 ## Android
 
@@ -49,6 +55,6 @@ The project builds without Firebase credentials. To include push, point `BELLMAR
 
 ## Data and operations
 
-The apps use the system browser and a verifier-bound, single-use code. The phone keeps a revocable device credential in the iOS Keychain or protected by Android Keystore. Reminder lists stay in memory. See the [device API](../src/companion/api.js), [account flow](../src/companion/devices.js), [push worker](../src/companion/push.js), [privacy policy](../static/pages/privacy.html) and [operations notes](../OPERATIONS.md).
+The apps use the system browser and a verifier-bound, single-use code. The phone keeps a revocable device credential in the iOS Keychain or protected by Android Keystore. Synced reminder lists stay in memory. On iPhone the optional device-only list uses complete file protection and is excluded from backups. Local notification requests carry an opaque ID and a generic message. See the [device API](../src/companion/api.js), [account flow](../src/companion/devices.js), [push worker](../src/companion/push.js), [privacy policy](../static/pages/privacy.html) and [operations notes](../OPERATIONS.md).
 
 Build provenance for the public server archive covers the service only. This directory holds source for separate platform builds. A fork needs its own application identities, service origin, Discord application, redirect settings and push providers. Keep all provider private keys on the server.

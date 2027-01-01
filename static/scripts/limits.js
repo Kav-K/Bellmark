@@ -143,6 +143,13 @@
       'Voice lines in use': phone?.line
         ? phone.line.occupied + ' of ' + phone.line.capacity
         : 'Unavailable',
+      'Apple push': s.push?.ios ? 'Configured' : 'Unavailable',
+      'Apple certificate': Number.isFinite(s.push?.appleDays)
+        ? s.push.appleDays + ' days left'
+        : 'Unavailable',
+      'Android push': s.push?.android ? 'Configured' : 'Unavailable',
+      'Push alerts waiting': s.pushQueue?.waiting ?? 0,
+      'Longest push wait': (s.pushQueue?.oldestSeconds ?? 0) + 's',
       'Calls waiting': s.callQueue?.waiting ?? 0,
       'Texts waiting': s.textQueue?.waiting ?? 0,
       'Longest call wait': (s.callQueue?.oldestSeconds ?? 0) + 's',

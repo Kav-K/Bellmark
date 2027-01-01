@@ -89,6 +89,14 @@ final class Service {
     }
   }
 
+  // Only Bellmark can invalidate a device session. An upstream error
+  // page or stripped header leaves the device linked for a later retry.
+  static int statusForSession(int status, @Nullable JSONObject reply) {
+    if (status == 401 && (reply == null || !"device_invalid".equals(reply.optString("code"))))
+      return 503;
+    return status;
+  }
+
   static JSONObject post(String route, @Nullable String credential, JSONObject payload)
       throws Exception {
     if (!ROUTES.contains(route)) throw new IllegalArgumentException();
@@ -115,21 +123,27 @@ final class Service {
       if (status >= 300 && status < 400)
         throw new Failure("Couldn’t reach Bellmark. Try again.", status);
       try (InputStream in = status >= 400 ? con.getErrorStream() : con.getInputStream()) {
-        if (in == null) throw new Failure("Refresh and try again.", status);
+        if (in == null) throw new Failure("Refresh and try again.", statusForSession(status, null));
         ByteArrayOutputStream data = new ByteArrayOutputStream();
         byte[] block = new byte[8192];
         for (int read; (read = in.read(block)) != -1; ) {
-          if (data.size() + read > 2_000_000) throw new Failure("Unexpected reply.", status);
+          if (data.size() + read > 2_000_000)
+            throw new Failure("Unexpected reply.", statusForSession(status, null));
           data.write(block, 0, read);
         }
         JSONObject result;
         try {
           result = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
         } catch (JSONException e) {
-          throw new Failure("Bellmark couldn’t connect. Please try again.", status);
+          throw new Failure(
+              "Bellmark couldn’t connect. Please try again.", statusForSession(status, null));
         }
         if (status != 200)
-          throw new Failure(result.optString("error", "Please try again."), status);
+          throw new Failure(
+              status == 401 && statusForSession(status, result) != 401
+                  ? "Couldn’t confirm your sign-in. Please try again."
+                  : result.optString("error", "Please try again."),
+              statusForSession(status, result));
         return result;
       }
     } finally {

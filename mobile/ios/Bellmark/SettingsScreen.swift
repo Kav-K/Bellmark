@@ -24,7 +24,7 @@ struct SettingsScreen: View {
       case .signout:
         "This phone will stop receiving new push notifications. Your reminders stay in Bellmark."
       case .pause:
-        "Stops delivery across Discord, linked phones, texts and calls. Resume from Settings."
+        "Pauses synced reminders across Discord, texts, calls and linked phones. On-device reminders keep working."
       }
     }
     var confirm: String {
@@ -60,8 +60,15 @@ struct SettingsScreen: View {
           privacy(home.preferences)
           Section {
             Link("Text, call and calendar settings ↗", destination: Address.settings)
+            NavigationLink {
+              PhoneAgenda()
+            } label: {
+              Label("On this iPhone", systemImage: "iphone")
+            }
             Link("Privacy policy", destination: Address.privacy)
             Link("Terms of use", destination: Address.terms)
+            Link("Delete my Bellmark account ↗", destination: Address.account)
+              .foregroundStyle(Brand.rust)
             Button("Sign out", role: .destructive) { dialog = .signout }
           } footer: {
             Text(home.device.label + "   ·   Bellmark 1.0")
@@ -114,7 +121,7 @@ struct SettingsScreen: View {
       }
       Toggle(
         isOn: Binding(
-          get: { device.enabled },
+          get: { device.enabled || store.registering },
           set: { on in
             Task { if on { await store.enable() } else { await store.disable() } }
           })
@@ -127,8 +134,11 @@ struct SettingsScreen: View {
         } else {
           Label("Push notifications", systemImage: "bell.badge")
         }
-      }.disabled(store.registering || (!device.enabled && (!device.available || store.denied)))
-        .accessibilityIdentifier("push")
+      }.disabled(
+        store.working || store.registering
+          || (!device.enabled && (!device.available || store.denied))
+      )
+      .accessibilityIdentifier("push")
       if device.enabled {
         Toggle(
           "Show note previews",
@@ -190,7 +200,7 @@ struct SettingsScreen: View {
       Text("Across Bellmark")
     } footer: {
       Text(
-        "Turning off follow-ups also stops persistent nudges. Call delay applies only if you’ve opted in to calls."
+        "Follow-ups control persistent nudges. Calls require opt-in. These settings only apply to synced reminders."
       )
     }
   }

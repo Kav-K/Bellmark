@@ -61,6 +61,7 @@ public final class MainActivity extends ComponentActivity implements State.Obser
   protected void onCreate(Bundle saved) {
     super.onCreate(saved);
     if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
+    else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
     Messages.channel(this);
     ui = new Ui(this);
     root = ui.column();

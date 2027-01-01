@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 @testable import Bellmark
@@ -31,6 +32,38 @@ final class BellmarkTests: XCTestCase {
       let url = try XCTUnwrap(URL(string: link))
       XCTAssertThrowsError(try flow.request(url))
     }
+  }
+  func testRevocationRequiresServiceConfirmation() {
+    let valid = Data(#"{"error":"Sign in again","code":"device_invalid"}"#.utf8)
+    XCTAssertEqual(API.failure(status: 401, data: valid).status, 401)
+    for reply in [
+      "", "<html>Sign in</html>", #"{"error":"No header"}"#, #"{"code":"device_invalid"}"#,
+    ] {
+      XCTAssertEqual(API.failure(status: 401, data: Data(reply.utf8)).status, 503)
+    }
+    XCTAssertEqual(API.failure(status: 403, data: valid).status, 403)
+  }
+  @MainActor func testSnapshotCoverRestoresUnderlyingViews() {
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let note = UILabel()
+    window.addSubview(note)
+    PrivacyScreen.cover(window)
+    PrivacyScreen.cover(window)
+    XCTAssertTrue(window.subviews.last is PrivacyScreen)
+    XCTAssertEqual(window.subviews.filter { $0 is PrivacyScreen }.count, 1)
+    XCTAssertEqual(window.subviews.last?.frame, window.bounds)
+    PrivacyScreen.uncover(window)
+    XCTAssertTrue(window.subviews.last === note)
+  }
+  func testOverloadedServiceOnlyRetriesAReadWithoutProviderInstructions() {
+    for method in ["exchange", "signout", "preferences", "test", "action", "alerts"] {
+      XCTAssertFalse(API.canRetry(method, status: 503, retryAfter: nil))
+    }
+    XCTAssertTrue(API.canRetry("sync", status: 429, retryAfter: nil))
+    XCTAssertFalse(API.canRetry("sync", status: 503, retryAfter: "60"))
+    XCTAssertFalse(API.canRetry("sync", status: 401, retryAfter: nil))
   }
   func testNoCookieStorage() {
     XCTAssertNil(API.session.configuration.httpCookieStorage)

@@ -3,6 +3,7 @@
 // Only the server holds the FCM signing key. The Android app contains the
 // ordinary client configuration and registers its own OS delivery address.
 const { createPrivateKey, sign } = require('node:crypto')
+const { retryAfter } = require('./retry')
 const tokenURL = 'https://oauth2.googleapis.com/token'
 const scope = 'https://www.googleapis.com/auth/firebase.messaging'
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
@@ -16,6 +17,7 @@ function firebase(config, key, request = fetch, clock = Date.now) {
   const endpoint = 'https://fcm.googleapis.com/v1/projects/' + project + '/messages:send'
   let bearer,
     expires = 0,
+    retryGrantAt = 0,
     refresh
   const post = (url, headers, body) =>
     request(url, {
@@ -39,7 +41,11 @@ function firebase(config, key, request = fetch, clock = Date.now) {
       { 'content-type': 'application/x-www-form-urlencoded' },
       new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
     )
-    if (!result.ok) throw Error('Push authorization failed')
+    if (!result.ok) {
+      retryGrantAt = retryAfter(result.headers?.get?.('retry-after'), clock(), 60000).retryAt
+      await result.body?.cancel?.()
+      throw Error('Push authorization failed')
+    }
     const data = await result.json()
     if (
       typeof data.access_token !== 'string' ||
@@ -54,20 +60,32 @@ function firebase(config, key, request = fetch, clock = Date.now) {
   }
   function access() {
     if (bearer && expires > clock()) return bearer
+    if (clock() < retryGrantAt) return null
     if (!refresh)
-      refresh = grant().finally(() => {
-        refresh = null
-      })
+      refresh = grant()
+        .catch(() => {
+          retryGrantAt = Math.max(retryGrantAt, clock() + 60000)
+          return null
+        })
+        .finally(() => {
+          refresh = null
+        })
     return refresh
   }
-  return async function send({ token, body, tag, seconds, test = false, valid = () => true }) {
-    let auth
-    try {
-      auth = await access()
-    } catch {
-      return 'unavailable'
-    }
+  return async function send({
+    token,
+    body,
+    tag,
+    seconds,
+    test = false,
+    valid = () => true,
+    remaining = () => seconds,
+  }) {
+    const auth = await access()
+    if (!auth) return { retryAt: retryGrantAt }
     if (!valid()) return 'off'
+    const lifetime = remaining()
+    if (lifetime < 1) return 'missed'
     // A validation request never has a device target. Normal sends cannot
     // accept topics, arbitrary URLs or additional fields from a client.
     const message = {
@@ -75,7 +93,7 @@ function firebase(config, key, request = fetch, clock = Date.now) {
       notification: { title: 'Bellmark', body },
       android: {
         priority: 'high',
-        ttl: seconds + 's',
+        ttl: lifetime + 's',
         restricted_package_name: 'com.kaveenk.bellmark',
         notification: { tag, channel_id: 'reminders', visibility: 'PRIVATE', default_sound: true },
       },
@@ -93,8 +111,16 @@ function firebase(config, key, request = fetch, clock = Date.now) {
         (x) => x['@type'] === 'type.googleapis.com/google.firebase.fcm.v1.FcmError',
       )?.errorCode
       if (response.status === 404 && code === 'UNREGISTERED') return 'gone'
-      if (response.status === 401 && bearer === auth) expires = 0
-      if (response.status === 429 || response.status >= 500) return 'retry'
+      if (response.status === 401 && !code) {
+        if (bearer === auth) expires = 0
+        return 'retry'
+      }
+      if (response.status === 429 || response.status >= 500)
+        return retryAfter(
+          response.headers?.get?.('retry-after'),
+          clock(),
+          response.status === 429 ? 60000 : 0,
+        )
       return 'failed'
     } catch {
       return 'uncertain'

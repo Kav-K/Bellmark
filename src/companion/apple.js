@@ -4,6 +4,8 @@
 // environment. Each POST has a deadline and is never replayed after timeout.
 const http2 = require('node:http2')
 const { X509Certificate, createPrivateKey } = require('node:crypto')
+const { retryAfter } = require('./retry')
+const { MIN } = require('../shared/constants')
 const topic = 'com.kaveenk.bellmark'
 const origins = {
   sandbox: 'https://api.sandbox.push.apple.com',
@@ -13,13 +15,17 @@ const origins = {
 function apple(cert, key) {
   const leaf = new X509Certificate(cert)
   if (
+    Date.now() < leaf.validFromDate.getTime() ||
+    Date.now() >= leaf.validToDate.getTime() ||
     !leaf.subject.split('\n').includes('UID=' + topic) ||
     !leaf.checkPrivateKey(createPrivateKey(key))
   )
     throw Error('Wrong APNs identity')
-  return transport((origin) =>
+  const send = transport((origin) =>
     http2.connect(origin, { cert, key, minVersion: 'TLSv1.2', rejectUnauthorized: true }),
   )
+  send.expires = leaf.validToDate.getTime()
+  return send
 }
 function transport(connect, clock = Date.now) {
   const pool = new Map()
@@ -43,7 +49,15 @@ function transport(connect, clock = Date.now) {
     pool.set(origin, client)
     return client
   }
-  function send({ token, environment, tag, seconds, body, valid = () => true }) {
+  function send({
+    token,
+    environment,
+    tag,
+    seconds,
+    body,
+    valid = () => true,
+    remaining = () => seconds,
+  }) {
     if (!Object.hasOwn(origins, environment) || !/^(?:[a-f0-9]{2}){16,128}$/.test(token))
       return 'failed'
     const data = Buffer.from(
@@ -58,6 +72,7 @@ function transport(connect, clock = Date.now) {
         client,
         settled = false,
         status,
+        retryHeader,
         result = ''
       const finish = (state) => {
         if (settled) return
@@ -74,13 +89,15 @@ function transport(connect, clock = Date.now) {
         if (settled) return
         try {
           if (!valid()) return finish('off')
+          const lifetime = remaining()
+          if (lifetime < 1) return finish('missed')
           stream = client.request({
             ':method': 'POST',
             ':path': '/3/device/' + token,
             'apns-topic': topic,
             'apns-push-type': 'alert',
             'apns-priority': '10',
-            'apns-expiration': String(Math.floor(clock() / 1000) + seconds),
+            'apns-expiration': String(Math.floor(clock() / 1000) + lifetime),
             'apns-collapse-id': tag,
             'content-type': 'application/json',
             'content-length': String(data.length),
@@ -88,6 +105,7 @@ function transport(connect, clock = Date.now) {
           })
           stream.on('response', (h) => {
             status = h[':status']
+            retryHeader = h['retry-after']
           })
           stream.on('data', (b) => {
             if (result.length < 1024) result += b.toString()
@@ -101,7 +119,10 @@ function transport(connect, clock = Date.now) {
               reason = JSON.parse(result).reason
             } catch {}
             if (status === 410 && reason === 'Unregistered') return finish('gone')
-            if (status === 429 || status >= 500) return finish('retry')
+            if (status === 429) return finish(retryAfter(retryHeader, clock()))
+            // APNs asks providers to wait at least 15 minutes after 5xx.
+            // An alert whose delivery window closes first must expire.
+            if (status >= 500) return finish(retryAfter(retryHeader, clock(), 15 * MIN))
             finish(status ? 'failed' : 'uncertain')
           })
           stream.end(data)

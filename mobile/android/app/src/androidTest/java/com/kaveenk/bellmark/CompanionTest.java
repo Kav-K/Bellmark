@@ -83,6 +83,14 @@ public final class CompanionTest {
   }
 
   @Test
+  public void revokedSessionRequiresExplicitStatus() throws Exception {
+    assertEquals(503, Service.statusForSession(401, null));
+    assertEquals(503, Service.statusForSession(401, Service.object("error", "Header missing")));
+    assertEquals(401, Service.statusForSession(401, Service.object("code", "device_invalid")));
+    assertEquals(403, Service.statusForSession(403, Service.object("code", "device_invalid")));
+  }
+
+  @Test
   public void keystoreRoundTrip() throws Exception {
     Session session = new Session(target);
     String token = Service.random(32);

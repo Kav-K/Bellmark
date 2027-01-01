@@ -130,7 +130,17 @@ function deviceAccess(p, key) {
   }
   function update(device, body, providers) {
     dict(body, ['revision', 'enabled', 'token', 'environment', 'previews'])
-    check(body.revision === device.revision, current, 409)
+    const live = byID(device.id)
+    check(
+      live &&
+        live.uid === device.uid &&
+        live.expires > p.clock() &&
+        same(live.access, p.access.sessionVersion(live.uid)),
+      refresh,
+      401,
+    )
+    check(body.revision === device.revision && live.revision === device.revision, current, 409)
+    device = live
     const { enabled, previews = false, environment, token } = body
     check(typeof enabled === 'boolean' && typeof previews === 'boolean')
     if (!enabled) {
@@ -167,7 +177,7 @@ function deviceAccess(p, key) {
       p.run('DELETE FROM devices WHERE id=?', existing.id)
     }
     p.run(
-      'UPDATE devices SET endpoint=?,address=?,environment=?,enabledAt=?,previews=?,revision=revision+1 WHERE id=?',
+      'UPDATE devices SET endpoint=?,address=?,environment=?,enabledAt=COALESCE(enabledAt,?),previews=?,revision=revision+1 WHERE id=?',
       endpoint,
       v.seal('device/' + device.id, token),
       environment,
@@ -177,10 +187,9 @@ function deviceAccess(p, key) {
     )
     if (device.enabledAt !== null)
       p.run(
-        "UPDATE push_jobs SET revision=revision+1 WHERE device=? AND revision=? AND state='waiting' AND at>?",
+        "UPDATE push_jobs SET revision=revision+1 WHERE device=? AND revision=? AND state='waiting'",
         device.id,
         device.revision,
-        p.clock(),
       )
     return byID(device.id)
   }

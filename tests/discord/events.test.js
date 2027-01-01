@@ -126,7 +126,10 @@ test('signed revocation removes only that account, sessions and queues and durab
   let remaining = 1
   const worker = scheduler(
     p,
-    { clean: async () => {} },
+    {
+      status: () => ({ connected: false }),
+      clean: async () => assert.fail('offline cleanup must not depend on Discord REST'),
+    },
     {
       remove: async (key) => {
         assert.equal(key, ref)

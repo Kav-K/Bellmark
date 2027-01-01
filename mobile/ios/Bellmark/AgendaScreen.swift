@@ -2,152 +2,140 @@ import SwiftUI
 
 struct AgendaScreen: View {
   @EnvironmentObject var store: Store
-  @Binding var settings: Bool
+  @Binding var route: BellmarkSheet?
   @State private var all = false
   @State private var opening = 0
-  private enum Sheet: Identifiable {
-    case detail(Reminder)
-    case compose
-    var id: String {
-      switch self {
-      case .detail(let row): return row.id
-      case .compose: return "new"
-      }
-    }
-  }
-  @State private var route: Sheet?
   @Environment(\.scenePhase) var phase
   var body: some View {
     if let home = store.home {
-      TimelineView(.periodic(from: .now, by: 15)) { timeline in
-        let agenda = Agenda(home.preferences, store.now)
-        let groups = agenda.groups(home.items, all: all)
-        ScrollView {
-          VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 9) {
-              BellMark().frame(width: 34, height: 34)
-                .background(Brand.green, in: RoundedRectangle(cornerRadius: 11))
-              Text("Bellmark").font(.headline)
-              Spacer()
-              if store.working { ProgressView().controlSize(.small) }
-              Button {
-                settings = true
-              } label: {
-                Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 44, height: 44)
-                  .background(Brand.shade, in: Circle()).overlay(
-                    Circle().stroke(Brand.line, lineWidth: 0.8))
-              }.accessibilityLabel("Settings").accessibilityIdentifier("settings")
-            }
-            VStack(alignment: .leading, spacing: 6) {
-              Text(agenda.label(agenda.now)).font(.subheadline).foregroundStyle(Brand.secondary)
-              Text(all ? "All reminders" : "Today")
-                .font(.system(.largeTitle, design: .serif, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-            }
-            HStack(spacing: 10) {
-              ForEach([false, true], id: \.self) { mode in
+      // The primary action stays outside both the scroll gesture and the
+      // periodic redraw. Its entire visible area remains tappable.
+      VStack(spacing: 0) {
+        TimelineView(.periodic(from: .now, by: 15)) { timeline in
+          let agenda = Agenda(home.preferences, store.now)
+          let groups = agenda.groups(home.items, all: all)
+          ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+              HStack(spacing: 9) {
+                BellMark().frame(width: 34, height: 34)
+                  .background(Brand.green, in: RoundedRectangle(cornerRadius: 11))
+                Text("Bellmark").font(.headline)
+                Spacer()
+                if store.working { ProgressView().controlSize(.small) }
                 Button {
-                  withAnimation(.easeInOut(duration: 0.14)) { all = mode }
+                  route = .settings
                 } label: {
-                  Text(mode ? "All \(home.items.count)" : "Today").font(
-                    .subheadline.weight(.semibold)
+                  Image(systemName: "slider.horizontal.3").font(.title3).frame(
+                    width: 44, height: 44
                   )
-                  .padding(.horizontal, 19).frame(minHeight: 42)
-                  .foregroundStyle(all == mode ? Color.white : Brand.secondary)
-                  .background(all == mode ? Brand.green : Brand.mint, in: Capsule())
-                }.accessibilityAddTraits(all == mode ? .isSelected : [])
+                  .background(Brand.shade, in: Circle()).overlay(
+                    Circle().stroke(Brand.line, lineWidth: 0.8)
+                  )
+                  .foregroundStyle(Brand.leaf).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Settings").accessibilityIdentifier(
+                  "settings")
               }
-            }
-            if home.preferences.zone == nil {
-              suggestion(
-                "Set your time zone", "Choose which clock your reminders follow.", "globe",
-                action: { settings = true })
-            } else if !home.preferences.enabled {
-              suggestion(
-                "Delivery is paused", "Resume in Settings to receive reminders.", "pause.circle",
-                action: { settings = true })
-            } else if !home.device.enabled && home.device.available {
-              suggestion(
-                "Get a heads-up", "Enable private alerts on this iPhone.", "bell",
-                action: { settings = true })
-            }
-            if groups.isEmpty {
-              VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: "checkmark.sun").font(.title).foregroundStyle(Brand.leaf)
-                Text(all ? "A fresh start" : "You’re all caught up")
-                  .font(.system(.title2, design: .serif, weight: .medium))
-                if let next = home.items.first {
+              VStack(alignment: .leading, spacing: 6) {
+                Text(agenda.label(agenda.now)).font(.subheadline).foregroundStyle(Brand.secondary)
+                Text(all ? "All reminders" : "Today")
+                  .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                  .accessibilityAddTraits(.isHeader)
+              }
+              HStack(spacing: 10) {
+                ForEach([false, true], id: \.self) { mode in
                   Button {
-                    route = .detail(next)
+                    withAnimation(.easeInOut(duration: 0.14)) { all = mode }
                   } label: {
-                    VStack(alignment: .leading, spacing: 5) {
-                      Text("Next · " + agenda.label(next.due, clock: true)).font(.footnote)
-                      Text(next.note).multilineTextAlignment(.leading)
-                    }
-                  }
-                } else {
-                  Text("Add your first reminder here or use /remind in Discord.").font(.callout)
-                    .foregroundStyle(Brand.secondary)
-                }
-              }.card()
-            }
-            ForEach(groups, id: \.key) { group in
-              VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                  Text(group.key).font(.headline).accessibilityAddTraits(.isHeader)
-                  Text("\(group.rows.count)").font(.subheadline).foregroundStyle(Brand.secondary)
-                }.padding(.top, 2)
-                ForEach(group.rows) { item in
-                  ReminderCard(item: item, agenda: agenda) { route = .detail(item) }
+                    Text(mode ? "All \(home.items.count)" : "Today").font(
+                      .subheadline.weight(.semibold)
+                    )
+                    .padding(.horizontal, 19).frame(minHeight: 42)
+                    .foregroundStyle(all == mode ? Color.white : Brand.secondary)
+                    .background(all == mode ? Brand.green : Brand.mint, in: Capsule())
+                  }.accessibilityAddTraits(all == mode ? .isSelected : [])
                 }
               }
-            }
-            if let zone = home.preferences.zone {
-              Text("Times in " + zone.replacingOccurrences(of: "_", with: " ")).font(.caption)
-                .foregroundStyle(Brand.secondary)
-            }
-          }.foregroundStyle(Brand.ink).padding(.horizontal, 20).padding(.vertical, 10)
+              if home.preferences.zone == nil {
+                suggestion(
+                  "Set your time zone", "Choose which clock your reminders follow.", "globe",
+                  action: { route = .settings })
+              } else if !home.preferences.enabled {
+                suggestion(
+                  "Delivery is paused", "Resume in Settings to receive reminders.", "pause.circle",
+                  action: { route = .settings })
+              } else if !home.device.enabled && home.device.available {
+                suggestion(
+                  "Get a heads-up", "Enable private alerts on this iPhone.", "bell",
+                  action: { route = .settings })
+              }
+              if groups.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                  Image(systemName: "checkmark.sun").font(.title).foregroundStyle(Brand.leaf)
+                  Text(all ? "A fresh start" : "You’re all caught up")
+                    .font(.system(.title2, design: .serif, weight: .medium))
+                  if let next = home.items.first {
+                    Button {
+                      route = .detail(next)
+                    } label: {
+                      VStack(alignment: .leading, spacing: 5) {
+                        Text("Next · " + agenda.label(next.due, clock: true)).font(.footnote)
+                        Text(next.note).multilineTextAlignment(.leading)
+                      }
+                    }
+                  } else {
+                    Text("Add your first reminder here or use /remind in Discord.").font(.callout)
+                      .foregroundStyle(Brand.secondary)
+                  }
+                }.card()
+              }
+              ForEach(groups, id: \.key) { group in
+                VStack(alignment: .leading, spacing: 10) {
+                  HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(group.key).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("\(group.rows.count)").font(.subheadline).foregroundStyle(Brand.secondary)
+                  }.padding(.top, 2)
+                  ForEach(group.rows) { item in
+                    ReminderCard(item: item, agenda: agenda) { route = .detail(item) }
+                  }
+                }
+              }
+              if let zone = home.preferences.zone {
+                Text("Times in " + zone.replacingOccurrences(of: "_", with: " ")).font(.caption)
+                  .foregroundStyle(Brand.secondary)
+              }
+            }.foregroundStyle(Brand.ink).padding(.horizontal, 20).padding(.vertical, 10)
+          }
+          .id(opening)
+          .refreshable { await store.refresh() }
         }
-        .id(opening)
-        .refreshable { await store.refresh() }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-          VStack(spacing: 0) {
-            StatusBar()
-            Button {
-              if home.preferences.zone == nil { settings = true } else { route = .compose }
-            } label: {
-              Label(
-                home.preferences.zone == nil ? "Set time zone" : "New reminder",
-                systemImage: home.preferences.zone == nil ? "globe" : "plus"
-              )
-              .frame(maxWidth: .infinity, minHeight: 54)
-            }.buttonStyle(BellButton()).accessibilityIdentifier("new")
-              .padding(.horizontal, 20).padding(.vertical, 10)
-          }.background(Brand.paper)
-        }
+        VStack(spacing: 0) {
+          StatusBar()
+          Button {
+            if home.preferences.zone == nil { route = .settings } else { route = .compose }
+          } label: {
+            Label(
+              home.preferences.zone == nil ? "Set time zone" : "New reminder",
+              systemImage: home.preferences.zone == nil ? "globe" : "plus"
+            )
+            .frame(maxWidth: .infinity, minHeight: 54)
+          }.buttonStyle(BellButton()).accessibilityIdentifier("new")
+            .padding(.horizontal, 20).padding(.vertical, 10)
+        }.background(Brand.paper)
       }
       .onReceive(NotificationCenter.default.publisher(for: .bellmarkOpenToday)) { _ in
         // Leave an unfinished draft open. Its destination underneath is Today.
         if case .detail = route { route = nil }
-        settings = false
+        if case .settings = route { route = nil }
         all = false
         opening += 1
         Task { await store.refresh(register: false) }
-      }
-      .sheet(item: $route) { target in
-        switch target {
-        case .compose: Composer()
-        case .detail(let item):
-          Details(item: item).presentationDetents([.medium, .large]).presentationDragIndicator(
-            .visible)
-        }
       }
       .task(id: phase) {
         guard phase == .active else { return }
         while !Task.isCancelled {
           try? await Task.sleep(for: .seconds(60))
           guard !Task.isCancelled else { return }
-          if !settings && route == nil && !store.working && store.warning == nil {
+          if route == nil && !store.working && store.warning == nil {
             await store.refresh(register: false)
           }
         }

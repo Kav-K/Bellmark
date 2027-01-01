@@ -123,23 +123,28 @@ function createAccounts({ chat, sql, v: storage, clock, access }) {
             : 'INSERT INTO manual_time_help VALUES(?)',
           uid,
         )
-      if (!follow || !enabled)
+      // Fence both ends of a pause. A quick off/on or a provider outage
+      // cannot revive a previously leased job or its delayed phone call.
+      // Leave occurrences that have not yet come due intact.
+      const paused = !enabled || !row.enabled
+      if (paused || !follow)
         run(
-          "UPDATE push_jobs SET state='off' WHERE state='waiting' AND (followup=1 OR (?=0 AND at<=?)) AND device IN (SELECT id FROM devices WHERE uid=?)",
-          +enabled,
+          "UPDATE push_jobs SET state='off' WHERE state IN ('waiting','working') AND (followup=1 OR (?=1 AND at<=?)) AND device IN (SELECT id FROM devices WHERE uid=?)",
+          +paused,
           clock(),
           uid,
         )
-      if (!follow || !enabled)
+      if (!follow)
         run(
-          "UPDATE queue SET state='off' WHERE kind='nudge' AND state='waiting' AND rid IN(SELECT id FROM reminders WHERE uid=?)",
+          "UPDATE queue SET state='off', lease=NULL WHERE kind IN ('nudge','again1','again2') AND state IN ('waiting','working') AND rid IN(SELECT id FROM reminders WHERE uid=? AND due<=?)",
           uid,
-        )
-      if (!enabled)
-        run(
-          "UPDATE queue SET state='paused' WHERE state='waiting' AND at<=? AND rid IN(SELECT id FROM reminders WHERE uid=?)",
           clock(),
+        )
+      if (paused)
+        run(
+          "UPDATE queue SET state='paused', lease=NULL WHERE state IN ('waiting','working') AND rid IN(SELECT id FROM reminders WHERE uid=? AND due<=?)",
           uid,
+          clock(),
         )
       return member(uid)
     })

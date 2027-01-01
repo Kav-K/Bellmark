@@ -40,7 +40,7 @@ enum SecureValue {
     let status = SecItemCopyMatching(search as CFDictionary, &result)
     if status == errSecItemNotFound { return nil }
     guard status == errSecSuccess, let bytes = result as? Data,
-      let token = String(data: bytes, encoding: .utf8)
+      let token = String(data: bytes, encoding: .utf8), token.utf8.count == 43
     else { throw ServiceError("Unlock your iPhone to use Bellmark.") }
     return token
   }
@@ -78,6 +78,7 @@ struct Proof {
       let items = parts?.queryItems, items.count == 2,
       items.first(where: { $0.name == "state" })?.value == state,
       let code = items.first(where: { $0.name == "code" })?.value,
+      code.utf8.count == 43,
       code.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil
     else { throw ServiceError("Sign-in expired. Start again.") }
     return ["code": code, "verifier": verifier]
@@ -139,13 +140,31 @@ enum API {
     config.timeoutIntervalForResource = 22
     return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
   }()
-  struct ErrorMessage: Decodable { let error: String }
+  struct ErrorMessage: Decodable {
+    let error: String
+    let code: String?
+  }
+  // Only the service can confirm that a presented device credential is no
+  // longer valid. An edge error must not erase a working Keychain entry.
+  static func failure(status: Int, data: Data) -> ServiceError {
+    let message = try? decode(ErrorMessage.self, data)
+    if status == 401 && message?.code != "device_invalid" {
+      return ServiceError("Couldn’t confirm your sign-in. Please try again.", 503)
+    }
+    return ServiceError(message?.error ?? "Bellmark couldn’t connect. Please try again.", status)
+  }
   struct Grant: Decodable { let token: String }
   static func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .millisecondsSince1970
     return try decoder.decode(type, from: data)
   }
+  /// Only refreshes are repeatable. Never silently resubmit a change,
+  /// push test, sign-out or one-time sign-in after a lost reply.
+  static func canRetry(_ method: String, status: Int, retryAfter: String?) -> Bool {
+    method == "sync" && [429, 502, 503, 504].contains(status) && retryAfter == nil
+  }
+
   static func call(_ method: String, token: String? = nil, body: [String: Any] = [:]) async throws
     -> Data
   {
@@ -155,14 +174,19 @@ enum API {
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.setValue("1", forHTTPHeaderField: "X-Bellmark-App")
     if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
-    let (data, response) = try await session.data(for: request)
+    var (data, response) = try await session.data(for: request)
+    if let http = response as? HTTPURLResponse,
+      canRetry(
+        method, status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+    {
+      try await Task.sleep(for: .milliseconds(Int.random(in: 1350...3500)))
+      (data, response) = try await session.data(for: request)
+    }
     guard let http = response as? HTTPURLResponse, data.count < 2_000_000 else {
       throw ServiceError("Unexpected reply. Please refresh.")
     }
     guard http.statusCode == 200 else {
-      let message = try? decode(ErrorMessage.self, data)
-      throw ServiceError(
-        message?.error ?? "Bellmark couldn’t connect. Please try again.", http.statusCode)
+      throw failure(status: http.statusCode, data: data)
     }
     return data
   }

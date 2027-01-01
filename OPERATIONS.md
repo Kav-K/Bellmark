@@ -33,6 +33,37 @@ Only the main service reads push credentials. Issue an Apple push TLS certificat
 
 Each provider can be deployed independently. A missing provider disables enrollment on that platform. Track certificate expirations, push configuration errors and delivery outcomes. Check a generic test on a dedicated device before enabling previews. A provider receipt only confirms acceptance. Revoke the test device when finished.
 
+### Check concurrency and delivery
+
+The ordinary suite runs a small mixed set of mobile and browser accounts. Run `BELLMARK_QA_USERS=1000 node --test tests/web/concurrent.test.js` to exercise more accounts in bounded waves. This test opens a loopback port, uses an in-memory scheduler and replaces Discord and push providers with fixtures. It checks single-use grants, concurrent writes, isolation, suspension, revocation and database integrity. It never targets a public endpoint.
+
+Watch the owner dashboard for push queue age, provider configuration, delivery issues and Apple certificate expiry. A queue that has waited a minute warrants investigation. Review repeated refusals by channel. An uncertain receipt can mean an alert already appeared, so avoid manually replaying it. Test new credentials with a dedicated device and generic alerts. Use the certificate’s actual expiry date when planning renewal. Keep the previous valid credential through verification.
+
+A temporary Discord connection failure no longer requires a process restart. The Gateway client attempts recovery while other channels run. Monitor the connection and the number of waiting jobs separately. A new installation needs one successful application identity check to cache the public event verification key.
+
+### Forward the device session
+
+A successful Discord sign-in alone cannot verify the proxy. The exchange has no Authorization header. If a reverse proxy strips all credentials, the app can sign in once and then return to the welcome screen on its first sync or edit. Keep only well-formed Bellmark credentials on the exact companion actions below. Keep access logging, query logging and request dumps off.
+
+For nginx, put both maps in the HTTP context of a dedicated Bellmark configuration.
+
+```nginx
+# Forward only Bellmark device sessions on the exact native actions.
+# Browser routes, token exchange and the owner site never receive this header.
+map $http_authorization $bellmark_app_bearer {
+    default "";
+    "~^Bearer [A-Za-z0-9_-]{43}$" $http_authorization;
+}
+map "$request_method:$request_uri" $bellmark_app_auth {
+    default "";
+    "~^POST:/companion/v1/(?:sync|preferences|action|alerts|test|signout)$" $bellmark_app_bearer;
+}
+```
+
+In the Bellmark upstream location, set `proxy_set_header Authorization $bellmark_app_auth;` in place of any unconditional Authorization override. The server still checks the device credential, session version, expiry and account state. The proxy has no role in authenticating a user.
+
+After a change, use a dedicated phone to sign in through the public hostname, pull to refresh, switch on alerts and send a generic test. Background and reopen the app. Complete a fictional reminder and confirm the list stays signed in. Verify the exchange, owner, browser and unrelated paths never receive a bearer header. Avoid recording credentials or personal notes.
+
 ## Forking
 
 Use a new Discord application and your own hostnames, OAuth callback, system service users, fixed origins, signing workflow identity and scopes. The public app ID belongs to Bellmark. Do not reuse it for a fork. Keep user installation and only the commands scope for command access. The login flow adds identify and uses PKCE without an OAuth client secret. No privileged Gateway intents are required.

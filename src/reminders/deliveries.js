@@ -56,6 +56,13 @@ function deliveries({ sql, clock }) {
       clock(),
     ))
       record({ ...job, uid: r.uid }, job.state === 'working' ? 'uncertain' : 'missed')
+    for (const job of all(
+      "SELECT job,at,state,tries FROM push_jobs WHERE rid=? AND version=? AND at<=? AND state IN ('working','waiting')",
+      r.id,
+      r.version,
+      clock(),
+    ))
+      record({ ...job, uid: r.uid, kind: 'push' }, job.state === 'working' ? 'uncertain' : 'missed')
   }
   async function sync(phone) {
     const now = clock()

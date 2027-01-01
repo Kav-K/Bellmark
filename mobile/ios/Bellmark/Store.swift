@@ -18,6 +18,9 @@ import UserNotifications
   private var pendingPreview: (id: String, revision: Int, enabled: Bool)?
   private var registeredAddress: String?
   private var refreshRequested = false
+  private var awaitingUnlock = false
+  private var askingPermission = false
+  private var loading = false
   private var notice: Task<Void, Never>?
   private var registrationTimeout: Task<Void, Never>?
   private var clockOffset: TimeInterval = 0
@@ -55,6 +58,8 @@ import UserNotifications
   }
   private func reset() {
     connected = false
+    refreshRequested = false
+    awaitingUnlock = false
     home = nil
     pendingPreview = nil
     pendingAddress = nil
@@ -77,8 +82,12 @@ import UserNotifications
     }
   }
   func load() async {
-    guard starting else { return }
-    defer { starting = false }
+    guard starting || awaitingUnlock, !loading else { return }
+    loading = true
+    defer {
+      starting = false
+      loading = false
+    }
     #if DEBUG && targetEnvironment(simulator)
       if let preview {
         set(preview.currentState())
@@ -86,9 +95,18 @@ import UserNotifications
       }
     #endif
     do {
-      connected = try SecureValue.load() != nil
+      let credential = try SecureValue.load()
+      awaitingUnlock = false
+      warning = nil
+      connected = credential != nil
       if connected { await refresh() }
-    } catch { fail(error) }
+    } catch {
+      // The Keychain may be inaccessible during unlock. Stay on the
+      // reconnect screen, without offering to create a second session.
+      awaitingUnlock = true
+      connected = true
+      fail(error)
+    }
   }
   func signIn() async {
     guard !working, !connected else { return }
@@ -154,12 +172,15 @@ import UserNotifications
       if (error as? ServiceError)?.status == 409 && method != "sync" {
         // Keep the server's newer data and show the conflict. Never
         // replay a potentially destructive change on a new version.
-        if let token = try? SecureValue.load(),
-          let data = try? await API.call("sync", token: token),
-          let snapshot = try? API.decode(Dashboard.self, data)
-        {
-          set(snapshot)
-        }
+        do {
+          if let token = try SecureValue.load() {
+            let data = try await API.call("sync", token: token)
+            set(try API.decode(Dashboard.self, data))
+          }
+        } catch let revoked as ServiceError where revoked.status == 401 {
+          fail(revoked)
+          return false
+        } catch { /* Present the original conflict. */  }
       }
       fail(error)
       return false
@@ -167,6 +188,14 @@ import UserNotifications
   }
 
   func refresh(register: Bool = true) async {
+    if askingPermission {
+      refreshRequested = true
+      return
+    }
+    if awaitingUnlock {
+      await load()
+      return
+    }
     guard connected else { return }
     if working {
       refreshRequested = true
@@ -226,10 +255,25 @@ import UserNotifications
     }
   }
   func enable() async {
-    guard !working, !registering, let d = home?.device, d.available else { return }
+    guard !working, !registering, !askingPermission, let d = home?.device, !d.enabled, d.available
+    else { return }
+    // iOS can re-activate the scene before requestAuthorization resumes.
+    // Don't let a background sync consume the user's switch change.
+    askingPermission = true
+    registering = true
+    var waitingForToken = false
+    defer {
+      askingPermission = false
+      if !waitingForToken { registering = false }
+      if refreshRequested && !working {
+        refreshRequested = false
+        Task { await refresh() }
+      }
+    }
     do {
       let center = UNUserNotificationCenter.current()
       let granted = try await center.requestAuthorization(options: [.alert, .sound])
+      guard home?.device.id == d.id, home?.device.revision == d.revision else { return }
       denied = !granted
       if granted {
         #if DEBUG && targetEnvironment(simulator)
@@ -240,6 +284,7 @@ import UserNotifications
             return
           }
         #endif
+        waitingForToken = true
         startRegistration()
       }
     } catch { warning = "Couldn’t request notification access. Check iPhone Settings." }
@@ -261,7 +306,7 @@ import UserNotifications
     warning = "Apple couldn’t register this phone. Check your connection and try again."
   }
   func received(_ token: String) async {
-    guard registering || home?.device.enabled == true else { return }
+    guard !askingPermission, registering || home?.device.enabled == true else { return }
     registrationTimeout?.cancel()
     pendingAddress = token
     if !working { await sendAddress() }
@@ -280,7 +325,7 @@ import UserNotifications
     if await alerts(token, preview: previews, success: success) {
       registeredAddress = token
       if !previews && d.previews {
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        Notifications.removePushPreviews()
       }
     }
   }
@@ -308,7 +353,7 @@ import UserNotifications
       return
     }
     if await alerts(token, preview: enabled, success: "Previews updated"), !enabled {
-      UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+      Notifications.removePushPreviews()
     }
   }
   func disable() async {

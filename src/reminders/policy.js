@@ -101,6 +101,11 @@ function createPolicy({ sql, v: storage, clock }) {
         now - DAY,
       ).peak,
       overdue: one("SELECT count(*) n FROM queue WHERE state='waiting' AND ready<?", now - MIN).n,
+      pushQueue: one(
+        "SELECT count(*) waiting,coalesce(max(0,(?-min(at))/1000),0) oldestSeconds FROM push_jobs WHERE state='waiting' AND at<=?",
+        now,
+        now,
+      ),
       callQueue: one(
         "SELECT count(*) waiting,coalesce(max(0,(?-min(at))/1000),0) oldestSeconds FROM queue WHERE kind='call' AND state='waiting' AND at<=?",
         now,

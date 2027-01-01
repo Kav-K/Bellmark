@@ -163,29 +163,33 @@ final class State {
                 });
           } catch (Exception e) {
             Board newer = null;
+            Exception failure = e;
             if (e instanceof Service.Failure f
                 && f.status == 409
                 && !route.equals("sync")
                 && !route.equals("exchange")) {
               try {
                 newer = new Board(send("sync", object()));
-              } catch (Exception ignored) {
+              } catch (Exception problem) {
+                if (problem instanceof Service.Failure revoked && revoked.status == 401)
+                  failure = problem;
               }
             }
             Board update = newer;
+            Exception reason = failure;
             main.post(
                 () -> {
                   working = false;
                   anotherRefresh = false;
                   permissionRevision = -1;
                   if (update != null) board = update;
-                  if (e instanceof Service.Failure f
+                  if (reason instanceof Service.Failure f
                       && f.status == 401
                       && !route.equals("exchange")) reset();
                   if (route.equals("alerts")) address = null;
                   message(
-                      e instanceof Service.Failure
-                          ? e.getMessage()
+                      reason instanceof Service.Failure
+                          ? reason.getMessage()
                           : "Couldn’t reach Bellmark. Refresh before retrying a change.",
                       true);
                 });

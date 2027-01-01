@@ -22,6 +22,8 @@ function capacity({
   phone,
   callQueue,
   textQueue,
+  pushQueue,
+  push,
   assistant,
   maxTimeRequests = 0,
 }) {
@@ -181,6 +183,29 @@ function capacity({
             : window / 60000 + ' min limit'),
         key,
       )
+  }
+  if (push) {
+    if (!push.ios)
+      flag('critical', 'Apple push is unavailable. Check the APNs certificate.', 'apns')
+    else if (Number.isFinite(push.appleDays) && push.appleDays <= 30)
+      flag(
+        push.appleDays <= 7 ? 'critical' : 'warn',
+        'Renew the Apple push certificate within ' + push.appleDays + ' days.',
+        'apns',
+      )
+    if (!push.android)
+      flag('critical', 'Android push is unavailable. Check Firebase delivery settings.', 'fcm')
+  }
+  if (pushQueue?.waiting && pushQueue.oldestSeconds >= 60) {
+    flag(
+      pushQueue.oldestSeconds >= 180 ? 'critical' : 'warn',
+      'Mobile push · ' +
+        pushQueue.waiting +
+        ' still waiting · oldest wait ' +
+        Math.floor(pushQueue.oldestSeconds / 60) +
+        ' min',
+      'pushQueue',
+    )
   }
   if (delivery?.unreviewed)
     flag(

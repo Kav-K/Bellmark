@@ -38,6 +38,7 @@ function admin(planner, discord, phoneClient) {
     const state = {
       ...planner.summary(),
       delivery: planner.delivery.summary(),
+      push: planner.mobilePush?.health?.(),
       gateway: discord.status(),
       phone,
       assistant,

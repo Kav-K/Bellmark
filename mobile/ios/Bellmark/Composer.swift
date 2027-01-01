@@ -24,6 +24,8 @@ struct Composer: View {
               3...7
             )
             .focused($typing).accessibilityIdentifier("new-note")
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { typing = true })
           } footer: {
             if note.count > 200 {
               Text("\(note.unicodeScalars.count) of 240").foregroundStyle(
@@ -83,6 +85,7 @@ struct Composer: View {
         .safeAreaInset(edge: .bottom) { if store.warning != nil { StatusBar() } }
         .onAppear {
           if once == nil {
+            typing = true
             once = try? SecureValue.random(16)
             due = store.now.addingTimeInterval(3600)
             if once == nil { store.warning = "Couldn’t start securely. Reopen this form." }

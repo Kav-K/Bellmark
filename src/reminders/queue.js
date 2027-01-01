@@ -24,6 +24,7 @@ function createQueue({ delivery, sql, clock, policy, member, inc, hit, read, pro
     kind === 'dm' ? DAY : kind === 'nudge' || kind.startsWith('again') ? 4 * MIN : PHONE_FRESH
   function claimJob(canSendDM = true, lane = 'all') {
     check(['all', 'dm', 'call', 'sms'].includes(lane))
+    if (lane === 'dm' && !canSendDM) return null
     const now = clock()
     return tx(() => {
       for (const job of all(
@@ -48,6 +49,23 @@ function createQueue({ delivery, sql, clock, policy, member, inc, hit, read, pro
           lane,
         )
       }
+      // Keep the worker queries in index order. Prepare a fixed plan per
+      // channel instead of sorting all future notifications for each lease.
+      const selection =
+        lane === 'dm'
+          ? {
+              filter: "AND q.kind IN ('dm','again1','again2','nudge')",
+              order: "q.ready,(q.kind='dm') DESC,(q.kind='nudge'),q.rowid",
+              args: [],
+            }
+          : lane === 'all'
+            ? {
+                filter: "AND (? OR q.kind IN ('sms','call'))",
+                order:
+                  "CASE WHEN q.kind IN ('call','sms') THEN q.at ELSE q.ready END,(q.kind='dm') DESC,(q.kind='nudge'),q.rowid",
+                args: [+canSendDM],
+              }
+            : { filter: 'AND q.kind=?', order: 'q.at,q.rowid', args: [lane] }
       const jobs = all(
         `SELECT q.*,r.uid,r.next,w.joined,r.due AS occurrence,a.changed AS accessChanged FROM queue q
          JOIN reminders r ON r.id=q.rid AND r.version=q.version
@@ -56,18 +74,13 @@ function createQueue({ delivery, sql, clock, policy, member, inc, hit, read, pro
          WHERE q.state='waiting' AND q.at<=? AND (r.next IS NULL OR r.next>?)
            AND (q.ready<=? OR q.kind='call')
            AND NOT EXISTS(SELECT 1 FROM recipient_wait d WHERE d.job=q.job AND d.until>?)
-           AND (?='all' OR q.kind=? OR (?='dm' AND q.kind IN ('again1','again2','nudge')))
-           AND (? OR q.kind IN ('sms','call'))
-         ORDER BY CASE WHEN q.kind IN ('call','sms') THEN q.at ELSE q.ready END,
-           (q.kind='dm') DESC,(q.kind='nudge'),q.rowid LIMIT 40`,
+           ${selection.filter}
+         ORDER BY ${selection.order} LIMIT 40`,
         now,
         now,
         now,
         now,
-        lane,
-        lane,
-        lane,
-        +canSendDM,
+        ...selection.args,
       )
       let held = false
       for (const job of jobs) {
@@ -139,13 +152,14 @@ function createQueue({ delivery, sql, clock, policy, member, inc, hit, read, pro
       `SELECT reminders.next FROM queue
       JOIN reminders ON reminders.id=queue.rid AND reminders.version=queue.version
       WHERE queue.job=? AND queue.state='working' AND queue.tries=?
-        AND queue.rid=? AND queue.version=? AND queue.kind=? AND reminders.uid=?`,
+        AND queue.rid=? AND queue.version=? AND queue.kind=? AND reminders.uid=? AND queue.lease>?`,
       job.job,
       job.tries,
       job.rid,
       job.version,
       job.kind,
       job.uid,
+      clock(),
     )
     if (!lease || (lease.next && lease.next <= clock())) return false
     const preferences = member(job.uid)

@@ -4,6 +4,7 @@ enum Address {
   static let site = URL(string: "https://remind.kaveenk.com")!
   static let callback = "com.kaveenk.bellmark"
   static let settings = URL(string: "https://remind.kaveenk.com/app#settings")!
+  static let account = URL(string: "https://remind.kaveenk.com/app#settings/account")!
   static let privacy = site.appending(path: "privacy")
   static let terms = site.appending(path: "terms")
 }

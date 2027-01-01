@@ -31,6 +31,7 @@ struct BellButton: ButtonStyle {
     configuration.label.font(.body.weight(.semibold))
       .foregroundStyle(primary ? Color.white : Brand.ink)
       .padding(.horizontal, 16).frame(minHeight: 48)
+      .contentShape(Rectangle())
       .background(primary ? Brand.green : Brand.mint, in: RoundedRectangle(cornerRadius: 16))
       .opacity(enabled ? (configuration.isPressed ? 0.72 : 1) : 0.5)
   }

@@ -1,6 +1,12 @@
 -- Scheduler state. Identity, drafts and reminder bodies are sealed before insertion.
 -- Existing databases keep their data. Use an explicit migration for future changes.
 
+-- Last verified public Discord event key, sealed with the existing storage key.
+CREATE TABLE IF NOT EXISTS gateway_identity (
+  app TEXT PRIMARY KEY,
+  verification TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS members (
   uid TEXT PRIMARY KEY,
   identity TEXT NOT NULL,
@@ -118,6 +124,10 @@ CREATE TABLE IF NOT EXISTS queue (
 );
 
 CREATE INDEX IF NOT EXISTS due_queue ON queue(state,ready);
+-- Scan the live head of a lane, without sorting the entire waiting cohort on every send.
+CREATE INDEX IF NOT EXISTS due_discord ON queue(ready,(kind='dm') DESC,(kind='nudge'))
+ WHERE state='waiting' AND kind IN ('dm','again1','again2','nudge');
+CREATE INDEX IF NOT EXISTS due_carrier ON queue(kind,at) WHERE state='waiting';
 
 -- System-browser login produces a one-use code tied to the requesting
 -- app's PKCE verifier. Neither the verifier nor a Discord token is stored.
@@ -171,6 +181,7 @@ CREATE TABLE IF NOT EXISTS push_jobs (
  UNIQUE(device,source)
 );
 CREATE INDEX IF NOT EXISTS push_due ON push_jobs(state,ready);
+CREATE INDEX IF NOT EXISTS push_in_flight ON push_jobs(device) WHERE state='working';
 CREATE INDEX IF NOT EXISTS push_by_date ON push_jobs(at);
 CREATE INDEX IF NOT EXISTS push_by_item ON push_jobs(rid);
 CREATE INDEX IF NOT EXISTS push_sources ON queue(at) WHERE kind='dm';

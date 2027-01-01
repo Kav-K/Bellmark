@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+import javax.crypto.AEADBadTagException;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -68,7 +69,15 @@ final class Session {
     Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
     cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, data, 0, 12));
     cipher.updateAAD(ALIAS.getBytes(StandardCharsets.US_ASCII));
-    return new String(cipher.doFinal(data, 12, data.length - 12), StandardCharsets.US_ASCII);
+    try {
+      String credential =
+          new String(cipher.doFinal(data, 12, data.length - 12), StandardCharsets.US_ASCII);
+      if (!credential.matches("[a-zA-Z0-9_-]{43}"))
+        throw new Service.Failure("Link this phone again.", 401);
+      return credential;
+    } catch (AEADBadTagException invalid) {
+      throw new Service.Failure("Link this phone again.", 401);
+    }
   }
 
   synchronized void forget() {

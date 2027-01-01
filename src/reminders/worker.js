@@ -98,7 +98,7 @@ function scheduler(planner, discord, phone) {
       } catch {
         planner.inc('delivery_receipt_error')
       }
-      await discord.clean()
+      if (discord.status().connected) await discord.clean()
       if (!stopping) await mornings(planner, discord)
     } finally {
       sweeping = false

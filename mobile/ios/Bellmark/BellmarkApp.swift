@@ -1,11 +1,24 @@
 import SwiftUI
 
+enum BellmarkSheet: Identifiable {
+  case phone, settings, compose
+  case detail(Reminder)
+  var id: String {
+    switch self {
+    case .phone: return "phone"
+    case .settings: return "settings"
+    case .compose: return "new"
+    case .detail(let row): return "row-" + row.id
+    }
+  }
+}
+
 @main
 struct BellmarkApp: App {
   @UIApplicationDelegateAdaptor(NotificationDelegate.self) private var delegate
   @StateObject private var store = Store()
   @Environment(\.scenePhase) private var phase
-  @State private var settings = false
+  @State private var route: BellmarkSheet?
   var body: some Scene {
     WindowGroup {
       ZStack {
@@ -13,8 +26,7 @@ struct BellmarkApp: App {
         if store.starting {
           ProgressView().tint(Brand.leaf)
         } else if store.home != nil {
-          AgendaScreen(settings: $settings)
-            .sheet(isPresented: $settings) { SettingsScreen() }
+          AgendaScreen(route: $route)
             .privacySensitive()
         } else if store.connected {
           VStack(spacing: 20) {
@@ -26,18 +38,54 @@ struct BellmarkApp: App {
               .disabled(store.working)
           }.padding(28)
         } else {
-          Welcome(working: store.working, message: store.warning) { Task { await store.signIn() } }
+          Welcome(working: store.working, message: store.warning, onPhone: { route = .phone }) {
+            Task { await store.signIn() }
+          }
         }
+      }
+      // Keep sheet presentation outside the periodic agenda redraw and sign-in transition.
+      .sheet(item: $route) { target in
+        Group {
+          switch target {
+          case .phone:
+            NavigationStack {
+              PhoneAgenda().toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                  Button("Close") { route = nil }
+                }
+              }
+            }
+          case .settings: SettingsScreen()
+          case .compose: Composer()
+          case .detail(let item):
+            Details(item: item).presentationDetents([.medium, .large]).presentationDragIndicator(
+              .visible)
+          }
+        }.tint(Brand.leaf).environmentObject(store).privacySensitive()
+      }
+      .onChange(of: delegate.pendingPhoneOpen, initial: true) { _, open in
+        guard open else { return }
+        delegate.pendingPhoneOpen = false
+        // Leave an in-progress editor intact.
+        if route == nil { route = .phone }
       }
       .environmentObject(store)
       .tint(Brand.leaf)
       .task { await store.load() }
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: UIApplication.protectedDataDidBecomeAvailableNotification)
+      ) { _ in
+        Task { await store.load() }
+      }
       .onChange(of: phase) { _, value in
         if value == .active && store.connected && !store.starting {
           Task { await store.refresh() }
         }
       }
-      .onChange(of: store.connected) { _, active in if !active { settings = false } }
+      .onChange(of: store.connected) { _, active in
+        if !active && route?.id != "phone" { route = nil }
+      }
       .onReceive(NotificationCenter.default.publisher(for: .bellmarkToken)) { event in
         if let token = event.object as? String { Task { await store.received(token) } }
       }

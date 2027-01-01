@@ -141,7 +141,25 @@ function companionApi(p, key, auth, rate) {
       const { device, token } = access.exchange(body)
       return json(res, 200, { ...state(device), token })
     }
-    let device = access.session(h.authorization)
+    // Distinguish a revoked session from a missing header or upstream login
+    // page. Only a presented device token can trigger this sign-out signal.
+    function resolveDevice() {
+      try {
+        return access.session(h.authorization)
+      } catch (error) {
+        if (
+          error instanceof Problem &&
+          error.status === 401 &&
+          /^Bearer [\w-]{43}$/.test(h.authorization)
+        ) {
+          json(res, 401, { error: error.message, code: 'device_invalid' })
+          return null
+        }
+        throw error
+      }
+    }
+    let device = resolveDevice()
+    if (!device) return
     const { uid } = device
     if (action === 'signout') {
       dict(body, [])
@@ -176,7 +194,9 @@ function companionApi(p, key, auth, rate) {
           429,
         )
         const status = await p.mobilePush.sample(device)
-        device = access.session(h.authorization)
+        device = resolveDevice()
+        if (!device) return
+        check(status !== 'busy', 'Other phones are testing. Try again in a moment.', 429)
         check(status === 'sent', 'The notification was not confirmed. Check Settings.', 503)
         break
       }

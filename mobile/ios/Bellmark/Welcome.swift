@@ -44,47 +44,59 @@ struct BellMark: View {
 struct Welcome: View {
   let working: Bool
   let message: String?
+  let onPhone: () -> Void
   let signIn: () -> Void
   var body: some View {
     ZStack {
       Brand.green.ignoresSafeArea()
-      GeometryReader { geometry in
-        ScrollView {
-          VStack(alignment: .leading, spacing: 24) {
-            HStack(spacing: 4) {
-              BellMark().frame(width: 48, height: 48)
-              Text("Bellmark").font(.title2.weight(.semibold))
-            }
-            Spacer(minLength: 36)
-            VStack(alignment: .leading, spacing: 10) {
-              Text("A little nudge,").foregroundStyle(.white)
-              Text("right on time.").foregroundStyle(Brand.gold)
-            }
-            .font(.system(size: 46, weight: .semibold, design: .serif)).minimumScaleFactor(0.72)
-            Text("See what’s due, snooze a reminder and get a quiet heads-up on your phone.")
-              .font(.title3).foregroundStyle(.white.opacity(0.86)).lineSpacing(3)
-            Spacer(minLength: 24)
-            if let message { Text(message).font(.callout).foregroundStyle(Brand.gold) }
-            Button(action: signIn) {
-              HStack {
-                if working { ProgressView().tint(Brand.green) }
-                Text(working ? "Connecting…" : "Continue with Discord").font(.headline)
-                if !working { Image(systemName: "arrow.right") }
-              }
-              .frame(maxWidth: .infinity, minHeight: 56)
-              .background(Brand.gold, in: RoundedRectangle(cornerRadius: 16))
-              .foregroundStyle(Brand.green)
-            }.buttonStyle(.plain).disabled(working)
-            Text("Use your Discord account. Bellmark won’t read your other chats.")
-              .font(.footnote).foregroundStyle(.white.opacity(0.8))
-            Link("Privacy policy", destination: URL(string: "https://remind.kaveenk.com/privacy")!)
-              .font(.footnote.weight(.medium)).foregroundStyle(Brand.gold)
-          }
-          .frame(maxWidth: 480, alignment: .leading).frame(maxWidth: .infinity)
-          .padding(.horizontal, 28).padding(.vertical, 28)
-          .frame(minHeight: geometry.size.height)
-        }.scrollBounceBehavior(.basedOnSize)
+      ViewThatFits(in: .vertical) {
+        welcomeContent
+        ScrollView { welcomeContent }
       }
     }.foregroundStyle(.white)
+  }
+  private var welcomeContent: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      HStack(spacing: 4) {
+        BellMark().frame(width: 48, height: 48)
+        Text("Bellmark").font(.title2.weight(.semibold))
+      }
+      Spacer(minLength: 36)
+      VStack(alignment: .leading, spacing: 10) {
+        Text("A little nudge,").foregroundStyle(.white)
+        Text("right on time.").foregroundStyle(Brand.gold)
+      }
+      .font(.system(size: 46, weight: .semibold, design: .serif)).minimumScaleFactor(0.72)
+      Text("See what’s due, snooze a reminder and get a quiet heads-up on your phone.")
+        .font(.title3).foregroundStyle(.white.opacity(0.86)).lineSpacing(3)
+      Spacer(minLength: 24)
+      if let message { Text(message).font(.callout).foregroundStyle(Brand.gold) }
+      Button(action: signIn) {
+        HStack {
+          if working { ProgressView().tint(Brand.green) }
+          Text(working ? "Connecting…" : "Continue with Discord").font(.headline)
+          if !working { Image(systemName: "arrow.right") }
+        }
+        .frame(maxWidth: .infinity, minHeight: 56)
+        .contentShape(Rectangle())
+        .background(Brand.gold, in: RoundedRectangle(cornerRadius: 16))
+        .foregroundStyle(Brand.green)
+      }.buttonStyle(.plain).disabled(working)
+      Button(action: onPhone) {
+        Label("Use on this iPhone", systemImage: "iphone")
+          .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+          .overlay(
+            RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.35)).allowsHitTesting(false)
+          )
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).disabled(working).accessibilityIdentifier("phone-only")
+      Text("Use Discord to sync, or keep reminders only on this iPhone.")
+        .font(.footnote).foregroundStyle(.white.opacity(0.8))
+      Link("Privacy policy", destination: URL(string: "https://remind.kaveenk.com/privacy")!)
+        .font(.footnote.weight(.medium)).foregroundStyle(Brand.gold)
+    }
+    .frame(maxWidth: 480, alignment: .leading).frame(maxWidth: .infinity)
+    .padding(.horizontal, 28).padding(.vertical, 28)
+
   }
 }
