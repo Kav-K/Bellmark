@@ -25,6 +25,14 @@ Bellmark has a web and Discord process, a phone process and a time process. The 
 4. Run [tools/publish.js](tools/publish.js) with the app's Discord credential to register personal commands if definitions changed. It refuses to overwrite unrelated global commands. Run it separately with `--events` to subscribe to signed Discord deauthorization events at the fixed public endpoint after deploying the handler. It refuses to replace unrelated subscriptions. Never run it against someone else's application or paste credentials in public logs.
 5. Confirm the public build record, Discord connection, phone process and time process. Each push to main starts a separate read-only **Verify live deployment** run. It waits about ten minutes for operator rollout. If deployment takes longer, run it manually from GitHub Actions for main after rollout. Inspect its result for that exact commit. For an older release, compare with its actual commit and explain any difference from main. The default live check explicitly fails on drift.
 
+## Mobile notifications
+
+The [companion projects](mobile) use the same Discord application and web callback as Bellmark. The server returns a short-lived grant only to the fixed app scheme. Keep requests to the calendar, OAuth callback and device endpoints out of access logs, proxies and analytics. The native API takes POST requests with JSON and `X-Bellmark-App: 1`. That header identifies the transport. It grants no privileges. Authentication uses the grant and verifier for exchange and an individual bearer credential thereafter.
+
+Only the main service reads push credentials. Issue an Apple push TLS certificate for this app alone. Supply its public PEM as `apns-cert` and the matching private PEM as `apns-key`. For Android, supply `fcm-config` as a JSON object with the project ID under `project` and the account name before the at sign under `service`. Supply its server-side RSA key as `fcm-key`. Grant just `cloudmessaging.messages.create`. Keep these credentials outside source, build archives, logs and client bundles.
+
+Each provider can be deployed independently. A missing provider disables enrollment on that platform. Track certificate expirations, push configuration errors and delivery outcomes. Check a generic test on a dedicated device before enabling previews. A provider receipt only confirms acceptance. Revoke the test device when finished.
+
 ## Forking
 
 Use a new Discord application and your own hostnames, OAuth callback, system service users, fixed origins, signing workflow identity and scopes. The public app ID belongs to Bellmark. Do not reuse it for a fork. Keep user installation and only the commands scope for command access. The login flow adds identify and uses PKCE without an OAuth client secret. No privileged Gateway intents are required.

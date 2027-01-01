@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="leaf">#9ADCB4</color>
+    <color name="paper">#101E1B</color>
+    <color name="ink">#EBF4E5</color>
+    <color name="shade">#1A2C27</color>
+    <color name="line">#354E46</color>
+    <color name="muted">#B4C5BC</color>
+    <color name="mint">#243F34</color>
+    <color name="rust">#FFAB8F</color>
+    <color name="blush">#442A23</color>
+    <style name="Bellmark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/leaf</item>
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+    </style>
+</resources>

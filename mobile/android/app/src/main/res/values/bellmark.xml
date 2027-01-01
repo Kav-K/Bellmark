@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bellmark</string>
+    <string name="important">Important</string>
+    <string name="no_note">Enter a reminder</string>
+    <string name="time_gap">Clocks move forward then. Pick a different time.</string>
+    <string name="too_soon">Choose a time at least 15 seconds from now.</string>
+    <string name="channel_id" translatable="false">reminders</string>
+    <color name="leaf">#185B4E</color>
+    <color name="green">#123E37</color>
+    <color name="paper">#FAF9F3</color>
+    <color name="ink">#153D35</color>
+    <color name="shade">#FFFEFA</color>
+    <color name="line">#D8DED3</color>
+    <color name="muted">#52625D</color>
+    <color name="mint">#E2EFDC</color>
+    <color name="rust">#A13D23</color>
+    <color name="blush">#FCE7DD</color>
+    <style name="Bellmark" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/leaf</item>
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">@color/paper</item>
+        <item name="android:navigationBarColor">@color/paper</item>
+    </style>
+</resources>

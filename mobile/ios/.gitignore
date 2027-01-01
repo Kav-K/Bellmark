@@ -1,0 +1,14 @@
+Generated/
+*.xcodeproj/
+*.xcworkspace/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+*.mobileprovision
+*.p12
+*.cer
+*.p8
+*.ipa
+*.app/
+*.xcarchive/
+*.xcconfig

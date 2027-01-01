@@ -61,6 +61,12 @@ To subscribe to SMS, open [Phone settings](https://remind.kaveenk.com/app#phone)
 - In `/chat`, enable conversation in a DM with the app. New messages, short context, local time and active reminder details go to OpenAI. Review every proposal. Type **forget** to clear recent context or **stop chat** to disable chat. You can still use all manual controls.
 - Open [Calendar subscriptions](https://remind.kaveenk.com/app#settings/calendar) to create a read-only private link for Google Calendar or Apple Calendar. Hidden titles are the default. Revoke the link if you share it accidentally. Calendar providers cache events, so use Bellmark for time-sensitive alerts.
 
+## On your phone
+
+The [iPhone and Android companions](mobile) show due reminders first. Open **Settings → Push notifications** to enable alerts for one phone. Use **Send a test notification** to check delivery. Notes stay hidden unless you enable previews for that device. A lost phone can be disconnected in [Linked phones](https://remind.kaveenk.com/app#settings/devices).
+
+Both projects include build instructions and a local preview. The server release checks below cover the deployed service. Native apps require separate builds and signing.
+
 ## What the service receives
 
 - The app registers [user-install commands](src/discord/commands.js) and connects to [Discord’s Gateway](src/discord/gateway.js) with only the [direct messages intent](https://docs.discord.com/developers/events/gateway#gateway-intents). The [chat handler](src/discord/chat.js) accepts new messages addressed directly to Bellmark. It doesn't request guild messages, privileged message content or history. Signing in asks for `identify`. Installation adds `applications.commands`.
@@ -89,6 +95,8 @@ The public [verification instructions](VERIFY.md) cover GitHub-signed build prov
 | [src/reminders](src/reminders) | Time zones, repeats, account preferences, quotas and the delivery queue |
 | [src/assistant](src/assistant) | Local calendar anchors, model request, independent budget and receipts |
 | [src/phone](src/phone) | Number verification, consent, voice queue, text signup, text formats and receipts |
+| [mobile](mobile) | Native iPhone and Android apps, offline fixtures and UI tests |
+| [src/companion](src/companion) | Device sign-in, the native API, Apple and Firebase push delivery |
 | [src/web](src/web) | Sign-in, HTTP routes and owner controls |
 | [src/shared](src/shared) | Storage, validation, private sockets and runtime integrity checks |
 | [static](static) | Calendar controls, pages, styles and bundled fonts |
