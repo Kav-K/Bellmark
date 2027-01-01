@@ -3,6 +3,7 @@
 // At most one first alert per device and occurrence. Persistent app
 // follow-ups have their own clock, even while the Discord gateway is down.
 const { setImmediate: yieldTurn } = require('node:timers/promises')
+const { setupGate } = require('./setup')
 const { retryTime } = require('./retry')
 const { deviceAccess } = require('./devices')
 const { apple } = require('./apple')
@@ -36,7 +37,7 @@ function notifications(p, key, providers) {
   const lanes = { ios: { limit: 7, active: 0 }, android: { limit: 6, active: 0 } }
   let stopping = false
   let nextAudit = 0
-  const samples = { ios: 0, android: 0 }
+  const samples = setupGate(p)
   // A startup after a long outage may have no push jobs for older due
   // items. Account for missed alerts without replaying or decrypting them.
   function auditBacklog(now) {
@@ -307,32 +308,29 @@ function notifications(p, key, providers) {
     const results = await Promise.allSettled(work)
     if (results.some((result) => result.status === 'rejected')) p.inc('push_error')
   }
-  async function sample(d) {
-    if (stopping || !validDevice(d)) return 'off'
-    // Keep real deliveries moving even during a wave of setup tests.
-    if (samples[d.platform] >= 2) return 'busy'
+  async function sample(d, connected = () => true) {
     const provider = providers[d.platform]
     if (!provider) return 'off'
-    let status
-    samples[d.platform]++
-    try {
-      status = await provider({
-        token: devices.address(d),
-        environment: d.environment,
-        tag: id(),
-        seconds: 120,
-        body: 'Your test notification arrived. You’re all set.',
-        valid: () => validDevice(d),
-      })
-    } catch {
-      status = 'uncertain'
-    } finally {
-      samples[d.platform]--
-    }
-    if (status === 'gone') removeEndpoint(d.id, d.revision)
-    const state = ['sent', 'uncertain', 'off'].includes(status) ? status : 'failed'
-    record({ uid: d.uid }, state)
-    return state
+    const valid = () => !stopping && connected() && validDevice(d)
+    return samples.run(d, valid, async () => {
+      let status
+      try {
+        status = await provider({
+          token: devices.address(d),
+          environment: d.environment,
+          tag: id(),
+          seconds: 120,
+          body: 'Your test notification arrived. You’re all set.',
+          valid,
+        })
+      } catch {
+        status = 'uncertain'
+      }
+      if (status === 'gone') removeEndpoint(d.id, d.revision)
+      const state = ['sent', 'uncertain', 'off'].includes(status) ? status : 'failed'
+      record({ uid: d.uid }, state)
+      return state
+    })
   }
   return {
     providers,
@@ -346,12 +344,11 @@ function notifications(p, key, providers) {
     sample,
     tick,
     get busy() {
-      return (
-        Object.values(lanes).some((lane) => lane.active > 0) || samples.ios + samples.android > 0
-      )
+      return Object.values(lanes).some((lane) => lane.active > 0) || samples.busy
     },
     stop() {
       stopping = true
+      samples.stop()
     },
     close() {
       for (const send of Object.values(providers)) send.close?.()

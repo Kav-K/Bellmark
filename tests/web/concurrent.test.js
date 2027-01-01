@@ -510,3 +510,57 @@ test('HTTP and push overlap on a durable queue while consent and ownership chang
   assert.equal(p.one('PRAGMA quick_check').quick_check, 'ok')
   assert.equal(p.all('PRAGMA foreign_key_check').length, 0)
 })
+
+test('A burst of new phones can test push without busy responses or wrong-account results', async (t) => {
+  const { p, client } = await shared(t)
+  const n = 24
+  const targets = new Map()
+  const received = new Set()
+  const active = { ios: 0, android: 0 }
+  const peak = { ...active }
+  for (const platform of ['ios', 'android']) {
+    p.mobilePush.providers[platform] = async (msg) => {
+      peak[platform] = Math.max(peak[platform], ++active[platform])
+      await delay(12)
+      active[platform]--
+      assert.equal(msg.valid(), true)
+      assert.equal(targets.get(msg.token), platform)
+      assert.equal(received.has(msg.token), false)
+      assert.equal(msg.body, 'Your test notification arrived. You’re all set.')
+      received.add(msg.token)
+      return 'sent'
+    }
+  }
+  const phones = await Promise.all(
+    Array.from({ length: n }, async (_, i) => {
+      const platform = i % 2 ? 'android' : 'ios'
+      const phone = await client(i).login(platform)
+      const token = platform === 'ios' ? randomBytes(32).toString('hex') : id(80)
+      assert.equal(
+        (
+          await phone.post('alerts', {
+            enabled: true,
+            revision: 1,
+            token,
+            environment: platform === 'ios' ? 'production' : 'android',
+            previews: false,
+          })
+        ).status,
+        200,
+      )
+      targets.set(token, platform)
+      return phone
+    }),
+  )
+  await Promise.all(
+    phones.map(async (phone) => {
+      const res = await phone.post('test')
+      assert.equal(res.status, 200)
+      assert.equal(res.read().device.id, phone.initial.device.id)
+    }),
+  )
+  assert.equal(received.size, n)
+  for (const max of Object.values(peak)) assert.ok(max > 0 && max <= 2)
+  assert.equal(p.one("SELECT count(*) n FROM hits WHERE kind='push-test'").n, n)
+  assert.equal(p.delivery.summary().sent, n)
+})

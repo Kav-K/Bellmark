@@ -677,7 +677,9 @@ test('A slow enrollment wave has separate capacity and leaves delivery workers a
   const phone = enable(link()),
     other = enable(link('android'))
   const sample = p.mobilePush.sample
-  const testing = [sample(phone), sample(phone), sample(other)]
+  const owner = p.enter('210000000000000041', true, true)
+  const second = enable(link('ios', owner))
+  const testing = [sample(phone), sample(second), sample(other)]
   assert.equal(await sample(phone), 'busy')
   add()
   hop(2 * MIN)
@@ -751,4 +753,99 @@ test('Resuming after a disconnected interval does not send missed Discord or pus
   await tick()
   assert.equal(sent.length, 0)
   assert.equal(p.claimJob(), null)
+})
+
+test('Waiting setup checks follow consent and the connection, then guard both personal limits', async (t) => {
+  const first = Promise.withResolvers()
+  const { p, link, enable, devices, sent, hop } = rig(t, async () => {
+    await first.promise
+    return 'sent'
+  })
+  const sample = p.mobilePush.sample
+  const [a, b, c, d, e] = Array.from({ length: 5 }, () => enable(link()))
+  const used = (kind) => p.one('select count(*) n from hits where kind=?', kind).n
+  let connected = true
+  const batch = [sample(a), sample(b), sample(c), sample(d, () => connected), sample(e)]
+  assert.equal(await sample(a), 'busy')
+  assert.equal(used('push-test'), 2)
+  devices.update(c, { enabled: false, revision: c.revision }, {})
+  connected = false
+  first.resolve()
+  assert.deepEqual(await Promise.all(batch), ['sent', 'sent', 'off', 'off', 'sent'])
+  assert.equal(used('push-test'), 3)
+  assert.equal(used('daily-push-test'), 3)
+  assert.equal(await sample(e), 'sent')
+  assert.equal(await sample(a), 'limit')
+  assert.equal(sent.length, 4)
+  hop(61 * MIN)
+  const race = [sample(a), sample(b), sample(d), sample(e)]
+  assert.deepEqual(await Promise.all(race), Array(4).fill('sent'))
+  hop(61 * MIN)
+  assert.equal(await sample(a), 'limit')
+  assert.equal(used('push-test'), 8)
+  assert.equal(used('daily-push-test'), 8)
+  hop(DAY)
+  assert.equal(await sample(e), 'sent')
+})
+test('Concurrent setups on five phones cannot spend a fifth hourly allowance', async (t) => {
+  const { p, link, enable, sent } = rig(t)
+  const phones = Array.from({ length: 5 }, () => enable(link()))
+  const results = await Promise.all(phones.map((d) => p.mobilePush.sample(d)))
+  assert.deepEqual(results, ['sent', 'sent', 'sent', 'sent', 'limit'])
+  assert.equal(sent.length, 4)
+  assert.equal(p.delivery.summary().sent, 4)
+})
+test('A bounded setup backlog rejects overload and closes without using unserved allowances', async (t) => {
+  const wait = Promise.withResolvers()
+  const { p, link, enable, sent } = rig(t, async () => {
+    await wait.promise
+    return 'sent'
+  })
+  const phones = Array.from({ length: 65 }, (_, n) =>
+    enable(link('ios', p.enter(String(210000000000000003n + BigInt(n)), true, true))),
+  )
+  const post = (d) => p.mobilePush.sample(d)
+  const attempts = phones.slice(0, 64).map(post)
+  assert.equal(await post(phones[64]), 'busy')
+  assert.equal(sent.length, 2)
+  p.mobilePush.stop()
+  assert.deepEqual(await Promise.all(attempts.slice(2)), Array(62).fill('off'))
+  wait.resolve()
+  assert.deepEqual(await Promise.all(attempts.slice(0, 2)), ['sent', 'sent'])
+  assert.equal(p.mobilePush.busy, false)
+  assert.equal(p.one("SELECT count(*) n FROM hits WHERE kind='push-test'").n, 2)
+})
+test('A slow provider cannot make a timed-out test send later', async (t) => {
+  const { setupGate } = require('../../src/companion/setup')
+  const { p, link } = rig(t)
+  const lane = setupGate(p, 20)
+  const gate = Promise.withResolvers()
+  const [a, b, c] = [link(), link(), link()]
+  const active = [a, b].map((d) =>
+    lane.run(
+      d,
+      () => true,
+      () => gate.promise,
+    ),
+  )
+  assert.equal(
+    await lane.run(
+      c,
+      () => true,
+      () => assert.fail('expired'),
+    ),
+    'busy',
+  )
+  assert.equal(p.one("SELECT count(*) n FROM hits WHERE kind='push-test'").n, 2)
+  gate.resolve('sent')
+  await Promise.all(active)
+  assert.equal(
+    await lane.run(
+      c,
+      () => true,
+      () => 'sent',
+    ),
+    'sent',
+  )
+  assert.equal(lane.busy, false)
 })

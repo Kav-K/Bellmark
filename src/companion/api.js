@@ -5,7 +5,7 @@
 const { check, dict, bool, validId, Problem } = require('../shared/validation')
 const { read, json } = require('../shared/rpc')
 const { hash, same } = require('../shared/crypto')
-const { DAY, HOUR } = require('../shared/constants')
+const { DAY } = require('../shared/constants')
 const { DT, options, repeatLabel } = require('../reminders/time')
 const { stamp } = require('../reminders/interpretation')
 const { deviceAccess } = require('./devices')
@@ -188,14 +188,10 @@ function companionApi(p, key, auth, rate) {
           'Turn notifications on first.',
           409,
         )
-        check(
-          p.hit(uid, 'push-test', 4, HOUR) && p.hit(uid, 'daily-push-test', 8, DAY),
-          'Wait before testing again.',
-          429,
-        )
-        const status = await p.mobilePush.sample(device)
+        const status = await p.mobilePush.sample(device, () => !res.destroyed)
         device = resolveDevice()
         if (!device) return
+        check(status !== 'limit', 'Wait before testing again.', 429)
         check(status !== 'busy', 'Other phones are testing. Try again in a moment.', 429)
         check(status === 'sent', 'The notification was not confirmed. Check Settings.', 503)
         break

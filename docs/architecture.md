@@ -122,6 +122,8 @@ Each of up to five installations has a separate random credential. Bellmark stor
 
 [Push](../src/companion/push.js) has independent, bounded work per device. A notification uses a generic message unless that device explicitly opts in to previews. An opaque collapse tag replaces earlier nudges for that reminder. Device addresses are encrypted and removed on opt-out. Before sending, the worker checks the current reminder version, permissions, occurrence and device revision. An alert already accepted by a provider can still appear after a change. Ambiguous results never cause a retry. A successful response only indicates that Apple or Google accepted a request.
 
+[Test notifications](../src/companion/setup.js) use two separate delivery slots per provider. Up to 64 phones can test or wait at once, with one outstanding request per phone and a maximum wait of 2.4 seconds. A waiting request must still have a live connection, consent and a valid device revision when a slot opens. Busy and expired requests leave the four hourly and eight daily test attempts available. Scheduled reminders have their own workers.
+
 The Apple transport uses a single-topic client certificate, and the Android transport uses a service identity with send permission only. Site delivery history can show outcomes without notes, device addresses or push payloads. Neither provider is required to use the rest of Bellmark.
 
 ### What happens during an outage

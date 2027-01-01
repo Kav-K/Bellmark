@@ -31,6 +31,7 @@ SOURCES = [
     "src/companion/apple.js",
     "src/companion/push.js",
     "src/companion/retry.js",
+    "src/companion/setup.js",
     "src/companion/devices.js",
     "src/companion/firebase.js",
     "src/discord/chat.js",
