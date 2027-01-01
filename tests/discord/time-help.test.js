@@ -15,6 +15,18 @@ const {
 const { messenger } = require('../../src/discord/messages')
 const { MIN } = require('../../src/shared/constants')
 
+test('the repeat rule and last date fit in mobile suggestions without changing the submitted time', (t) => {
+  const { dispatch, calls } = clockRig(t)
+  const value = 'every Monday Wednesday Friday at 2pm until January 20'
+  const [choice] = dispatch(4, {
+    name: 'remind',
+    options: [{ name: 'when', value, focused: true }],
+  }).data.choices
+  assert.match(choice.name, /^Mon, Wed, Fri through Jan 20, 2027 .*2:00 PM EST$/)
+  assert.ok(choice.name.length <= 100)
+  assert.equal(choice.value, value)
+  assert.equal(calls.length, 0)
+})
 test('mobile autocomplete and /remind show a private, editable, correctly dated midnight without AI', (t) => {
   const { dispatch, slash, p, uid, calls, press } = clockRig(t)
   for (const value of ['today at midnight', phrase]) {

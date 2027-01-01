@@ -30,6 +30,59 @@ function sequence(phrase, length = 3, ms) {
   }
   return dates
 }
+test('weekend windows and second-last ordinal cannot be broadened by an AI guess', () => {
+  const window = 'every three hours between 09:00 and 18:00 on the weekend'
+  assert.deepEqual(sequence(window, 5), [
+    '2027-01-02 09:00',
+    '2027-01-02 12:00',
+    '2027-01-02 15:00',
+    '2027-01-02 18:00',
+    '2027-01-03 09:00',
+  ])
+  assert.equal(confirmedSeries(window, 'every 3 hours between 09:00 and 18:00', zone, now), null)
+  assert.equal(
+    confirmedSeries(
+      'every penultimate business day',
+      'last business day of every month at 17:00',
+      zone,
+      now,
+    ),
+    null,
+  )
+  assert.equal(
+    confirmedSeries(
+      'first and third Monday of each month',
+      'every third Monday at 09:00',
+      zone,
+      now,
+    ),
+    null,
+  )
+})
+test('several monthly positions share one series, including overlap and skipped fifths', () => {
+  const text = 'on the first and the third Monday of each month at 8am'
+  const normalized = 'every 1st and 3rd Monday at 08:00'
+  assert.deepEqual(sequence(text, 4), [
+    '2027-01-04 08:00',
+    '2027-01-18 08:00',
+    '2027-02-01 08:00',
+    '2027-02-15 08:00',
+  ])
+  assert.equal(at(text).rule, confirmedSeries(text, normalized, zone, now).rule)
+  assert.equal(repeatLabel(at(text).rule), 'First and third Mon of each month')
+  assert.equal(confirmedSeries(text, 'every first and fourth Monday at 08:00', zone, now), null)
+  assert.equal(confirmedSeries('every third Monday', normalized, zone, now), null)
+  assert.deepEqual(sequence('every fifth and last Monday at noon'), [
+    '2027-01-25 12:00',
+    '2027-02-22 12:00',
+    '2027-03-29 12:00',
+  ])
+  assert.deepEqual(
+    sequence('the first, third and last business day of every month at 5pm until January 31', 4),
+    ['2027-01-01 17:00', '2027-01-05 17:00', '2027-01-29 17:00', null],
+  )
+  assert.throws(() => unpack('r1.ordinals.16.1.-1.-1.'))
+})
 test('numeric and prose biweekly clocks match, and bounds allow clock-last English', () => {
   assert.equal(at('every 2 weeks at 1pm').rule, 'biweekly')
   assert.equal(at('every 2 weeks at 1pm').due, at('every two weeks at 1pm').due)

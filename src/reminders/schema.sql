@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS chat_settings(
  pending TEXT REFERENCES drafts(id) ON DELETE SET NULL,
  expires INTEGER
 );
+CREATE INDEX IF NOT EXISTS chat_turn ON chat_settings(epoch);
 CREATE INDEX IF NOT EXISTS chat_expiry ON chat_settings(expires);
 -- Purge any outstanding conversation-specific drafts when consent is removed.
 CREATE TRIGGER IF NOT EXISTS chat_exit AFTER DELETE ON chat_settings

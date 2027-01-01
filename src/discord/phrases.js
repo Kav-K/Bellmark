@@ -3,6 +3,7 @@
 // Separate a trailing time from a one-line command and offer private completions.
 
 const { clip } = require('./components')
+const { advanced } = require('../reminders/recurrence')
 const { preview } = require('../reminders/interpretation')
 const { repeatLabel, zone, zones } = require('../reminders/time')
 
@@ -90,12 +91,16 @@ function autoComplete(planner, uid, input, key) {
     try {
       const t = preview(raw, timeZone, input.repeat || 'once', planner.clock())
       choices.push({
-        name: clip(
-          t.label +
-            (t.hint ? ' · ' + t.hint : '') +
-            (t.rule === 'once' ? '' : ' · ' + repeatLabel(t.rule)),
-          99,
-        ),
+        // The review card shows the next two dates. In the mobile picker,
+        // leave room for the whole repeat rule and its end date first.
+        name: advanced(t.rule)
+          ? clip(repeatLabel(t.rule) + ' · ' + t.short, 99)
+          : clip(
+              t.label +
+                (t.hint ? ' · ' + t.hint : '') +
+                (t.rule === 'once' ? '' : ' · ' + repeatLabel(t.rule)),
+              99,
+            ),
         // Pin a selected date across midnight. Delays and estimates still need
         // their original interpretation or a user confirmation on submit.
         value: !t.delayMs && !t.estimate && t.rule === 'once' ? t.exact : input.when,

@@ -8,6 +8,7 @@ const { allowances } = require('../assistant/policy')
 const { available } = require('../assistant/access')
 const { verbs } = require('../assistant/management')
 const { guards } = require('../reminders/limits')
+const { advancedIntent } = require('../reminders/patterns')
 const { confirmedSeries } = require('../assistant/recurring')
 const { DT, options } = require('../reminders/time')
 const { preview, stamp } = require('../reminders/interpretation')
@@ -98,6 +99,19 @@ function prepare(plan, state, now, request) {
         (a.repeat === 'keep' || a.repeat === 'custom' || Object.hasOwn(options, a.repeat)),
     )
     const note = text(a.note, 240, true)
+    // A date in a simple weekly/monthly slot loses weekdays, bounds or
+    // completion semantics. Do not suggest a silently simplified schedule.
+    if (
+      plan.actions.length === 1 &&
+      (isNew || a.action === 'edit') &&
+      a.repeat !== 'custom' &&
+      advancedIntent(request || '') &&
+      /\b(until|through|ending|except|excluding|holidays?|between|after completion|mark.*done|first|third|fourth|fifth|last|mwf|starting|\d+ (?:days?|months?|minutes?|hours?))\b|(?:days?|mon|tue|wed|thu|fri|sat|sun)[ ,/]+(?:and |& )?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(
+        request,
+      )
+    ) {
+      check(false, 'Please give the exact days and time for that repeat.')
+    }
     if (a.repeat === 'custom') {
       check(['create', 'edit'].includes(a.action))
       const series = confirmedSeries(request, a.at, zone, now)
@@ -351,12 +365,18 @@ function manage(p, uid, payload, kind) {
         )
         const limits = allowances(p.policy().limits)
         const session = requestFor(current, turns, p.clock())
-        if (d.chat)
-          session.focus = (d.focus || [])
-            .map(
-              (f) => current.items.findIndex((x) => x.id === f.id && x.version === f.version) + 1,
-            )
-            .filter(Boolean)
+        if (d.chat) {
+          session.focus = (d.focus || []).map(
+            (f) => current.items.findIndex((x) => x.id === f.id && x.version === f.version) + 1,
+          )
+          // Never shift “second” to a different task after the first is gone.
+          if (session.focus.includes(0)) {
+            p.chat.remember(uid, d.chat, {})
+            return response('That list changed. Type “list” again or use the reminder name.', [
+              row(manageButton()),
+            ])
+          }
+        }
         check(
           p.hit(uid, 'time-burst', ...guards['time-burst']) &&
             p.hit(uid, 'time-suggest', limits.ai, DAY),

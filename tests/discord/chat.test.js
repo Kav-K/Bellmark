@@ -139,6 +139,28 @@ test('DM asks, previews, revises, commits, focuses by current row, and forgets w
   await bot.clean()
   assert.equal(removed.length, 6)
 })
+test('list and today preserve visible order and never retarget a shifted reference', async (t) => {
+  const { p, uid, msg, model, bot, removed, press } = rig(t, action('show', 3), proposal())
+  p.preferences(uid, { chat: true })
+  const first = p.create(uid, { note: 'First', when: '30m' })
+  p.create(uid, { note: 'Second', when: '45m' })
+  p.create(uid, { note: 'Tomorrow', when: 'tomorrow at noon' })
+  await msg('today')
+  p.create(uid, { note: 'Earlier', when: '15m' })
+  await msg('Show me the second one')
+  assert.deepEqual(model[0].focus, [2, 3])
+  await bot.clean()
+  assert.equal(removed.length, 1)
+  await msg('list')
+  p.change(uid, { id: first.id, version: first.version, action: 'cancel' })
+  const reply = await msg('Cancel the second one')
+  assert.equal(model.length, 1)
+  assert.match(reply.data.content, /list changed/)
+  const draft = await msg('Set up a Riverside return')
+  assert.equal(model[1].turns.length, 1)
+  await msg('today')
+  assert.match(press(option(draft, 'mgrapply')).data.content, /expired|changed/)
+})
 test('opting out while the model is busy discards the response and any queued message', async (t) => {
   let done
   const pending = new Promise((resolve) => {

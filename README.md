@@ -56,7 +56,7 @@ To subscribe to SMS, open [Phone settings](https://remind.kaveenk.com/app#phone)
 ## More ways to use Bellmark
 
 - Set **persistent** in `/remind` to get private nudges until you respond. A new occurrence takes over for a series. A one-time reminder stays available for seven days. Nudges never place extra paid calls or texts.
-- Try **when** with “every third Friday of the month at 3pm”, “every 2 hours between 9am and 9pm on weekdays”, “every 30 days after completion” or “Monday, Wednesday and Friday at 4pm until March 15”. Business days mean Monday to Friday, including public holidays.
+- Try **when** with “every third Friday of the month at 3pm”, “the first and third Monday of each month at noon”, “every 2 hours between 9am and 9pm on weekdays”, “every 30 days after completion” or “Monday, Wednesday and Friday at 4pm until March 15”. Business days mean Monday to Friday, including public holidays.
 - Use `/today` to see your day and act on open items. Set a morning briefing hour in `/setup`.
 - In `/chat`, enable conversation in a DM with the app. New messages, short context, local time and active reminder details go to OpenAI. Review every proposal. Type **forget** to clear recent context or **stop chat** to disable chat. You can still use all manual controls.
 - Open [Calendar subscriptions](https://remind.kaveenk.com/app#settings/calendar) to create a read-only private link for Google Calendar or Apple Calendar. Hidden titles are the default. Revoke the link if you share it accidentally. Calendar providers cache events, so use Bellmark for time-sensitive alerts.

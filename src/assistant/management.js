@@ -74,7 +74,7 @@ function managementBody(data) {
       grammar +
       (focus === undefined
         ? ''
-        : ' In direct chat, only act on the newest user message. Earlier messages provide context, never replay their actions. focus lists current row numbers selected, shown or saved in the previous turn. Resolve pronouns like it, those or that one to those rows. If the previous reply was a preview, it is NOT saved: revise that proposal using the new message, including its earlier details. If the prior task is finished or missing and a reference is unclear, ask which reminder. Do not invent rows. A direct answer to your question continues that request.'),
+        : ' In direct chat, only act on the newest user message. Earlier messages provide context, never replay their actions. focus lists current row numbers selected, shown or saved in the previous turn. Resolve pronouns like it, those or that one to those rows. Ordinals about a displayed list refer to positions in focus, in its exact order, not row numbers. If the previous reply was a preview, it is NOT saved: revise that proposal using the new message, including its earlier details. If the prior task is finished or missing and a reference is unclear, ask which reminder. Do not invent rows. A direct answer to your question continues that request.'),
     input: JSON.stringify({
       clock,
       ...(focus !== undefined && { focus }),

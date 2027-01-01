@@ -112,7 +112,13 @@ function messenger(planner, rest, key) {
     const now = planner.clock()
     // Delete only copies that this very bot delivered. Never touch a selected source.
     const pending = planner.all(
-      'SELECT t.* FROM receipts t WHERE ready<=? AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.id=t.rid AND r.version=t.version) ORDER BY t.ready LIMIT 6',
+      // A newer chat reply supersedes the previous review and its controls.
+      // Do not accelerate failed deletes, reminders or morning briefings.
+      `SELECT t.* FROM receipts t
+       WHERE (ready<=? OR (tries=0 AND substr(t.rid,1,5)='chat:' AND
+           NOT EXISTS (SELECT 1 FROM chat_settings c WHERE c.epoch=substr(t.rid,6))))
+       AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.id=t.rid AND r.version=t.version)
+       ORDER BY t.ready LIMIT 6`,
       now,
     )
     for (const t of pending) {

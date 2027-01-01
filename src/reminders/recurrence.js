@@ -11,6 +11,10 @@ const allDays = '1234567'
 const business = '12345'
 const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const ordinal = ['', 'First', 'Second', 'Third', 'Fourth', 'Fifth']
+// For a monthly set, step is a seven-bit mask of these ordinal positions.
+const positions = [1, 2, 3, 4, 5, -2, -1]
+const selected = (mask) => positions.filter((n, i) => (mask & (1 << i)) !== 0)
+const positionName = (step) => (step === -2 ? 'Second-last' : step === -1 ? 'Last' : ordinal[step])
 const dt = (ts, zone) => DateTime.fromMillis(ts, { zone })
 const dayNumber = (d) => Date.UTC(d.year, d.month - 1, d.day) / DAY
 const advanced = (rule) => typeof rule === 'string' && rule.startsWith('r1.')
@@ -30,6 +34,10 @@ function pack({ kind, step, days = '', start = -1, end = -1, until = '' }) {
     month:
       between(step, -2, 5) &&
       step !== 0 &&
+      (/^[1-7]$/.test(days) || days === business || days === allDays),
+    ordinals:
+      between(step, 3, 127) &&
+      selected(step).length > 1 &&
       (/^[1-7]$/.test(days) || days === business || days === allDays),
     days: !days && between(step, 1, 366),
     months: !days && between(step, 1, 120),
@@ -74,13 +82,19 @@ const dayText = (days) =>
         : [...days].map((i) => names[i - 1]).join(', ')
 function describeRule(rule) {
   const { kind, step, days, start, end, until } = unpack(rule)
-  const order = step === -2 ? 'Second-last' : step === -1 ? 'Last' : ordinal[step]
+  const order =
+    kind === 'ordinals'
+      ? new Intl.ListFormat('en-US').format(
+          selected(step).map((n, i) => (i ? positionName(n).toLowerCase() : positionName(n))),
+        )
+      : positionName(step)
   const weekday = days === business ? 'business day' : days === allDays ? 'day' : names[+days - 1]
   let s
   switch (kind) {
     case 'weeks':
       s = dayText(days) + (step === 1 ? '' : ' every ' + span(step, 'week'))
       break
+    case 'ordinals':
     case 'month':
       s = order + ' ' + weekday + ' of each month'
       break
@@ -179,11 +193,22 @@ function eligibleAfter(spec, anchor, after, zone, initial = false) {
       }
       break
     }
+    case 'ordinals':
     case 'month': {
+      const positions = spec.kind === 'month' ? [spec.step] : selected(spec.step)
       for (let i = months; i <= months + 24; i++) {
-        const day = monthlyDate(base.startOf('month').plus({ months: i }), spec)
-        const at = consider(day)
-        if (at !== null) return at
+        const month = base.startOf('month').plus({ months: i })
+        if (!within(month.ts, spec, zone)) return null
+        // Fifth and last can designate the same day. Evaluate each date once.
+        const days = new Set(
+          positions
+            .map((step) => monthlyDate(month, { days: spec.days, step })?.day)
+            .filter(Boolean),
+        )
+        for (const day of [...days].sort((a, b) => a - b)) {
+          const at = consider(month.set({ day }))
+          if (at !== null) return at
+        }
       }
       break
     }
@@ -255,6 +280,7 @@ function firstOccurrence(spec, zone, now, clock, begin = '') {
   return { due, rule, zone, anchor: due }
 }
 module.exports = {
+  positions,
   advanced,
   pack,
   unpack,

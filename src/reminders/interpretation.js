@@ -83,7 +83,7 @@ function preview(value, z, rule, now, snooze = null, prefer = false) {
             clockInfo(next, result.zone).short +
             (third ? ' · ' + clockInfo(third, result.zone).short : '')
           : 'Last occurrence',
-      result.rule.startsWith('r1.month.') && result.rule.includes('.12345.')
+      /^r1\.(?:month|ordinals)\./.test(result.rule) && result.rule.includes('.12345.')
         ? 'Monday to Friday, including holidays.'
         : '',
     ]

@@ -30,6 +30,31 @@ function scenario(t, ...plans) {
   const run = async (value) => rig.press(option(start(value), 'mgrrun')).finish()
   return { ...rig, seen, start, run }
 }
+test('management cannot drop the end or turn a named monthly weekday into a fixed date', () => {
+  const state = { zone: 'America/Toronto', items: [] },
+    now = Date.parse('2027-01-01T12:00Z')
+  for (const request of [
+    'Every weekday at 2pm until March 15',
+    'water the garden on the third Monday of each month at 2pm',
+    'every Monday Wednesday and Friday at 2pm',
+  ]) {
+    const plan = {
+      actions: [action('create', 0, { note: 'Water', repeat: 'monthly', at: '2027-01-04T14:00' })],
+    }
+    assert.throws(() => prepare(plan, state, now, request), /exact days/)
+  }
+  const plan = {
+    actions: [
+      action('create', 0, {
+        note: 'Water',
+        repeat: 'custom',
+        at: 'every first and third Monday at 14:00',
+      }),
+    ],
+  }
+  const result = prepare(plan, state, now, 'Water every first and third Monday at 2pm')
+  assert.match(result.changes[0].input.rule, /^r1\.ordinals\./)
+})
 test('Undo on a private batch receipt restores every schedule, once, without another AI request', async (t) => {
   const { p, uid, press, run, seen } = scenario(t, {
     actions: [

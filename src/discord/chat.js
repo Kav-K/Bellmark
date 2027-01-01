@@ -95,7 +95,14 @@ function directChat(p, { open, reply, typing }) {
       const current = () => valid() && (!epoch || p.chat.valid(uid, epoch))
       if (!current()) return
       const { content, embeds, components } = present(r, false).data
-      await reply(uid, { content, embeds, components }, id(), current, p.clock() + 20 * MIN, 'chat')
+      await reply(
+        uid,
+        { content, embeds, components },
+        id(),
+        current,
+        p.clock() + 20 * MIN,
+        epoch ? 'chat:' + epoch : 'chat',
+      )
       p.inc('chat_replies')
     }
     let epoch
@@ -111,8 +118,26 @@ function directChat(p, { open, reply, typing }) {
       if (/^(stop|chat off|turn off chat|stop chat)[!.]?$/i.test(message))
         return send(chatSettings(p, uid, 'chat:off'))
       if (/^(help|chat|settings|privacy)[?.!]?$/i.test(message)) return send(chatSettings(p, uid))
-      if (/^(list|my reminders|reminders)[?.!]?$/i.test(message)) return send(privateList(p, uid))
-      if (/^today[?.!]?$/i.test(message)) return send(today(p, uid))
+      if (/^(list|my reminders|reminders|today)[?.!]?$/i.test(message)) {
+        const result = /^today/i.test(message) ? today(p, uid) : privateList(p, uid)
+        // The select menu has exactly the visible order, including pagination
+        // and overdue grouping. A follow-up like “the second one” refers to it.
+        const choices =
+          result.data.components
+            ?.flatMap((row) => row.components)
+            .find((item) => item.custom_id === 'choose')?.options || []
+        const focus = choices.map(({ value }) => {
+          const [id, version] = value.split(':')
+          return { id, version: Number(version) }
+        })
+        const context = p.chat.begin(uid)
+        epoch = context.epoch
+        p.chat.remember(uid, epoch, {
+          turns: [message, 'Displayed the reminders in focus, in that order.'],
+          focus,
+        })
+        return send(result, epoch)
+      }
       // Never treat chat as a place to enter phone verification codes or tokens.
       if (
         /^\d{6}$|https?:\/\/(?:www\.)?discord(?:app)?\.com\/channels\/|<@|<#|(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b|(?:sk|ghp|xoxb)[_-][\w-]{12}/i.test(

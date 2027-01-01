@@ -4,7 +4,7 @@
 // normalized to these same typed primitives by the isolated AI service.
 const { DateTime } = require('luxon')
 const { check } = require('../shared/validation')
-const { firstOccurrence, allDays, business, validDate } = require('./recurrence')
+const { positions, firstOccurrence, allDays, business, validDate } = require('./recurrence')
 const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 const months =
   'january february march april may june july august september october november december'.split(' ')
@@ -43,7 +43,10 @@ function weekday(s) {
   return i === -1 ? '' : String(i + 1)
 }
 function weekdayGroup(s) {
-  const expr = s.replace(/^(?:every |on )/, '').trim()
+  const expr = s
+    .replace(/^(?:every |on )/, '')
+    .replace(/^the (?=weekend|weekdays)/, '')
+    .trim()
   if (!expr || ['daily', 'day', 'days'].includes(expr)) return allDays
   if (/^(?:weekdays?|business days?|workdays?)$/.test(expr)) return business
   if (/^weekends?$/.test(expr)) return '67'
@@ -52,6 +55,30 @@ function weekdayGroup(s) {
   const list = parts.map(weekday)
   if (!list.length || list.some((x) => !x)) return null
   return [...new Set(list)].sort().join('')
+}
+// Only a list of ordinals sharing one weekday is a single monthly rule.
+function ordinalMask(input) {
+  const parts = input
+    .replace(/second[- ](?:to[- ])?last/g, 'penultimate')
+    .split(/(?:,?\s+(?:and|&)\s+|,\s*|\s*&\s*)/)
+    .map((s) => s.replace(/^the /, ''))
+  if (parts.length < 2 || parts.length > 7) return 0
+  let mask = 0
+  for (const part of parts) {
+    const n =
+      part === 'last'
+        ? -1
+        : part === 'penultimate'
+          ? -2
+          : /^[1-5](?:st|nd|rd|th)$/.test(part)
+            ? parseInt(part)
+            : ordinals.indexOf(part)
+    if (!n || (n === -1 && part !== 'last')) return 0
+    const bit = 1 << positions.indexOf(n)
+    if (mask & bit) return 0
+    mask |= bit
+  }
+  return mask
 }
 function recurringIntent(s) {
   return (
@@ -135,6 +162,15 @@ function parsePattern(input, zone, now) {
   if (time) s = s.slice(0, time.index)
   const schedule = (kind, step, days = '', initial = begin) =>
     firstOccurrence({ kind, step, days, until }, zone, now, hour, initial)
+  const multi =
+    /^(?:on )?(?:(?:every|the) )?(.+?) (business days?|weekdays?|days?|workdays?|[a-z]+?)(?: (?:of|in) (?:every|each|the) month| monthly)?$/.exec(
+      s,
+    )
+  if (multi) {
+    const mask = ordinalMask(multi[1])
+    const group = weekdayGroup(multi[2])
+    if (mask && group && group !== '67') return schedule('ordinals', mask, group)
+  }
   const ordinal =
     /^(?:on )?(?:(?:every|the) )?(first|second|third|fourth|fifth|last|second[- ](?:to[- ])?last|penultimate|[1-5](?:st|nd|rd|th)) (business day|weekday|day|workday|[a-z]+?)(?: (?:of|in) (?:every|each|the) month| monthly)?$/.exec(
       s,
@@ -180,6 +216,7 @@ function parsePattern(input, zone, now) {
   return null
 }
 module.exports = {
+  ordinalMask,
   calendarDate,
   parsePattern,
   parseClock,

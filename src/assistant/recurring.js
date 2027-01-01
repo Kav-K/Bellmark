@@ -1,11 +1,17 @@
 'use strict'
 
 const { text, check, dict } = require('../shared/validation')
-const { advancedIntent, parsePattern, weekdayGroup, parseClock } = require('../reminders/patterns')
+const {
+  ordinalMask,
+  advancedIntent,
+  parsePattern,
+  weekdayGroup,
+  parseClock,
+} = require('../reminders/patterns')
 const { unpack } = require('../reminders/recurrence')
 const { DateTime } = require('luxon')
 const grammar =
-  'For custom repeats use a concise English pattern: "every Monday Wednesday Friday at 14:30", "every 2 weeks on Tuesday Thursday at 09:00", "every third Friday at 12:00", "last business day of every month at 17:00", "every 2 hours between 09:00 and 21:00 on weekdays", "every 90 minutes", "every 3 days at 15:00", "every 2 months at 10:00", or "every 30 days after completion". Optional suffixes in order: " starting YYYY-MM-DD", " until YYYY-MM-DD" (inclusive). Use 24-hour local HH:mm. For a single recurring weekday use "every 1 week on Friday at 13:00". Holidays are not known. Never drop exceptions, counts, day lists or bounds. No guesses for unsupported patterns.'
+  'For custom repeats use a concise English pattern: "every Monday Wednesday Friday at 14:30", "every 2 weeks on Tuesday Thursday at 09:00", "every third Friday at 12:00", "every penultimate business day at 15:00", "every 2 weeks on Friday at 12:00 until 2027-06-30", "last business day of every month at 17:00", "every 2 hours between 09:00 and 21:00 on weekdays", "every 3 hours between 09:00 and 18:00 on weekends", "every 90 minutes", "every 3 days at 15:00", "every 2 months at 10:00", or "every 30 days after completion". Optional suffixes in order: " starting YYYY-MM-DD", " until YYYY-MM-DD" (inclusive). Use 24-hour local HH:mm. For a single recurring weekday use "every 1 week on Friday at 13:00". Second to last means penultimate. Weekend means Saturday and Sunday. For ordinals sharing one weekday use "every first and third Monday at 08:00". Preserve every ordinal. Holidays are not known. Never drop exceptions, counts, day lists or bounds. No guesses for unsupported patterns.'
 function seriesRequest(phrase, clock) {
   const props = { pattern: { type: 'string' }, approximate: { type: 'boolean' } }
   return {
@@ -108,6 +114,23 @@ function confirmedSeries(phrase, pattern, zone, now) {
     spec.kind !== 'done'
   )
     return null
+  if (/\bweekends?\b/.test(input) && spec.days !== '67') return null
+  if (
+    /\b(?:penultimate|second[- ](?:to[- ])?last)\b/.test(input) &&
+    (spec.kind !== 'month' || spec.step !== -2)
+  )
+    return null
+  const multiple =
+    /\b(?:first|second|third|fourth|fifth|last|penultimate|[1-5](?:st|nd|rd|th))(?:(?:\s*,?\s*(?:and|&)\s+(?:the )?|,\s*)(?:first|second|third|fourth|fifth|last|penultimate|[1-5](?:st|nd|rd|th)))+\b/.exec(
+      input,
+    )
+  if (multiple && (spec.kind !== 'ordinals' || ordinalMask(multiple[0]) !== spec.step)) return null
+  if (
+    !multiple &&
+    spec.kind === 'ordinals' &&
+    /\b(?:first|second|third|fourth|fifth|last|penultimate|[1-5](?:st|nd|rd|th))\b/.test(input)
+  )
+    return null
   const requested = [
     ...input.matchAll(
       /\b(?:mon(?:days?)?|tue(?:sdays?)?|wed(?:nesdays?)?|thu(?:rsdays?)?|fri(?:days?)?|sat(?:urdays?)?|sun(?:days?)?)\b/g,
@@ -125,7 +148,7 @@ function confirmedSeries(phrase, pattern, zone, now) {
     /\b(first|second|third|fourth|fifth|last|[1-5](?:st|nd|rd|th))\s+(?:business day|working day|weekday|workday|day|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/.exec(
       input,
     )
-  if (ord && !/second[- ](?:to[- ])?last/.test(input)) {
+  if (ord && !multiple && !/second[- ](?:to[- ])?last/.test(input)) {
     const index =
       parseInt(ord[1]) ||
       (ord[1] === 'last' ? -1 : 'zero first second third fourth fifth'.split(' ').indexOf(ord[1]))
