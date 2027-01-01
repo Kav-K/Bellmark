@@ -16,7 +16,15 @@ const categories = [
 ]
 const levels = ['ok', 'past', 'warn', 'critical', 'full']
 const dollars = (amount) => '$' + (amount / 1e6).toFixed(2)
-function capacity({ limits, phone, callQueue, textQueue, assistant, maxTimeRequests = 0 }) {
+function capacity({
+  delivery,
+  limits,
+  phone,
+  callQueue,
+  textQueue,
+  assistant,
+  maxTimeRequests = 0,
+}) {
   const rows = [],
     alerts = []
   const flag = (level, message, key) => alerts.push({ key, level, message })
@@ -174,6 +182,15 @@ function capacity({ limits, phone, callQueue, textQueue, assistant, maxTimeReque
         key,
       )
   }
+  if (delivery?.unreviewed)
+    flag(
+      delivery.unreviewed >= 3 ? 'critical' : 'warn',
+      delivery.unreviewed +
+        ' delivery ' +
+        (delivery.unreviewed === 1 ? 'issue' : 'issues') +
+        ' to review · last 24 hours',
+      'delivery',
+    )
   const time = timeCapacity(limits, assistant, maxTimeRequests)
   alerts.push(...time.alerts)
   alerts.sort((a, b) => levels.indexOf(b.level) - levels.indexOf(a.level))

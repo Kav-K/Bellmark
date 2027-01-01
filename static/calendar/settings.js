@@ -1,5 +1,66 @@
 // Render delivery choices and save time zone and follow-up preferences.
+let currentSection = 'general',
+  changedSettings = false
+function showSection(key, push = true, focus = false) {
+  if (key !== 'calendar') forgetFeed()
+  currentSection = key
+  for (const pane of document.querySelectorAll('#settings [data-pane]'))
+    pane.hidden = !pane.dataset.pane.split(' ').includes(key)
+  for (const button of document.querySelectorAll('#settings-nav [data-pref]')) {
+    if (button.dataset.pref === key) button.setAttribute('aria-current', 'page')
+    else button.removeAttribute('aria-current')
+  }
+  $('settings-picker').value = key
+  txt('channel-title', key === 'texts' ? 'Text messages' : 'Phone calls')
+  if (push) history.replaceState(null, '', '/app#settings' + (key === 'general' ? '' : '/' + key))
+  if (focus) {
+    if (window.scrollY > 100) $('settings').scrollIntoView({ block: 'start' })
+    $('preference-page').focus({ preventScroll: true })
+  }
+}
+function withSavedSettings(next) {
+  if (!changedSettings) return next()
+  notice('Discard changes?', 'Your settings haven’t been saved yet.', 'Discard changes', () => {
+    $('text-agree').checked = false
+    $('number').value = ''
+    $('code').value = ''
+    $('code-agree').checked = false
+    drawPrefs()
+    next()
+  })
+}
+function selectSection(key) {
+  $('settings-picker').value = currentSection
+  if (key !== currentSection) withSavedSettings(() => showSection(key, true, true))
+}
+for (const b of document.querySelectorAll('[data-pref]'))
+  b.onclick = () => selectSection(b.dataset.pref)
+$('settings-picker').onchange = () => selectSection($('settings-picker').value)
+$('settings').addEventListener('change', (e) => {
+  if (
+    e.target.id !== 'feed-titles' &&
+    e.target.id !== 'settings-picker' &&
+    e.target.type !== 'tel' &&
+    e.target.id !== 'code'
+  )
+    changedSettings = true
+})
+on('settings-logout', () => $('signout').click())
+function previewZone() {
+  const z = $('tz').value || tz()
+  txt(
+    'local-preview',
+    format(
+      Date.now(),
+      { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' },
+      z,
+    ),
+  )
+}
+$('tz').onchange = previewZone
 function drawPrefs() {
+  drawFeed()
+  changedSettings = false
   const m = data.preferences,
     p = data.phone || {},
     l = data.limits
@@ -8,15 +69,39 @@ function drawPrefs() {
       $(key).add(new Option(tz(), tz()))
     $(key).value = tz()
   }
+  previewZone()
+  txt('settings-name', data.name || 'your account')
+  txt(
+    'summary-discord',
+    !m.installed
+      ? 'Connect'
+      : m.dmState === 'blocked'
+        ? 'Check access'
+        : m.briefing
+          ? m.briefing + ' AM briefing'
+          : 'On',
+  )
+  const status = (on) =>
+    p.unavailable ? 'Unavailable' : !p.verified ? 'Set up' : on ? 'On' : 'Off'
+  txt(
+    'summary-texts',
+    p.smsPaused ? 'Paused' : p.sms && p.detailed ? 'On · with notes' : status(p.sms),
+  )
+  txt('summary-calls', p.calls ? 'Important only' : status(p.calls))
+  txt(
+    'delivery-summary',
+    m.enabled ? 'Choose a channel to change your alerts.' : 'Delivery is paused for all channels.',
+  )
   $('follow').value = String(m.follow)
   $('call-at').value = String(m.callDelay)
   $('delivery').checked = m.enabled
   $('briefing').value = m.briefing == null ? 'off' : String(m.briefing)
   $('auto-help').checked = m.timeHelp !== false
+  $('dm-chat').checked = !!m.chat
   txt(
     'dm-info',
     m.dmState === 'sent'
-      ? 'Discord accepted your last DM. Send another test to check your notifications.'
+      ? 'Your last message reached Discord.'
       : 'Check that your privacy settings let Bellmark send you reminders.',
   )
   $('test-dm').disabled = !m.installed
@@ -75,14 +160,23 @@ function drawPrefs() {
 submit('preferences', async () => {
   await api('preferences', {
     zone: $('tz').value,
-    follow: +$('follow').value,
-    callDelay: +$('call-at').value,
     enabled: $('delivery').checked,
-    timeHelp: $('auto-help').checked,
-    briefing: $('briefing').value === 'off' ? null : Number($('briefing').value),
   })
   await refresh(true)
   flash('Your settings were saved.')
+})
+submit('discord-settings', async () => {
+  await api('preferences', {
+    follow: +$('follow').value,
+    briefing: $('briefing').value === 'off' ? null : Number($('briefing').value),
+  })
+  await refresh(true)
+  flash('Discord settings saved.')
+})
+submit('ai-settings', async () => {
+  await api('preferences', { timeHelp: $('auto-help').checked, chat: $('dm-chat').checked })
+  await refresh(true)
+  flash('AI settings saved.')
 })
 submit('onboard-form', async () => {
   await api('preferences', { zone: $('welcome-zone').value })

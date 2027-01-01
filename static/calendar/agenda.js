@@ -277,8 +277,16 @@ function draw() {
       labels = []
     if (m.important) labels.push('Important')
     if (m.rule !== 'once')
-      labels.push(Array.from($('repeat').options).find((o) => o.value === m.rule)?.text || m.rule)
-    if (m.escalate && data.preferences.follow && data.limits.repeats) labels.push('Follow-ups')
+      labels.push(
+        m.repeatLabel ||
+          Array.from($('repeat').options).find((o) => o.value === m.rule)?.text ||
+          m.rule,
+      )
+    if (m.persistent)
+      labels.push(
+        'Until done · ' + (m.persistent < 60 ? m.persistent + ' min' : m.persistent / 60 + ' hr'),
+      )
+    else if (m.escalate && data.preferences.follow && data.limits.repeats) labels.push('Follow-ups')
     if (m.zone !== tz() && m.rule !== 'once') labels.push(m.zone)
     if (m.state.dm === 'sent') labels.push('DM sent')
     if (labels.length) body.append(node('div', 'line-tags', labels.join(' · ')))

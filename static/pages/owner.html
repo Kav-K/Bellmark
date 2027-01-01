@@ -74,6 +74,55 @@
         </div>
       </dialog>
       <div id="summary" hidden>
+        <section id="delivery" aria-labelledby="delivery-title" hidden>
+          <div class="line">
+            <h2 id="delivery-title">Deliveries</h2>
+            <small>Last 24 hours</small>
+          </div>
+          <div id="delivery-summary" role="status"></div>
+          <div class="line">
+            <span id="delivery-alert" role="alert"></span>
+            <a id="delivery-link" href="https://remind.kaveenk.com/admin#history" rel="noreferrer">
+              Review history ↗
+            </a>
+          </div>
+          <details id="history" hidden>
+            <summary>Delivery history · 7 days</summary>
+            <div class="line receipt-tools">
+              <select id="delivery-kind" aria-label="Delivery channel">
+                <option value="all">All channels</option>
+                <option value="dm">Discord</option>
+                <option value="nudge">Persistent</option>
+                <option value="again1">First follow-up</option>
+                <option value="again2">Second follow-up</option>
+                <option value="briefing">Briefing</option>
+                <option value="sms">Text</option>
+                <option value="call">Call</option>
+                <option value="push">App</option>
+              </select>
+              <select id="delivery-filter" aria-label="Delivery status">
+                <option value="all">All outcomes</option>
+                <option value="new">Needs review</option>
+                <option value="issue">All issues</option>
+                <option value="sent">Sent</option>
+                <option value="pending">Pending</option>
+                <option value="skipped">Skipped</option>
+              </select>
+              <button id="delivery-read" type="button" hidden>Mark shown issues reviewed</button>
+            </div>
+            <p id="delivery-status" role="status"></p>
+            <ol id="delivery-list"></ol>
+            <div class="line">
+              <button id="delivery-back" type="button">Newer</button>
+              <span id="delivery-page"></span>
+              <button id="delivery-next" type="button">Older</button>
+            </div>
+            <p>
+              Sent means the service accepted the notification. A completed call may have gone to
+              voicemail. Reviewing an issue clears its alert and never resends a reminder.
+            </p>
+          </details>
+        </section>
         <section id="capacity" aria-labelledby="capacity-heading">
           <div class="line">
             <h2 id="capacity-heading">Delivery and time limits</h2>

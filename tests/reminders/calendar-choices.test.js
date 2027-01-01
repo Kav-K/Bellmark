@@ -77,7 +77,7 @@ test('Relative business days, holiday offsets and reverse ordinals resolve witho
   assert.ok(eligible('a quarter of an hour before noon on the first Monday in January'))
   assert.throws(() => parseWhen('next Friday at 4pm PST', zone, 'once', now))
 })
-test('Unrepresentable repeats never become a simpler schedule through the AI fallback', async (t) => {
+test('Monthly ordinals and weekday groups show an exact schedule and never degrade to simpler repeats', async (t) => {
   for (const value of [
     'on the last Friday of every month at 5pm',
     'every Tuesday and Thursday at 3pm',
@@ -87,9 +87,13 @@ test('Unrepresentable repeats never become a simpler schedule through the AI fal
     let r = slash(value)
     if (r.data.components && option(r, 'assist')) r = press(option(r, 'assist'))
     if (r.finish) r = await r.finish()
-    assert.match(r.data.content, /repeat pattern/, value)
-    assert.equal(pick(r), undefined)
+    assert.match(r.data.content, /Repeat schedule/, value)
+    assert.ok(pick(r))
     assert.equal(calls.length, 0)
     assert.deepEqual(p.list(uid), [])
+    press(pick(r))
+    const [saved] = p.list(uid)
+    assert.ok(saved.next > saved.due)
+    assert.match(saved.repeatLabel, /Last Fri|Last business day|Tue, Thu/)
   }
 })

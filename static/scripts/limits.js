@@ -43,8 +43,8 @@
     const status = $('usage-status')
     const headings = {
       ok: 'No capacity warnings.',
-      warn: 'Approaching a limit',
-      critical: 'Check remaining capacity',
+      warn: 'Needs attention',
+      critical: 'Check delivery and capacity',
       full: 'A limit has been reached',
       past: 'Recent peaks',
       unavailable: 'Usage unavailable. Refresh to check before changing limits.',
@@ -119,7 +119,9 @@
         ' issues in 24 hours',
     )
   }
+  const receipts = ownerHistory({ $, tag, network, monitor, text, date })
   function renderSummary(s) {
+    receipts.paint(s.delivery)
     timeSpending(s)
     paintUsage(s)
     const g = s.gateway,

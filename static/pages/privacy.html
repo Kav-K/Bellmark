@@ -85,7 +85,7 @@
       <p>
         In Discord this happens automatically only for a submitted time field containing recognized
         scheduling words and numbers. Turn off
-        <b>Suggest times for unusual wording</b>
+        <b>Suggest times in Discord</b>
         in
         <a href="/app#settings">Settings</a>
         to be asked first. Other eligible wording and times extracted from one-line notes require a
@@ -122,9 +122,27 @@
         approve edits. Drafts are encrypted and expire after 20 minutes. The cost ledger does not
         contain your prompts, replies or reminder notes.
       </p>
+      <h2 id="chat">Private chat with Bellmark</h2>
+      <p>
+        Discord sends Bellmark new direct messages you address to the bot. It has no access to your
+        conversations with other people. When chat is off, Bellmark can offer setup but does not
+        save that text or send it to OpenAI. It ignores quoted messages and files.
+      </p>
+      <p>
+        Turn on
+        <b>/chat</b>
+        or use
+        <a href="/app#settings/ai">AI &amp; privacy</a>
+        to schedule by conversation. OpenAI receives your message, up to three recent exchanges, the
+        local clock and the same active reminder details described above. Keep sensitive material
+        out of chat. Bellmark asks for approval before changing reminders. Its encrypted context
+        expires after 20 minutes of inactivity. Type “forget” to clear it, or “stop chat” to turn
+        chat off and clear it. Bellmark requests removal of its own chat replies after 20 minutes.
+        Your messages remain in Discord until you remove them.
+      </p>
       <h2>Morning briefings and duplicates</h2>
       <p>
-        If you enable a briefing, Bellmark sends the day's upcoming reminders to your private
+        If you enable a briefing, Bellmark sends today's reminders and open items to your private
         Discord messages, including their notes. It skips empty days. Bellmark requests removal of
         each briefing at the next local midnight. Discord and your devices may keep copies.
         Briefings and duplicate checks run locally on Bellmark's server.
@@ -136,6 +154,21 @@
         your session. We use secure first-party cookies for sign-in and keep the current draft
         reference in your browser tab while you sign in. We do not request your Discord password,
         email, friend list or a list of your servers.
+      </p>
+      <p>
+        Optional calendar subscriptions share a read-only link. Anyone with the link can see your
+        reminder times and, only if you choose, your titles. Bellmark keeps a hash of the
+        credential. Google, Apple or another calendar service can store a copy and choose how often
+        to refresh. Replace or revoke your link in
+        <a href="/app#settings/calendar">Calendar settings</a>
+        to stop future downloads. Remove the calendar from your devices separately.
+      </p>
+      <h2>Delivery records</h2>
+      <p>
+        For seven days, the owner can see the channel, schedule time, attempt count and status of
+        reminder deliveries. These records leave out notes, Discord names, phone numbers and links.
+        Deleting your account removes the associated delivery history. Provider and billing records
+        have separate retention periods.
       </p>
       <h2>Optional phone alerts</h2>
       <p>
@@ -149,10 +182,11 @@
       <p>
         Enter only your own US or Canadian number. Twilio makes one automated call when you request
         a code or confirm a test. Important reminders can trigger calls only after a separate
-        opt-in. Calls are generic and are not recorded by Bellmark. By default, text alerts also
-        leave out your notes and source links. The phone service uses a separate account reference.
-        We encrypt phone numbers at rest and check codes with a keyed digest. Codes expire after
-        five minutes or five failed attempts.
+        opt-in. During a reminder call, press 1 to mark it done or 2 to snooze for ten minutes.
+        Anyone who answers the phone could make that choice. Calls are generic and are not recorded
+        by Bellmark. By default, text alerts also leave out your notes and source links. The phone
+        service uses a separate account reference. We encrypt phone numbers at rest and check codes
+        with a keyed digest. Codes expire after five minutes or five failed attempts.
       </p>
       <p>
         Subscribers may choose

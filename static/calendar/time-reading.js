@@ -14,12 +14,14 @@ function showTimeChoices(times, alternate = false) {
   list.textContent = ''
   if (alternate) list.append(node('small', 'time-alt', 'Or choose another time'))
   for (const t of times || []) {
-    const repeat = Array.from($('repeat').options).find((o) => o.value === t.rule)?.text
+    const repeat =
+      t.repeatLabel || Array.from($('repeat').options).find((o) => o.value === t.rule)?.text
     const option = button(
       '',
       () => {
         const form = working
         if (!form) return
+        customRule(t)
         form.rule = t.rule
         form.source = t.source
         pickInstant(t.due, t.exact)
@@ -47,7 +49,8 @@ function drawReading(t) {
   txt('leaf-day', format(t.due, { day: 'numeric' }, t.zone))
   txt('wall-clock', t.clock)
   txt('wall-date', t.date)
-  const cadence = Array.from($('repeat').options).find((o) => o.value === t.rule)?.text
+  const cadence =
+    t.repeatLabel || Array.from($('repeat').options).find((o) => o.value === t.rule)?.text
   txt('wall-zone', t.zone.replaceAll('_', ' ') + (t.rule === 'once' ? '' : ' · ' + cadence))
   const hint = [
     t.hint,

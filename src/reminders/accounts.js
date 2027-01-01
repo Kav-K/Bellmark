@@ -6,7 +6,7 @@ const { zone } = require('./time')
 const { HOUR, MIN } = require('../shared/constants')
 const { bool, check, dict, validSnow } = require('../shared/validation')
 
-function createAccounts({ sql, v: storage, clock, access }) {
+function createAccounts({ chat, sql, v: storage, clock, access }) {
   const { one, run, tx } = sql
   const uidFor = (discordId) => {
     check(validSnow(discordId), 'Discord account required.', 401)
@@ -57,12 +57,13 @@ function createAccounts({ sql, v: storage, clock, access }) {
       installed: !!account.installed,
       dmState: account.dmState,
       briefing: one('SELECT hour FROM morning WHERE uid=?', uid)?.hour ?? null,
+      chat: !!one('SELECT 1 FROM chat_settings WHERE uid=?', uid),
       timeHelp: !one('SELECT 1 FROM manual_time_help WHERE uid=?', uid),
     }
   }
   function preferences(uid, input) {
     access.guard(uid)
-    dict(input, ['zone', 'follow', 'callDelay', 'enabled', 'timeHelp', 'briefing'])
+    dict(input, ['zone', 'follow', 'callDelay', 'enabled', 'timeHelp', 'chat', 'briefing'])
     const row = member(uid)
     const timeZone = input.zone !== undefined ? zone(input.zone) : row.zone
     const follow = input.follow ?? row.follow,
@@ -73,6 +74,11 @@ function createAccounts({ sql, v: storage, clock, access }) {
     )
     const enabled = bool(input.enabled, row.enabled)
     const timeHelp = bool(input.timeHelp, row.timeHelp)
+    const useChat = bool(input.chat, row.chat)
+    check(
+      !useChat || (row.installed && timeZone),
+      'Set a time zone and add Bellmark before enabling chat.',
+    )
     const hour = input.briefing === undefined ? row.briefing : input.briefing
     check(
       hour === null ||
@@ -108,11 +114,18 @@ function createAccounts({ sql, v: storage, clock, access }) {
         clock(),
         uid,
       )
+      if (useChat !== row.chat) chat.enable(uid, useChat)
+      if (useChat && timeZone !== row.zone) chat.begin(uid, true)
       if (timeHelp !== row.timeHelp)
         run(
           timeHelp
             ? 'DELETE FROM manual_time_help WHERE uid=?'
             : 'INSERT INTO manual_time_help VALUES(?)',
+          uid,
+        )
+      if (!follow || !enabled)
+        run(
+          "UPDATE queue SET state='off' WHERE kind='nudge' AND state='waiting' AND rid IN(SELECT id FROM reminders WHERE uid=?)",
           uid,
         )
       if (!enabled)

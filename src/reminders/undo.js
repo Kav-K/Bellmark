@@ -1,6 +1,7 @@
 'use strict'
 
 // Restore the immediately preceding schedule, never an old job or a delivered alert.
+const { advanced, describeRule } = require('./recurrence')
 const { MIN } = require('../shared/constants')
 const { check, dict, validId } = require('../shared/validation')
 
@@ -99,7 +100,13 @@ function createUndo({ sql, storage, clock, guard, inc, restore, details }) {
     const items = rows.map((row) => {
       const { fields } = storage.open(context(uid, row), row.prior)
       const { note } = details({ uid, id: row.rid, body: fields.body })
-      return { ...receipt(row), note, due: fields.due, rule: fields.rule }
+      return {
+        ...receipt(row),
+        note,
+        due: fields.due,
+        rule: fields.rule,
+        ...(advanced(fields.rule) && { repeatLabel: describeRule(fields.rule) }),
+      }
     })
     return { items, page, pages, total, asOf: now }
   }

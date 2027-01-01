@@ -2,6 +2,7 @@
 
 // Lease only the current version. After a crash a paid call is uncertain and must never be replayed.
 
+const { followups } = require('./persistence')
 const { textAllowed } = require('./limits')
 const {
   DAY,
@@ -13,16 +14,23 @@ const {
 } = require('../shared/constants')
 const { check } = require('../shared/validation')
 
-function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
+function createQueue({ delivery, sql, clock, policy, member, inc, hit, read, project, details }) {
+  const rearm = followups({ sql, clock, details, member, policy })
   const { one, all, run, tx } = sql
   // The broker alone knows who chose the longer line wait. It checks
   // both that choice and actual line pressure before every late dispatch.
   const paidWindow = (kind) => (kind === 'call' ? BUSY_CALL_WINDOW : SMS_WINDOW)
-  const cutoff = (kind) => (kind === 'dm' ? DAY : kind.startsWith('again') ? 4 * MIN : PHONE_FRESH)
+  const cutoff = (kind) =>
+    kind === 'dm' ? DAY : kind === 'nudge' || kind.startsWith('again') ? 4 * MIN : PHONE_FRESH
   function claimJob(canSendDM = true, lane = 'all') {
     check(['all', 'dm', 'call', 'sms'].includes(lane))
     const now = clock()
     return tx(() => {
+      for (const job of all(
+        "SELECT q.*,r.uid FROM queue q JOIN reminders r ON q.rid=r.id WHERE q.state='working' AND q.lease<? AND q.kind IN ('sms','call')",
+        now,
+      ))
+        delivery.record(job, 'uncertain')
       run(
         "UPDATE queue SET state=CASE WHEN kind IN ('call','sms') THEN 'uncertain' ELSE 'waiting' END WHERE state='working' AND lease<?",
         now,
@@ -48,10 +56,10 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
          WHERE q.state='waiting' AND q.at<=? AND (r.next IS NULL OR r.next>?)
            AND (q.ready<=? OR q.kind='call')
            AND NOT EXISTS(SELECT 1 FROM recipient_wait d WHERE d.job=q.job AND d.until>?)
-           AND (?='all' OR q.kind=? OR (?='dm' AND q.kind IN ('again1','again2')))
+           AND (?='all' OR q.kind=? OR (?='dm' AND q.kind IN ('again1','again2','nudge')))
            AND (? OR q.kind IN ('sms','call'))
          ORDER BY CASE WHEN q.kind IN ('call','sms') THEN q.at ELSE q.ready END,
-           (q.kind='dm') DESC,q.rowid LIMIT 40`,
+           (q.kind='dm') DESC,(q.kind='nudge'),q.rowid LIMIT 40`,
         now,
         now,
         now,
@@ -73,6 +81,8 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
         function skip(reason) {
           run('UPDATE queue SET state=? WHERE job=?', reason, job.job)
           inc(job.kind + '_' + reason)
+          delivery.record(job, reason)
+          rearm(job, reason)
         }
         // Even after a long outage, never replay a suspended occurrence.
         if (
@@ -85,6 +95,10 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
         const window = job.joined != null ? paidWindow(job.kind) : cutoff(job.kind)
         if (now - job.at > window) {
           skip('missed')
+          continue
+        }
+        if (job.kind === 'nudge' && (!preferences.follow || !limits.repeats)) {
+          skip('off')
           continue
         }
         if (
@@ -137,6 +151,7 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
     const preferences = member(job.uid)
     const limits = policy().limits
     if (!preferences.enabled || (job.phone && !limits.phone)) return false
+    if (job.kind === 'nudge') return !!(preferences.follow && limits.repeats)
     if (job.kind.startsWith('again'))
       return Math.min(preferences.follow, limits.repeats) >= Number(job.kind.at(-1))
     if (job.phone && clock() - job.at > paidWindow(job.kind)) return false
@@ -148,6 +163,9 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
     return project(read(job.uid, job.rid, job.version))
   }
   function finish(job, state) {
+    return tx(() => finishLease(job, state))
+  }
+  function finishLease(job, state) {
     if (!one("SELECT 1 FROM queue WHERE job=? AND tries=? AND state='working'", job.job, job.tries))
       return
     const now = clock()
@@ -211,11 +229,13 @@ function createQueue({ sql, clock, policy, member, inc, hit, read, project }) {
       run('UPDATE members SET dmState=? WHERE uid=?', state, job.uid)
       if (state === 'blocked')
         run(
-          "UPDATE queue SET state='blocked' WHERE rid=? AND kind IN ('again1','again2') AND state='waiting'",
+          "UPDATE queue SET state='blocked' WHERE rid=? AND kind IN ('again1','again2','nudge') AND state='waiting'",
           job.rid,
         )
     }
+    delivery.record(job, state)
     inc(job.kind + '_' + state)
+    rearm(job, state)
   }
   return { claimJob, current, isCurrent, finish }
 }

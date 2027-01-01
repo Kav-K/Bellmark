@@ -4,6 +4,7 @@
 
 const { delivery, secure } = require('./components')
 const { present, testDM } = require('./embeds')
+const { directChat } = require('./chat')
 const { interact } = require('./interactions')
 const { APP, MIN } = require('../shared/constants')
 const { id, vault } = require('../shared/crypto')
@@ -44,9 +45,7 @@ function messenger(planner, rest, key) {
         (Number.isInteger(code) && code >= 1000 && code < 1000000 ? String(code) : classify(err)),
     )
   }
-  async function send(uid, body, nonce, ok = () => true) {
-    const access = planner.access.guard(uid)
-    const recipient = planner.who(uid)
+  async function open(recipient) {
     const channel = await rest.post('/users/@me/channels', { body: { recipient_id: recipient } })
     check(
       validSnow(channel.id) &&
@@ -54,6 +53,11 @@ function messenger(planner, rest, key) {
         (!channel.recipients || channel.recipients.some((x) => x.id === recipient)),
       'Private channel unavailable.',
     )
+    return channel.id
+  }
+  async function send(uid, body, nonce, ok = () => true) {
+    const access = planner.access.guard(uid)
+    const channel = { id: await open(planner.who(uid)) }
     const latest = planner.access.guard(uid)
     check(
       access.handle === latest.handle && access.version === latest.version,
@@ -91,13 +95,13 @@ function messenger(planner, rest, key) {
       return classify(e)
     }
   }
-  async function briefing(uid, body, nonce, ok, until) {
+  async function briefing(uid, body, nonce, ok, until, scope = 'briefing') {
     const addr = await send(uid, body, nonce, ok)
     if (addr)
       planner.run(
         'INSERT INTO receipts(k,rid,version,addr,at,ready) VALUES(?,?,0,?,?,?)',
         nonce,
-        'briefing',
+        scope,
         storage.seal('receipt/' + nonce, addr),
         planner.clock(),
         until,
@@ -173,7 +177,12 @@ function messenger(planner, rest, key) {
       metric(e, 'callback')
     }
   }
-  return { send, dm, clean, dispatch, briefing }
+  const direct = directChat(planner, {
+    open,
+    reply: briefing,
+    typing: (channel) => rest.post('/channels/' + channel + '/typing'),
+  })
+  return { send, dm, clean, dispatch, briefing, direct }
 }
 
 module.exports = { classify, messenger }

@@ -26,9 +26,14 @@ async function phoneAction({
   if (route === '/api/phone/delivery')
     return privateResult(await textDelivery(planner, uid, phoneClient, body))
   if (route === '/api/phone/choices') {
-    dict(body, ['sms', 'calls', 'urgent', 'extendedWait', 'confirm'])
+    dict(body, ['sms', 'calls', 'urgent', 'extendedWait', 'confirm', 'callDelay'])
     check(!body.sms, 'Use the separate text agreement.', 409)
-    return privateResult(await phoneClient.consent({ ...body, zone: preferences.zone, ref }))
+    const { callDelay, ...choices } = body
+    check(callDelay === undefined || [0, 5, 15].includes(callDelay), 'Choose when to call.')
+    const result = await phoneClient.consent({ ...choices, zone: preferences.zone, ref })
+    if (callDelay !== undefined && callDelay !== preferences.callDelay)
+      planner.preferences(uid, { callDelay })
+    return privateResult(result)
   }
   if (route === '/api/phone/format') {
     dict(body, ['details', 'confirm'])

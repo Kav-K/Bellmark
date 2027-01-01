@@ -363,3 +363,86 @@ summary {
     gap: 5px;
   }
 }
+#delivery-summary {
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 1rem;
+  word-spacing: 0.05em;
+}
+#delivery .line {
+  gap: 0.6rem;
+}
+#delivery h2 {
+  margin-bottom: 0;
+}
+#delivery .line:first-child {
+  margin-bottom: 0.75rem;
+}
+#delivery-alert {
+  color: #355f51;
+  font-size: 0.94rem;
+}
+#delivery[data-issue='yes'] #delivery-alert {
+  color: #902c12;
+  font-weight: 600;
+}
+#delivery[data-issue='yes'] {
+  border-left: 4px solid #c86433;
+}
+#delivery-link {
+  color: #13523e;
+}
+#history {
+  scroll-margin-top: 1rem;
+}
+#history select {
+  border: 1px solid #adbeb3;
+  border-radius: 8px;
+  padding: 9px;
+  min-height: 44px;
+  background: white;
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+}
+.receipt-tools {
+  padding: 1rem 0;
+}
+#delivery-list {
+  padding: 0;
+  list-style: none;
+}
+#delivery-list li {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.45fr 0.85fr;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #d1dcd4;
+  max-width: none;
+  font-variant-numeric: tabular-nums;
+}
+#delivery-list li span:first-child {
+  color: #153629;
+}
+#delivery-list li[data-severity='issue'] span:nth-child(2) {
+  color: #a42810;
+  font-weight: 600;
+}
+#delivery-list li[data-severity='sent'] span:nth-child(2) {
+  color: #166747;
+}
+#delivery-list time,
+#delivery-list small {
+  font-size: 0.84rem;
+}
+@media (max-width: 680px) {
+  #delivery-list li {
+    grid-template-columns: 1.4fr 1fr;
+  }
+  #delivery-list li > *:nth-child(even) {
+    text-align: right;
+  }
+  #delivery-list time {
+    font-size: 0.75rem;
+  }
+}

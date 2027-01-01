@@ -2,6 +2,7 @@
 
 // Only user-install commands belong here. Registration is a separate operator action.
 
+const { cadence } = require('../reminders/persistence')
 const { options } = require('../reminders/time')
 
 const every = Object.entries(options).map(([value, name]) => ({ value, name }))
@@ -9,7 +10,7 @@ const boolOpt = (name, description) => ({ type: 5, name, description })
 const opt = (name, description, extra = {}) => ({ type: 3, name, description, ...extra })
 const timing = opt(
   'when',
-  'Time only · today at midnight or after lunch Friday · OpenAI may suggest a time',
+  'Try every third Friday at 4pm or weekdays until May 3 · OpenAI can suggest a time',
   {
     autocomplete: true,
     max_length: 100,
@@ -47,6 +48,13 @@ const commands = [
         'phone',
         'Allow your optional reminder texts and, if important, calls. Choose false for Discord only.',
       ),
+      {
+        type: 4,
+        name: 'persistent',
+        description:
+          'Keep nudging in DMs until done or the next occurrence (up to 7 days for one-offs)',
+        choices: [...cadence].map(([value, name]) => ({ name, value })),
+      },
       zoneOption,
     ],
   },
@@ -60,6 +68,16 @@ const commands = [
         max_length: 500,
       }),
     ],
+  },
+  {
+    type: 1,
+    name: 'chat',
+    description: 'Set up conversational reminders in DMs with Bellmark or clear recent context',
+  },
+  {
+    type: 1,
+    name: 'today',
+    description: 'See what’s due today and take care of open reminders',
   },
   {
     type: 1,

@@ -35,7 +35,13 @@ function admin(planner, discord, phoneClient) {
       phoneClient.summary().catch(() => null),
       planner.timeClient?.summary().catch(() => null),
     ])
-    const state = { ...planner.summary(), gateway: discord.status(), phone, assistant }
+    const state = {
+      ...planner.summary(),
+      delivery: planner.delivery.summary(),
+      gateway: discord.status(),
+      phone,
+      assistant,
+    }
     return { ...state, capacity: capacity(state) }
   }
   async function edit(body, via) {

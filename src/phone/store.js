@@ -1,6 +1,7 @@
 'use strict'
 
 const { accountUsage } = require('./usage')
+const { keypadBroker } = require('./keypad')
 const { createLines } = require('./lines')
 const { createTexts } = require('./texts')
 const { createBudget } = require('./budget')
@@ -96,6 +97,20 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     clock,
     profile,
     usage: (data) => accountUsage(sql, clock(), data),
+    outcomes({ jobs }) {
+      check(Array.isArray(jobs) && jobs.length > 0 && jobs.length <= 64 && jobs.every(validId))
+      const query = sql.db
+        .prepare(`SELECT s.job,s.state, d.status, s.next IS NOT NULL AS more FROM spend s
+        LEFT JOIN delivery_details d ON d.job=s.job WHERE s.job=? AND s.kind IN ('call','sms')`)
+      return jobs
+        .map((job) => query.get(job))
+        .filter(Boolean)
+        .map(({ job, state, status, more }) => ({
+          job,
+          state: state === 'blocked' ? 'blocked' : status || state,
+          more: !!more,
+        }))
+    },
     async request(data) {
       current(data)
       return request(data)
@@ -125,6 +140,7 @@ function phoneStore(file, key, carrier, clock = Date.now) {
       current({ ref, revision })
       return remove(ref)
     },
+    keypad: keypadBroker({ sql, v: storage, carrier, clock }),
     send,
     sample,
     summary,

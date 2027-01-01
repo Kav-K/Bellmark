@@ -2,8 +2,10 @@
 
 // Build private responses, reminder cards and modals. Never allow note text to trigger mentions.
 
+const { cadence } = require('../reminders/persistence')
 const { clockInfo } = require('../reminders/interpretation')
-const { options } = require('../reminders/time')
+const { advanced } = require('../reminders/recurrence')
+const { options, repeatLabel } = require('../reminders/time')
 const { ORIGIN } = require('../shared/constants')
 const { colors, card, schedule, agenda, plain, clip, relative: rel } = require('./embeds')
 
@@ -47,7 +49,7 @@ const undoButton = (reminder) =>
   btn(undoLabels[reminder.undoKind] || 'Undo edit', 'undo:' + marker(reminder))
 const when = (ms) => '<t:' + Math.floor(ms / 1000) + ':F>'
 const title = (reminder) => (reminder.important ? '🔔  ' : '') + plain(reminder.note)
-const flag = (reminder) => (reminder.rule === 'once' ? '' : ' · ' + options[reminder.rule])
+const flag = (reminder) => (reminder.rule === 'once' ? '' : ' · ' + repeatLabel(reminder.rule))
 const line = (reminder) => title(reminder) + '\n' + when(reminder.due) + flag(reminder)
 const secure = { parse: [], replied_user: false }
 const response = (content, components = [], embed) => ({
@@ -77,7 +79,17 @@ const custom = (v = {}) =>
     'Overrides the preset. OpenAI may suggest a time. Keep personal details in the note.',
   )
 const repeatPicker = (v) =>
-  label('Repeat', select('repeat', Object.entries(options), v.rule || 'once'))
+  label(
+    'Repeat',
+    select(
+      'repeat',
+      [
+        ...(advanced(v.rule) ? [[v.rule, clip(repeatLabel(v.rule), 98)]] : []),
+        ...Object.entries(options),
+      ],
+      v.rule || 'once',
+    ),
+  )
 const setupButton = () => btn('Settings', 'setup')
 const manageButton = () => btn('My reminders', 'list:0')
 const testButton = () => btn('Send a test DM', 'test', 1)
@@ -118,7 +130,7 @@ function editModal(reminder) {
     ),
     repeatPicker(reminder),
     toggle('Important', 'important', 'Allows a call if enabled.'),
-    toggle('Follow-up DMs', 'escalate', 'Repeat until done, per your settings.'),
+    toggle('Follow-up DMs', 'escalate', 'Standard follow-ups at 5 and 15 minutes.'),
     toggle('Allow phone alerts', 'phone', 'Off means Discord only.'),
   ])
 }
@@ -132,7 +144,11 @@ function detailCard(planner, uid, reminder, heading = 'Reminder') {
         ? 'Texts and calls if enabled'
         : 'Texts if enabled'
       : 'Discord only',
-    reminder.escalate && planner.member(uid).follow && 'Follow-up DMs',
+    reminder.persistent
+      ? planner.member(uid).follow && planner.policy().limits.repeats
+        ? cadence.get(reminder.persistent) + ' until done'
+        : 'Persistent DMs paused'
+      : reminder.escalate && planner.member(uid).follow && 'Follow-up DMs',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -177,9 +193,12 @@ function actions(reminder, manager = false, due = true) {
       btn('Snooze', 'snooze:' + mark, due ? 1 : 2),
       btn('Reschedule', 'move:' + mark),
       jump(reminder),
+      manager &&
+        !due &&
+        btn(reminder.persistent ? 'Change interval' : 'Repeat until done', 'persist:' + mark),
     ),
   ]
-  if (!manager) a.push(row(menuButton(reminder), manageButton()))
+  if (!manager) a.push(row(menuButton(reminder)))
   if (manager)
     a.push(
       row(
@@ -194,18 +213,21 @@ function actions(reminder, manager = false, due = true) {
 }
 function delivery(reminder, kind) {
   const header =
-    kind === 'again1'
-      ? 'Still on your list · 5 min'
-      : kind === 'again2'
-        ? 'Last follow-up · 15 min'
-        : reminder.important
-          ? 'Important reminder'
-          : 'Due now'
+    kind === 'nudge'
+      ? 'Still due'
+      : kind === 'again1'
+        ? 'Still on your list · 5 min'
+        : kind === 'again2'
+          ? 'Last follow-up · 15 min'
+          : reminder.important
+            ? 'Important reminder'
+            : 'Due now'
   return {
     embeds: [
       schedule(reminder, header, {
         tone: reminder.important ? colors.important : colors.due,
         next: true,
+        footer: reminder.persistent ? cadence.get(reminder.persistent) + ' until done' : undefined,
       }),
     ],
     components: actions(reminder),
@@ -225,7 +247,13 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
     ...(local.hint ? [local.hint] : []),
   ]
   const alerts = []
-  if (count) alerts.push(count === 1 ? 'Follow-up after 5 min' : 'Follow-ups after 5 & 15 min')
+  if (reminder.persistent)
+    alerts.push(
+      preferences.follow && limits.repeats
+        ? cadence.get(reminder.persistent) + ' until done'
+        : 'Persistent DMs paused',
+    )
+  else if (count) alerts.push(count === 1 ? 'Follow-up after 5 min' : 'Follow-ups after 5 & 15 min')
   if (reminder.phone && limits.phone && limits.sms && limits.allSms) alerts.push('Text if enabled')
   if (reminder.important && reminder.phone && limits.phone && limits.call && reminder.callAt) {
     alerts.push('Call if enabled and still open · ' + clockInfo(reminder.callAt, zone).clock)
@@ -255,7 +283,7 @@ function confirm(planner, uid, reminder, message = 'Scheduled') {
     schedule(reminder, '✓  ' + message, {
       zone,
       notices,
-      footer: alerts.join('  ·  ') || 'Discord only',
+      footer: alerts.join('  ·  ') || undefined,
       tone: message === 'Snoozed' ? colors.calendar : undefined,
     }),
   )
@@ -342,7 +370,7 @@ function privateList(planner, uid, page = 0) {
     list.push({
       label: i + 1 + '. ' + clip(reminder.note, 86),
       value: marker(reminder),
-      description: options[reminder.rule] + ' · ' + reminder.zone,
+      description: clip(repeatLabel(reminder.rule) + ' · ' + reminder.zone, 99),
     })
   }
   return response(
@@ -365,6 +393,7 @@ function privateList(planner, uid, page = 0) {
         : []),
       row(
         btn('New', 'new', 1),
+        btn('Today', 'today:0'),
         !maxPage && btn('Refresh', 'list:0'),
         appLink(),
         btn('Settings', 'setup'),
@@ -384,13 +413,12 @@ function setup(planner, uid) {
   const preferences = planner.member(uid)
   const follow = Math.min(preferences.follow, planner.policy().limits.repeats)
   const lines = [
-    preferences.zone ? '**' + preferences.zone + '**' : 'Set your time zone with /timezone.',
+    preferences.zone ? preferences.zone : 'Set your time zone with /timezone.',
     'Morning briefing · ' + (preferences.briefing ? preferences.briefing + ' AM' : 'Off'),
     'Follow-up DMs · ' + ['Off', '5 min', '5 & 15 min'][follow],
     planner.timeClient &&
       planner.policy().limits.ai &&
-      'OpenAI time suggestions · ' +
-        (preferences.timeHelp ? 'Automatic for time phrases' : 'Ask first'),
+      'AI time help · ' + (preferences.timeHelp ? 'Automatic for time phrases' : 'Ask first'),
     !preferences.enabled && '**Delivery paused**',
   ]
   return response(
@@ -406,6 +434,8 @@ function setup(planner, uid) {
       ),
       row(
         manageButton(),
+        btn('Today', 'today:0'),
+        btn('Chat', 'chat:menu'),
         appLink('#settings', 'Web settings'),
         link('Privacy', ORIGIN + '/privacy'),
       ),

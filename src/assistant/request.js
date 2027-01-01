@@ -3,6 +3,7 @@
 // The provider sees only a time expression and a local reference clock.
 // Free-form completions, tool calls and model-selected delivery settings
 // are deliberately absent. Every candidate is checked again by Bellmark.
+const { seriesRequest, seriesOutput, advancedIntent } = require('./recurring')
 const management = require('./management')
 const { text, check, dict } = require('../shared/validation')
 const { MODEL, MAX_OUTPUT, PRICE } = require('./policy')
@@ -54,6 +55,18 @@ function prompt(payload) {
   dict(payload, ['phrase', 'clock'])
   const phrase = timingOnly(payload.phrase)
   check(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(payload.clock))
+  if (advancedIntent(phrase)) {
+    const body = JSON.stringify({
+      model: MODEL,
+      store: false,
+      service_tier: 'default',
+      reasoning: { effort: 'low' },
+      max_output_tokens: MAX_OUTPUT,
+      ...seriesRequest(phrase, payload.clock),
+    })
+    check(Buffer.byteLength(body) < 5500)
+    return body
+  }
   const { context, fixed } = calendar(phrase, payload.clock)
   const pinned = !!fixed?.date
   const shape = pinned
@@ -138,6 +151,7 @@ function extract(data, fixed = null) {
     if (part.type !== 'output_text' || typeof part.text !== 'string' || part.text.length > 1500)
       return []
     const value = JSON.parse(part.text)
+    if (fixed?.series) return seriesOutput(value)
     dict(value, ['times'])
     if (!Array.isArray(value.times) || value.times.length > 3) return []
     return value.times.map((item) => {
@@ -197,7 +211,10 @@ function openAI(token, send = fetch) {
     const context = JSON.parse(JSON.parse(body).input)
     return {
       receipt: meter(data),
-      times: extract(data, { date: context.targetDate }),
+      times: extract(data, {
+        date: context.targetDate,
+        series: JSON.parse(body).text.format.name === 'bellmark_series',
+      }),
       finished: data.status === 'completed',
     }
   }

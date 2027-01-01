@@ -7,6 +7,8 @@ const { check, text } = require('../shared/validation')
 
 const { DateTime, IANAZone } = require('luxon')
 const chrono = require('chrono-node')
+const { advanced, describeRule, unpack, nextAdvanced, within } = require('./recurrence')
+const { parsePattern } = require('./patterns')
 const { wallClock } = require('./wall-clock')
 const { sourceClock } = require('./zone-input')
 const localZones = [
@@ -57,6 +59,24 @@ const options = {
   monthly: 'Every month',
   yearly: 'Every year',
   hourly: 'Every hour',
+}
+function repeatLabel(rule) {
+  if (advanced(rule)) return describeRule(rule)
+  check(Object.hasOwn(options, rule), 'Unknown repeat pattern.')
+  return options[rule]
+}
+function typedPattern(value, z, now) {
+  if (!z) return null
+  const t = parsePattern(value, zone(z), now)
+  if (!t) return null
+  const d = DT(bounds(t.due, now), t.zone)
+  return {
+    ...t,
+    repeatLabel: describeRule(t.rule),
+    fromPhrase: true,
+    label: d.setLocale('en-US').toFormat('ccc, LLL d, yyyy · h:mm a ZZZZ'),
+    ambiguous: d.getPossibleOffsets().length > 1,
+  }
 }
 const rel =
   /^(?:in )?(?:(?:\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|sixty|half an?)\s*(?:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\s*(?:and )?){1,3}(?:from now|later)?$/i
@@ -166,6 +186,7 @@ function normalizePhrase(value) {
 function recurrenceInput(value, selected) {
   let expr = normalizePhrase(value),
     rule = selected || 'once'
+  expr = expr.replace(/^every 2 weeks\b/i, 'every two weeks')
   check(Object.hasOwn(options, rule), 'Choose a supported repeat schedule.')
   const r = expr.match(
     new RegExp(
@@ -332,6 +353,8 @@ function localSchedule(value, z, ms, calendarZone = z) {
 // A typed cadence is the explicit choice in the calendar. Keep the parser
 // authoritative instead of teaching the browser a second scheduling grammar.
 function previewTime(value, z, preferred, now) {
+  const pattern = typedPattern(text(value, 110), z, now)
+  if (pattern) return pattern
   const typed = recurrenceInput(text(value, 110), 'once').rule
   return {
     ...parseWhen(value, z, typed === 'once' ? preferred : typed, now),
@@ -340,6 +363,22 @@ function previewTime(value, z, preferred, now) {
 }
 function parseWhen(value, z, selected = 'once', now = Date.now()) {
   const input = text(value, 110)
+  const pattern = typedPattern(input, z, now)
+  if (pattern) {
+    check(
+      !selected || selected === 'once' || selected === pattern.rule || advanced(selected),
+      'The repeat setting conflicts with the time you typed.',
+    )
+    return pattern
+  }
+  if (advanced(selected)) {
+    const spec = unpack(selected)
+    check(z, 'Set your time zone first.')
+    const point = parseWhen(input, z, 'once', now)
+    check(point.rule === 'once' && !point.sourceZone, 'For repeats, use your local time zone.')
+    check(within(point.due, spec, z), 'Choose a time on or before the end date.')
+    return { ...point, rule: selected, repeatLabel: describeRule(selected) }
+  }
   const { expr, rule } = recurrenceInput(input, selected)
   const delay = delayMinutes(expr)
   if (!z && delay === null)
@@ -419,6 +458,7 @@ function parseWhen(value, z, selected = 'once', now = Date.now()) {
 function nextAfter(row, after) {
   const { rule, anchor, zone: z } = row
   if (rule === 'once') return null
+  if (advanced(rule)) return nextAdvanced(row, after)
   check(Object.hasOwn(options, rule) && Number.isSafeInteger(anchor), 'Invalid schedule.')
   if (after < anchor) return anchor
   if (rule === 'hourly') return anchor + (Math.floor((after - anchor) / HOUR) + 1) * HOUR
@@ -471,6 +511,7 @@ function snoozeTime(value, z, due, now) {
 
 module.exports = {
   snoozeTime,
+  repeatLabel,
   parseWhen,
   previewTime,
   zone,

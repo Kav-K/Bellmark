@@ -13,6 +13,7 @@ function services(store, measurement = () => ({ checked: false })) {
   return {
     profile: ({ ref }) => store.profile(ref),
     usage: (data) => store.usage(data),
+    outcomes: (data) => store.outcomes(data),
     request: (data) => store.request(data),
     verify: (data) => store.verify(data),
     consent: (data) => store.consent(data.ref, data),
@@ -21,6 +22,7 @@ function services(store, measurement = () => ({ checked: false })) {
     textPermission: (data) => ({ grant: store.textPermission(data) }),
     delivery: (data) => store.delivery(data),
     remove: ({ ref, revision }) => store.remove(ref, revision),
+    keypad: (data) => store.keypad(data),
     deliver: (data) => store.send(data),
     sample: (data) => store.sample(data),
     measurement,

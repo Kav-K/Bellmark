@@ -4,7 +4,7 @@
 // until the owner clicks an exact choice under their current installation.
 const { duplicate } = require('../reminders/duplicates')
 const { preview, fallback } = require('../reminders/interpretation')
-const { options } = require('../reminders/time')
+const { repeatLabel } = require('../reminders/time')
 const { eligible, automatic, available, classifyError, interpret } = require('../assistant/access')
 const { Problem, check, notice } = require('../shared/validation')
 const { ORIGIN } = require('../shared/constants')
@@ -103,12 +103,11 @@ function timeFlow(p, uid) {
         fields: picks.map((t) => ({
           name: t.date,
           value:
-            '**' +
             t.clock +
-            '** · <t:' +
+            ' · <t:' +
             Math.floor(t.due / 1000) +
             ':R>' +
-            (t.rule === 'once' ? '' : ' · ' + options[t.rule]) +
+            (t.rule === 'once' ? '' : ' · ' + repeatLabel(t.rule)) +
             (t.hint ? '\n' + t.hint : '') +
             (t.estimate && !t.hint ? ' · Approximate' : ''),
         })),
@@ -189,6 +188,7 @@ function timeFlow(p, uid) {
       if (canAsk) return clarify(draft, 'Let’s narrow down the time.', true)
       return draftResponse(p, uid, draft, e.message)
     }
+    if (parsed.repeatLabel && parsed.fromPhrase) return card(draft, [parsed], 'Repeat schedule')
     if (parsed.sourceZone) return card(draft, [parsed], 'In your time zone')
     if (parsed.estimate && !parsed.alternatives?.length)
       return card(draft, [parsed], 'Suggested time')

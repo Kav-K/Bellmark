@@ -2,6 +2,7 @@
 
 // Keep uncertain attempts reserved. Reconcile provider receipts and export only accounting facts.
 
+const { proof } = require('./keypad')
 const { rollingUsage } = require('./usage')
 const { MAX, RESERVED, isSid } = require('./policy')
 const { DAY, HOUR, MIN } = require('../shared/constants')
@@ -134,7 +135,17 @@ function createReceipts({
   ) {
     let result
     try {
-      result = await carrier.submit(kind, num, code, channel, test, slot, signup, content)
+      result = await carrier.submit(
+        kind,
+        num,
+        code,
+        channel,
+        test,
+        slot,
+        signup,
+        content,
+        kind === 'call' && !test ? proof(storage, job) : undefined,
+      )
     } catch {
       result = { state: 'uncertain' }
     }

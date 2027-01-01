@@ -2,7 +2,8 @@
 
 // A choice is an exact wall time, never an instruction to be reinterpreted
 // later. Keep the second occurrence of a repeated DST hour on round trips.
-const { DT, parseWhen, snoozeTime, previewTime, options } = require('./time')
+const { advanced, describeRule } = require('./recurrence')
+const { DT, parseWhen, snoozeTime, previewTime, options, nextAfter } = require('./time')
 const { clockChoices } = require('./wall-clock')
 const { text } = require('../shared/validation')
 const { DAY } = require('../shared/constants')
@@ -68,6 +69,28 @@ function preview(value, z, rule, now, snooze = null, prefer = false) {
     return first
   }
   const result = describe(calc(value))
+  if (advanced(result.rule)) {
+    const next = nextAfter(result, result.due)
+    const third = next && nextAfter(result, next)
+    result.repeatLabel = describeRule(result.rule)
+    result.next = next
+    result.hint = [
+      result.hint,
+      result.rule.startsWith('r1.done.')
+        ? 'The next date is based on when you mark it done.'
+        : next
+          ? 'Then ' +
+            clockInfo(next, result.zone).short +
+            (third ? ' · ' + clockInfo(third, result.zone).short : '')
+          : 'Last occurrence',
+      result.rule.startsWith('r1.month.') && result.rule.includes('.12345.')
+        ? 'Monday to Friday, including holidays.'
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    return result
+  }
   if (result.sourceZone) {
     const source = DT(result.due, result.sourceZone).setLocale('en-US')
     const label =

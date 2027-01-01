@@ -26,6 +26,8 @@ const {
   setupButton,
   values,
 } = require('./components')
+const { today } = require('../reminders/briefing')
+const { chatSettings } = require('./chat')
 const { manage } = require('./manage')
 const { colors, card, schedule, relative } = require('./embeds')
 const { timeFlow } = require('./time-help')
@@ -70,7 +72,7 @@ function interact(planner, interaction) {
           (build?.checked
             ? 'Running revision ' + build.commit + '\nArchive SHA-256 ' + build.bundleSHA256
             : 'The running revision could not be verified.') +
-          '\nI don’t scan your chats. I keep a link to a message you select, not its contents, attachments or author. Your own note is saved for delivery.',
+          '\nI receive messages you send directly to me. I can’t browse other chats. For a selected message, I keep the link and your own note.',
         [
           row(
             link('Verify this build', ORIGIN + '/verify'),
@@ -86,6 +88,11 @@ function interact(planner, interaction) {
         '**Bellmark is suspended for this account.**\nReminders and phone delivery are stopped. Open your account for help or removal.',
         [row(link('Account help', ORIGIN + '/app'))],
       )
+    if (
+      (interaction.type === 2 && payload.name === 'chat') ||
+      (interaction.type === 3 && payload.custom_id?.startsWith('chat:'))
+    )
+      return chatSettings(planner, uid, payload.custom_id)
     if (
       interaction.type === 2 &&
       payload.name === 'manage' &&
@@ -124,6 +131,7 @@ function interact(planner, interaction) {
         planner.preferences(uid, patch)
         return setup(planner, uid)
       }
+      if (payload.name === 'today') return today(planner, uid)
       if (payload.name === 'reminders') return privateList(planner, uid)
       if (payload.name === 'remind') {
         if (options.timezone) planner.preferences(uid, { zone: options.timezone })
@@ -136,6 +144,7 @@ function interact(planner, interaction) {
           important: options.important || false,
           phone: options.phone !== false,
         }
+        if (options.persistent !== undefined) input.persistent = options.persistent
         if (options.escalate !== undefined) input.escalate = options.escalate
         if (!input.when || !input.note) return scheduleModal(planner.draft(uid, { input }), input)
         return save({ input }, !!options.when)
@@ -145,6 +154,16 @@ function interact(planner, interaction) {
     let [act, key, rev] = String(payload.custom_id || '').split(':')
     if (interaction.type === 5) {
       const fields = values(payload.components)
+      if (act === 'cadence') {
+        check(/^[0-9]{1,4}$/.test(fields.persistent), 'Choose an interval.')
+        const item = planner.change(uid, {
+          id: key,
+          version: +rev,
+          action: 'edit',
+          persistent: +fields.persistent,
+        })
+        return detailCard(planner, uid, item, 'Follow-ups updated')
+      }
       if (act === 'details') {
         const previous = planner.project(planner.read(uid, key, +rev))
         const choice = (name) => {
@@ -228,6 +247,7 @@ function interact(planner, interaction) {
       )
     }
     if (act === 'recent') return recentList(planner, uid, key)
+    if (act === 'today') return today(planner, uid, key)
     if (act === 'list') return privateList(planner, uid, key)
     if (act === 'setup') return setup(planner, uid)
     if (act === 'pause' || act === 'resume') {
@@ -266,6 +286,20 @@ function interact(planner, interaction) {
     }
     const record = planner.read(uid, key, +rev),
       reminder = planner.project(record)
+    if (act === 'persist') {
+      const { cadence } = require('../reminders/persistence')
+      return modal('Repeat until done', 'cadence:' + marker(reminder), [
+        label(
+          'Follow-up DMs',
+          select(
+            'persistent',
+            [...cadence].map(([n, s]) => [String(n), s]),
+            String(reminder.persistent || 0),
+          ),
+          'Replaces standard follow-ups. Stops at Done, the next occurrence or expiry. No extra calls or texts.',
+        ),
+      ])
+    }
     if (act === 'item') return detailCard(planner, uid, reminder)
     if (act === 'edit') {
       if (reminder.due <= planner.clock())
@@ -336,6 +370,7 @@ function interact(planner, interaction) {
           important: reminder.important,
           phone: reminder.phone,
           escalate: reminder.escalate,
+          persistent: reminder.persistent || 0,
         },
         edit: { id: key, version: +rev },
       }

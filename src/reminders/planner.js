@@ -2,7 +2,9 @@
 
 // Wire the scheduler stores to a single connection and clock. The public API is shared by Discord and HTTP.
 
+const { deliveries } = require('./deliveries')
 const { createAccess } = require('./access')
+const { conversations } = require('./conversations')
 const { createAccounts } = require('./accounts')
 const { createDrafts } = require('./drafts')
 const { createItems } = require('./items')
@@ -23,10 +25,13 @@ function planner(file, key, clock = Date.now) {
   const controls = createPolicy({ sql, v: storage, clock })
   const { inc, claim, hit, policy } = controls
   const access = createAccess({ sql, clock, inc })
-  const { get, ...accounts } = createAccounts({ sql, v: storage, clock, access })
+  const chat = conversations({ sql, v: storage, clock })
+  const { get, ...accounts } = createAccounts({ sql, v: storage, clock, access, chat })
   const { member } = accounts
   const drafts = createDrafts({ sql, v: storage, clock, get: access.guard })
+  const delivery = deliveries({ sql, clock })
   const items = createItems({
+    delivery,
     sql,
     v: storage,
     clock,
@@ -46,6 +51,7 @@ function planner(file, key, clock = Date.now) {
     beforeRemoval: access.beforeRemoval,
   })
   const queue = createQueue({
+    delivery,
     sql,
     clock,
     policy,
@@ -54,11 +60,14 @@ function planner(file, key, clock = Date.now) {
     hit,
     read: items.read,
     project: items.project,
+    details: items.details,
   })
   return {
     ...sql,
     clock,
     access,
+    delivery,
+    chat,
     ...accounts,
     ...controls,
     ...drafts,

@@ -10,12 +10,15 @@ const { proof } = require('../shared/runtime')
 const { Problem, check } = require('../shared/validation')
 const { createAssets } = require('./assets')
 const { enabled: timeEnabled } = require('../assistant/policy')
+const feeds = require('./subscription')
+const { keypad } = require('./keypad')
 const { calendarAction } = require('./calendar')
 const { phoneAction } = require('./phone')
 const { createThrottle } = require('./throttle')
 
 function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth, sendTest, key }) {
   const file = createAssets()
+  const calendarFeed = feeds.calendarService(planner)
   const { network, rate } = createThrottle(planner, key)
   function state(session) {
     return {
@@ -25,6 +28,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       preferences: planner.member(session.uid),
       items: planner.list(session.uid),
       recentCount: planner.recentCount(session.uid),
+      subscription: feeds.profile(planner, session.uid),
       limits: publicPolicy(),
       live: discord.status().connected,
     }
@@ -51,6 +55,16 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
   async function action(req, res, url) {
     const route = url.pathname,
       method = req.method
+    const feed = feeds.calendarPath.exec(route)
+    if (feed && !url.search) {
+      rate(req, 'calendar', 180)
+      return calendarFeed(req, res, feed[1])
+    }
+    const tone = /^\/twilio\/keypad\/([A-Za-z0-9_-]{43})$/.exec(route)
+    if (tone && !url.search) {
+      rate(req, 'keypad', 90)
+      return keypad(req, res, tone[1], planner, phoneClient)
+    }
     if (route === '/discord/events') {
       rate(req, 'discord-events', 100)
       return revocation(req, res, planner, auth, discord.eventKey?.())
@@ -87,7 +101,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       throw new Problem('Not found.', 404)
     }
     check(!url.search, 'Unexpected request.', 400)
-    if (route === '/api/owner/users') {
+    if (route === '/api/owner/users' || route === '/api/owner/deliveries') {
       const verify = () =>
         check(
           req.ownerAccess?.authenticated === true && req.ownerAccess.active?.() === true,
@@ -99,6 +113,8 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       rate(req, 'owner-users', 60)
       const payload = await read(req, 1024)
       verify()
+      if (route === '/api/owner/deliveries')
+        return json(res, 200, planner.delivery.history(payload))
       const result = await config.users(payload, 'remind')
       verify()
       return json(res, 200, result)
@@ -155,6 +171,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       return json(res, 200, { authenticated: false })
     }
     if (route !== '/api/phone/remove') planner.access.guard(uid)
+    if (route === '/api/subscription') return privateResult(feeds.configure(planner, uid, body))
     if (route === '/api/test') {
       check(
         planner.member(uid).installed,

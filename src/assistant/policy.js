@@ -4,8 +4,8 @@
 // https://developers.openai.com/api/docs/models/gpt-5.4-nano
 const MODEL = 'gpt-5.4-nano-2026-03-17'
 const PRICE = { input: 200, cached: 20, output: 1250 }
-const DAY_CAP = 500,
-  TOTAL_CAP = 2500,
+const DAY_CAP = 1000,
+  TOTAL_CAP = 5000,
   CENT = 10000000
 const MAX_OUTPUT = 700
 // A fixed-format request is bounded to 5,500 UTF-8 bytes plus protocol

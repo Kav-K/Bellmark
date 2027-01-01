@@ -6,12 +6,14 @@ const { sourceUrl } = require('../discord/links')
 const { textAllowed } = require('./limits')
 const { stamp } = require('./interpretation')
 const { DT, nextAfter, options, parseWhen, snoozeTime } = require('./time')
+const { advanced, afterCompletion, describeRule, unpack } = require('./recurrence')
+const { interval } = require('./persistence')
 const { createUndo } = require('./undo')
 const { DAY, MIN } = require('../shared/constants')
 const { id } = require('../shared/crypto')
 const { bool, check, dict, text, validId } = require('../shared/validation')
 
-function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, guard }) {
+function createItems({ delivery, sql, clock, v: storage, member, policy, hit, inc, claim, guard }) {
   const { one, all, run, tx } = sql
   const history = createUndo({ sql, storage, clock, guard, inc, restore, details })
   function read(uid, rid, version) {
@@ -28,7 +30,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
     return storage.open('reminder/' + reminder.uid + '/' + reminder.id, reminder.body)
   }
   function project(reminder) {
-    const { note, src } = details(reminder)
+    const { note, src, persistent = 0 } = details(reminder)
     const statuses = all(
       'SELECT kind,state,at FROM queue WHERE rid=? AND version=?',
       reminder.id,
@@ -45,12 +47,17 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
         ? { undoUntil }
         : canUndo && history.closed(reminder.uid, reminder.id, reminder.version)),
       note,
+      ...(persistent && {
+        persistent,
+        nudgeAt: statuses.find((s) => s.kind === 'nudge' && s.state === 'waiting')?.at || null,
+      }),
       jump: sourceUrl(src),
       exact: stamp(DT(reminder.due, reminder.zone)),
       due: reminder.due,
       next: reminder.next,
       zone: reminder.zone,
       rule: reminder.rule,
+      ...(advanced(reminder.rule) && { repeatLabel: describeRule(reminder.rule) }),
       important: !!reminder.important,
       escalate: !!reminder.escalate,
       phone: !!reminder.phone,
@@ -64,10 +71,13 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       project,
     )
   }
-  function write(reminder, { insert, before, group, kind, quiet } = {}) {
+  function write(reminder, { insert, before, group, kind, quiet, skipPhone } = {}) {
     // Competing actions use an occurrence version. Old buttons never consume the next occurrence.
     const next = nextAfter(reminder, reminder.due),
-      erase = reminder.rule === 'once' ? reminder.due + 7 * DAY : reminder.due + 3660 * DAY
+      erase =
+        reminder.due +
+        (reminder.rule === 'once' || (!next && !reminder.rule.startsWith('r1.done.')) ? 7 : 3660) *
+          DAY
     if (insert)
       run(
         'INSERT INTO reminders VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -122,11 +132,11 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       )
     }
     put('dm', 0)
-    if (reminder.escalate) {
+    if (reminder.escalate && !details(reminder).persistent) {
       put('again1', 5)
       put('again2', 15)
     }
-    if (reminder.phone) {
+    if (reminder.phone && !skipPhone) {
       if (textAllowed(policy().limits)) put('sms', 0)
       if (reminder.important) put('call', member(reminder.uid).callDelay)
     }
@@ -141,7 +151,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
   }
   function create(uid, input, src = null, submission) {
     guard(uid)
-    dict(input, ['note', 'when', 'rule', 'important', 'escalate', 'phone'])
+    dict(input, ['note', 'when', 'rule', 'important', 'escalate', 'phone', 'persistent'])
     const preferences = member(uid)
     check(
       preferences.installed,
@@ -155,7 +165,11 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       note = text(input.note ?? '', 240, !!jump) || 'Return to this message'
     const important = bool(input.important),
       escalate = bool(input.escalate, important)
-    const body = storage.seal('reminder/' + uid + '/' + key, { note, src })
+    const body = storage.seal('reminder/' + uid + '/' + key, {
+      note,
+      src,
+      persistent: interval(input.persistent),
+    })
     return tx(() => {
       // A lost HTTP reply must never queue two deliveries. Claim the form and
       // consume its optional draft in the same transaction as the new jobs.
@@ -216,11 +230,11 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
     if (quiet && reminder.rule !== 'once') {
       // A cancelled series may cross its next slot during the grace period.
       const next = nextAfter(reminder, reminder.due)
-      if (next <= now) reminder.due = latestDue(reminder, next, now)
+      if (next != null && next <= now) reminder.due = latestDue(reminder, next, now)
     }
     return write(reminder, { insert, quiet })
   }
-  function change(uid, input, group) {
+  function change(uid, input, group, fromKeypad = false) {
     guard(uid)
     dict(input, [
       'id',
@@ -232,6 +246,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       'important',
       'escalate',
       'phone',
+      'persistent',
     ])
     const { action, id: key, version } = input
     check(
@@ -260,7 +275,16 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
             409,
           )
         kind = reminder.due > now ? 'skip' : 'complete'
-        reminder.due = nextAfter(reminder, Math.max(reminder.due, now))
+        const following = reminder.rule.startsWith('r1.done.')
+          ? afterCompletion(reminder, now, kind === 'skip')
+          : nextAfter(reminder, Math.max(reminder.due, now))
+        if (following === null) {
+          history.close(before, 'done', group)
+          inc(action)
+          run('DELETE FROM reminders WHERE id=?', key)
+          return null
+        }
+        reminder.due = following
       } else {
         const edit = action === 'edit'
         if (action === 'snooze') {
@@ -282,18 +306,26 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
           } else {
             check(edit, 'Choose a new date or delay.')
             if (input.rule !== undefined && input.rule !== reminder.rule) {
-              check(Object.hasOwn(options, input.rule), 'Invalid repeat option.')
+              if (advanced(input.rule)) unpack(input.rule)
+              else check(Object.hasOwn(options, input.rule), 'Invalid repeat option.')
               reminder.rule = input.rule
               reminder.anchor = reminder.due
             }
           }
           if (edit) {
             const draft = details(reminder)
-            if (input.note !== undefined) {
-              const note = text(input.note, 240, !!draft.src) || 'Return to this message'
-              if (note !== draft.note)
-                reminder.body = storage.seal('reminder/' + uid + '/' + key, { ...draft, note })
-            }
+            const note =
+              input.note === undefined
+                ? draft.note
+                : text(input.note, 240, !!draft.src) || 'Return to this message'
+            const persistent =
+              input.persistent === undefined ? draft.persistent || 0 : interval(input.persistent)
+            if (note !== draft.note || persistent !== (draft.persistent || 0))
+              reminder.body = storage.seal('reminder/' + uid + '/' + key, {
+                ...draft,
+                note,
+                persistent,
+              })
             reminder.important = +bool(input.important, !!reminder.important)
             reminder.escalate = +bool(input.escalate, !!reminder.escalate)
             reminder.phone = +bool(input.phone, !!reminder.phone)
@@ -310,17 +342,21 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       }
       inc(action)
       reminder.version++
-      return write(reminder, { before, group, kind })
+      return write(reminder, { before, group, kind, skipPhone: fromKeypad && action === 'snooze' })
     })
   }
   function latestDue(reminder, due, now) {
-    if (nextAfter(reminder, due) <= now) {
+    const stillDue = (ms) => {
+      const n = nextAfter(reminder, ms)
+      return n !== null && n <= now
+    }
+    if (stillDue(due)) {
       // Collapse missed repeats to one current occurrence after a long outage.
       let lo = due,
         hi = now
       while (hi - lo > 1) {
         let mid = Math.floor((lo + hi) / 2)
-        if (nextAfter(reminder, mid) <= now) lo = mid
+        if (stillDue(mid)) lo = mid
         else hi = mid
       }
       due = nextAfter(reminder, lo)
@@ -334,6 +370,7 @@ function createItems({ sql, clock, v: storage, member, policy, hit, inc, claim, 
       reminder.due = latestDue(reminder, reminder.next, now)
       reminder.version++
       tx(() => {
+        delivery.expired(start)
         write(reminder)
         inc('advanced')
       })

@@ -3,6 +3,7 @@
 // The scheduler supplies a typed occurrence, never an arbitrary SMS body.
 // The final text is assembled in memory after a consent check.
 const { sourceUrl } = require('../discord/links')
+const { advanced, unpack } = require('../reminders/recurrence')
 const { DT, options, zone } = require('../reminders/time')
 const { check, dict, text } = require('../shared/validation')
 
@@ -58,12 +59,18 @@ function detailedText(detail, at) {
     return 'Bellmark: ' + label + 'message\n' + link + '\n' + footer
   }
   dict(detail, ['note', 'zone', 'rule', 'important'])
-  check(typeof detail.rule === 'string' && Object.hasOwn(options, detail.rule))
+  check(
+    typeof detail.rule === 'string' &&
+      (Object.hasOwn(options, detail.rule) || !!unpack(detail.rule)),
+  )
   const note = text(detail.note, 240)
   const local = DT(at, zone(detail.zone)).setLocale('en-US')
   check(local.isValid)
   const date = local.toFormat('ccc, LLL d, yyyy h:mm' + (local.second ? ':ss' : '') + ' a ZZZZ')
-  const repeat = detail.rule === 'once' ? '' : ' - ' + options[detail.rule]
+  const repeat =
+    detail.rule === 'once'
+      ? ''
+      : ' - ' + (advanced(detail.rule) ? 'Recurring' : options[detail.rule])
   return 'Bellmark: ' + label + 'Reminder\n' + note + '\n' + date + repeat + '\n' + footer
 }
 module.exports = { detailedText, smsParts, MAX_PARTS, plainNote }

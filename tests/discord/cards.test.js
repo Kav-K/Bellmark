@@ -138,11 +138,12 @@ test('The list and all delivery stages handle long escaped notes, emoji, priorit
     }
   }
   const [list] = await d.press('list:0')
-  assert.equal(validEmbed(list.data).fields.length, 4)
+  assert.equal(validEmbed(list.data).description.split('\n\n').length, 4)
+  assert.equal(list.data.embeds[0].fields, undefined)
   assert.equal(list.data.content, '')
   assert.match(list.data.embeds[0].footer.text, /Page 1 of 2/)
   const [next] = await d.press('list:1')
-  assert.equal(validEmbed(next.data).fields.length, 1)
+  assert.equal(validEmbed(next.data).description.split('\n\n').length, 1)
   assert.ok(controls(next).some((b) => b.label === 'Refresh'))
 })
 test('Guilds without Embed Links get plain cards and never a partial approval', (t) => {

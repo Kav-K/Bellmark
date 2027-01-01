@@ -60,8 +60,9 @@
       </div>
       <h1>What happens to my messages?</h1>
       <p>
-        Bellmark doesn’t scan your DMs or read channel history. You choose a message or type a
-        command. You can check the source, compare releases, and decide what to share.
+        Bellmark receives messages you send directly to the bot and interactions you start. It can’t
+        browse your other chats. You can check the source, compare releases and decide what to
+        share.
       </p>
       <ol class="boundaries">
         <li>
@@ -122,6 +123,19 @@
           asks before sharing your request, replies and active reminders with OpenAI. It leaves out
           stored message links and phone settings. Only your approval applies changes. Leave the
           command blank to manage reminders without AI.
+        </li>
+        <li>
+          <strong>When you DM the bot</strong>
+          The
+          <a
+            data-code="src/discord/chat.js"
+            href="https://github.com/Kav-K/Bellmark/blob/main/src/discord/chat.js"
+          >
+            chat handler
+          </a>
+          checks the private channel. With chat enabled, OpenAI receives your direct message, recent
+          context, local clock and active reminder details. Type “forget” to clear context or “stop
+          chat” to turn it off.
         </li>
         <li>
           <strong>When it’s due</strong>

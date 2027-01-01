@@ -1,6 +1,6 @@
 'use strict'
 
-// This is the only handoff from Discord's Gateway to the application. Keep a
+// Interaction handoff. Direct messages have a separate boundary in chat.js. Keep a
 // positive list. Never copy an interaction wholesale, even for diagnostics.
 // No message object (including the resolved target), attachment, author of the
 // selected message, channel contents, guild name, or profile goes downstream.
@@ -13,6 +13,7 @@ const commandFields = new Set([
   'repeat',
   'phone',
   'escalate',
+  'persistent',
   'timezone',
   'followups',
 ])
@@ -25,6 +26,7 @@ const formFields = new Set([
   'important',
   'phone',
   'escalate',
+  'persistent',
 ])
 // Only the corresponding private modal may submit phone fields. Do not
 // forward a number or code to any command, reminder editor or AI handler.

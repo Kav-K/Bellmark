@@ -88,6 +88,11 @@ function scheduler(planner, discord, phone) {
           planner.inc('phone_purge_error')
         }
       }
+      try {
+        await planner.delivery.sync(phone)
+      } catch {
+        planner.inc('delivery_receipt_error')
+      }
       await discord.clean()
       if (!stopping) await mornings(planner, discord)
     } finally {

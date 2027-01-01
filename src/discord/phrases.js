@@ -4,7 +4,7 @@
 
 const { clip } = require('./components')
 const { preview } = require('../reminders/interpretation')
-const { options, zone, zones } = require('../reminders/time')
+const { repeatLabel, zone, zones } = require('../reminders/time')
 
 const chrono = require('chrono-node')
 // Recognize a complete time suffix before looking for the last simple
@@ -40,8 +40,11 @@ function parseOneLine(note) {
   const tailRule = note.match(
     /^(.+?)\s+((?:(?:every|each)\s+(?:other\s+)?(?:two\s+weeks|morning|afternoon|evening|night|day|weekday|weekend|week|month|year|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?|weekly|daily|monthly|hourly|weekdays|weekends|biweekly|yearly)\b.*)$/i,
   )
+  const series = note.match(
+    /^(.+?)\s+((?:(?:every|each) (?:\d+|first|second|third|fourth|fifth|last|two|three|four|six|eight|twelve)|(?:the )?(?:last|first) (?:business day|weekday) of (?:each|every) month|mwf)\b.*)$/i,
+  )
   const complex = wholeSuffix.exec(note)
-  const match = [fullSchedule, tailRule, complex]
+  const match = [fullSchedule, tailRule, complex, series]
     .filter(Boolean)
     .sort((a, b) => a[1].length - b[1].length)[0]
   if (match && match[2].length <= 100)
@@ -90,7 +93,7 @@ function autoComplete(planner, uid, input, key) {
         name: clip(
           t.label +
             (t.hint ? ' · ' + t.hint : '') +
-            (t.rule === 'once' ? '' : ' · ' + options[t.rule]),
+            (t.rule === 'once' ? '' : ' · ' + repeatLabel(t.rule)),
           99,
         ),
         // Pin a selected date across midnight. Delays and estimates still need

@@ -3,6 +3,7 @@
 // Carrier API boundary. Reject redirects and verify receipt identity before recording a price.
 
 const { canText, destination, isSid, isVoice, usNotice } = require('./policy')
+const { voiceMenu } = require('./keypad')
 const { bodyFor } = require('./templates')
 const { detailedText, smsParts, MAX_PARTS, plainNote } = require('./content')
 const { check } = require('../shared/validation')
@@ -130,6 +131,7 @@ function provider(config, fetchImpl = fetch) {
     slot = 0,
     signup = false,
     content = null,
+    ticket,
   ) {
     check(destination(to) === to && !senders.includes(to), 'Invalid recipient.')
     check(
@@ -149,9 +151,12 @@ function provider(config, fetchImpl = fetch) {
           !signup &&
           !test),
     )
-    const fixed = content
-      ? detailedText(content.detail, content.at)
-      : bodyFor(kind, code, channel, test, signup)
+    const fixed =
+      ticket && kind === 'call' && !test
+        ? voiceMenu(ticket)
+        : content
+          ? detailedText(content.detail, content.at)
+          : bodyFor(kind, code, channel, test, signup)
     const parts = calls ? 1 : smsParts(fixed)
     const params = { From: calls ? senders[slot] : from, To: to }
     if (calls)

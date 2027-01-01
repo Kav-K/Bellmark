@@ -120,7 +120,9 @@ function phoneClient(socketPath = phoneSocket) {
   return {
     profile: (ref) => request('profile', { ref }),
     usage: (refs) => request('usage', { refs }),
+    outcomes: (jobs) => request('outcomes', { jobs }),
     request: (data) => request('request', data),
+    keypad: (data) => request('keypad', data),
     sample: (data) => request('sample', data),
     verify: (data) => request('verify', data),
     consent: (data) => request('consent', data),

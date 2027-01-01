@@ -2,7 +2,7 @@
 
 // Discord renders relative times on the viewer’s device. Keep the exact
 // saved wall clock alongside them, especially at midnight and DST folds.
-const { options } = require('../reminders/time')
+const { repeatLabel } = require('../reminders/time')
 const { clockInfo } = require('../reminders/interpretation')
 
 const colors = {
@@ -20,7 +20,7 @@ const clip = (s, max) =>
 const join = (...parts) => parts.filter(Boolean).join('  ·  ')
 const relative = (at) => '<t:' + Math.floor(at / 1000) + ':R>'
 const date = (at) => '<t:' + Math.floor(at / 1000) + ':f>'
-const repeat = (m) => m.rule !== 'once' && options[m.rule]
+const repeat = (m) => m.rule !== 'once' && repeatLabel(m.rule)
 const card = (label, color, description, footer) => ({
   author: { name: label },
   color,
@@ -37,12 +37,12 @@ function schedule(m, heading, { tone, zone = m.zone, notices = [], footer, next 
   )
   const note = plain(m.note)
   const lines = [
-    note.length > 256 && '**' + note + '**',
-    '**' + local.clock + '**   ' + relative(m.due),
+    note.length > 256 && note,
+    local.clock + '   ·   ' + relative(m.due),
     local.date,
     local.hint,
     next && m.next && 'Next  ' + date(m.next),
-    ...notices,
+    ...notices.map((n) => n.replace(/\*\*/g, '')),
   ]
   return {
     ...card(
@@ -78,7 +78,7 @@ function agenda(items, { total, page, pages, now, paused, removed }) {
       ['failed', 'missed', 'paused', 'limit', 'blocked'].includes(m.state.dm) &&
       'DM ' + m.state.dm
     const mark = m.important ? '  🔔' : ''
-    const name = String(i + 1).padStart(2, '0') + '    ' + clip(plain(m.note), 235) + mark
+    const name = String(i + 1) + '.  ' + clip(plain(m.note), 220) + mark
     const time = removed ? 'Undo expires ' + relative(m.undoUntil) : relative(m.due)
     return {
       name,
@@ -87,7 +87,10 @@ function agenda(items, { total, page, pages, now, paused, removed }) {
         (removed ? '\n' + time : ''),
     }
   })
-  return { ...card(label, tone, null, pages > 1 && 'Page ' + (page + 1) + ' of ' + pages), fields }
+  const footer = pages > 1 ? 'Page ' + (page + 1) + ' of ' + pages : null
+  if (removed) return { ...card(label, tone, null, footer), fields }
+  const text = fields.map((f) => f.name + '\n' + f.value).join('\n\n')
+  return card(label, tone, text, footer)
 }
 
 // A card may have an equivalent plain response for guilds without Embed
@@ -123,7 +126,7 @@ const testDM = () => ({
     card(
       '✓  DMs connected',
       colors.schedule,
-      'Your reminders will arrive here. Use **/reminders** to manage them.',
+      'Your reminders will arrive here. Use /reminders to manage them.',
     ),
   ],
 })

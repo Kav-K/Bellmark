@@ -70,6 +70,7 @@ function createAccess({ sql, clock, inc }) {
         row.uid,
       )
       if (!suspended) run("DELETE FROM hits WHERE uid=? AND kind='suspension'", row.uid)
+      run('DELETE FROM chat_settings WHERE uid=?', row.uid)
       run('DELETE FROM drafts WHERE uid=?', row.uid)
       run('DELETE FROM recent_edits WHERE rid IN (SELECT id FROM reminders WHERE uid=?)', row.uid)
       run('DELETE FROM recent_closed WHERE uid=?', row.uid)

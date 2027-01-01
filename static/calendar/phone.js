@@ -277,6 +277,7 @@ $('calls').onchange = () => {
 submit('choices', async () => {
   await api('phone/choices', {
     calls: $('calls').checked,
+    callDelay: +$('call-at').value,
     urgent: $('urgent').checked,
     extendedWait: $('calls').checked && $('extended-wait').checked,
     confirm: true,
@@ -391,7 +392,7 @@ on('save-format', (e) =>
     } finally {
       $('text-detail').disabled = false
     }
-    drawTexts()
+    drawPrefs()
     flash(
       data.phone.detailed
         ? data.phone.notesRequested
@@ -411,7 +412,7 @@ submit('text-form', async () => {
     details: textFormat(),
   })
   data.phone = result
-  drawTexts()
+  drawPrefs()
   showReceipt(result.recent?.[0])
   updateCallSlot()
   flash(
@@ -425,14 +426,14 @@ on('text-pause', (e) =>
   run(e.currentTarget, async () => {
     const paused = !data.phone.smsPaused
     data.phone = await api('phone/delivery', { paused, revision: data.phone.revision })
-    drawTexts()
+    drawPrefs()
     flash(paused ? 'SMS paused. You’re still subscribed.' : 'SMS resumed for future reminders.')
   }),
 )
 on('text-off', (e) =>
   run(e.currentTarget, async () => {
     data.phone = await api('phone/texts', { enabled: false })
-    drawTexts()
+    drawPrefs()
     flash('Text reminders are off. Your call preferences are unchanged.')
   }),
 )

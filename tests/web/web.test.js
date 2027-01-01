@@ -515,6 +515,7 @@ test('suspending and restoring invalidate old sessions while opt-out and erasure
     const { handle, version } = p.access.read(uid)
     return p.access.moderate({ handle, version, action }, 'monitor')
   }
+  assert.equal((await req('/api/owner/deliveries', 'POST', {}, normal)).code, 401)
   const route = '/api/owner/users'
   assert.equal(
     (await req(route, 'POST', { action: 'list', page: 1, filter: 'all' }, normal)).code,
@@ -586,6 +587,11 @@ test('the users endpoint rechecks the owner session after profile lookup and nev
   const id = p.enter('220000000000000007', true)
   p.preferences(id, { zone: 'America/Toronto' })
   p.create(id, { when: 'in 1h', note: 'Never in the directory' })
+  p.delivery.record({ uid: id, kind: 'dm' }, 'blocked')
+  const history = await req('/api/owner/deliveries', 'POST', {})
+  assert.equal(history.code, 200)
+  assert.equal(history.obj().summary.unreviewed, 1)
+  assert.doesNotMatch(history.body, /Never in the directory|220000000000000007|uid|job/)
   gw.lookup = async () => ({ display: 'Test account', username: 'example' })
   const url = '/api/owner/users'
   const list = { action: 'list', page: 1, filter: 'all' }
@@ -671,4 +677,92 @@ test('Pause and resume require the current account, a revision, CSRF and enabled
     { ...pause, ref: p.phoneRef(uid) },
     { paused: false, revision, ref: p.phoneRef(uid) },
   ])
+})
+
+test('subscription links are read only, revocable, future aware and discreet by default', async (t) => {
+  const { req, p, uid, login } = await rig(t)
+  const h = await login()
+  p.preferences(uid, { zone: 'America/Toronto' })
+  const item = p.create(
+    uid,
+    { note: 'Private, note; ' + '🍀'.repeat(55), when: 'every third Friday at 4pm', phone: false },
+    { guild: '@me', channel: '330000000000000003', message: '320000000000000001' },
+  )
+  const setup = { confirm: true, action: 'create', titles: false }
+  const api = '/api/subscription'
+  assert.equal((await req(api, 'POST', setup)).code, 401)
+  assert.equal(
+    (await req(api, 'POST', setup, { ...h, Origin: 'https://outside.example' })).code,
+    403,
+  )
+  const r = (await req(api, 'POST', setup, h)).obj()
+  const uri = new URL(r.url).pathname
+  assert.ok(/^\/calendar\/[A-Za-z\d_-]{43}\.ics$/.test(uri))
+  const key = uri.slice(10, -4)
+  assert.equal((await req(uri + '?x=2')).code, 404)
+  assert.ok([400, 404, 405].includes((await req(uri, 'POST', {})).code))
+  assert.equal((await req(uri.replace(key, 'a'.repeat(43)))).code, 404)
+  assert.ok(!JSON.stringify(p.all('SELECT * FROM calendar_feeds')).includes(key))
+  const me = await req('/api/me', 'GET', undefined, h)
+  assert.ok(!me.body.includes(key))
+  const result = await req(uri)
+  assert.equal(result.code, 200)
+  assert.equal(result.header['content-type'], 'text/calendar; charset=utf-8')
+  assert.match(result.header['cache-control'], /no-store/)
+  assert.doesNotMatch(result.body, /Private,|discord|330000|320000|VALARM|🍀/)
+  assert.match(result.body, /SUMMARY:Reminder/)
+  assert.ok(result.body.split('BEGIN:VEVENT').length >= 4)
+  assert.equal(
+    (await req(uri, 'GET', undefined, { 'If-None-Match': result.header.etag })).code,
+    304,
+  )
+  assert.equal((await req(uri, 'HEAD')).body, '')
+  const rot = (
+    await req(
+      api,
+      'POST',
+      { action: 'rotate', confirm: true, revision: r.subscription.revision, titles: true },
+      h,
+    )
+  ).obj()
+  assert.equal((await req(uri)).code, 404)
+  const newLink = new URL(rot.url).pathname
+  const full = await req(newLink)
+  assert.ok(full.body.includes('Private\\, note\\;'))
+  assert.ok(full.body.split('\r\n').every((line) => Buffer.byteLength(line) <= 75))
+  assert.ok(!full.body.includes('�'))
+  assert.doesNotMatch(full.body, /discord|330000|320000|VALARM/)
+  assert.equal(
+    (
+      await req(
+        api,
+        'POST',
+        { action: 'revoke', confirm: true, revision: r.subscription.revision },
+        h,
+      )
+    ).code,
+    409,
+  )
+  p.run('UPDATE account_access SET suspended=1 WHERE uid=?', uid)
+  assert.equal((await req(newLink)).code, 404)
+  p.run('UPDATE account_access SET suspended=0 WHERE uid=?', uid)
+  p.change(uid, { action: 'cancel', id: item.id, version: item.version })
+  const empty = await req(newLink, 'GET', undefined, { 'If-None-Match': full.header.etag })
+  assert.equal(empty.code, 200)
+  assert.doesNotMatch(empty.body, /BEGIN:VEVENT/)
+  assert.equal(
+    (
+      await req(
+        api,
+        'POST',
+        { action: 'revoke', confirm: true, revision: rot.subscription.revision },
+        h,
+      )
+    ).code,
+    200,
+  )
+  assert.equal((await req(newLink)).code, 404)
+  const last = (await req(api, 'POST', setup, h)).obj()
+  p.purge(uid)
+  assert.equal((await req(new URL(last.url).pathname)).code, 404)
 })

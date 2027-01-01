@@ -7,7 +7,8 @@ async function start() {
     deleted: 'Your schedule and account were removed.',
     invalid: 'Discord could not complete sign-in. Please retry.',
   }[result]
-  const valid = /^#(?:settings|phone|(?:draft|item)=[A-Za-z0-9_-]{22})$/
+  const valid =
+    /^#(?:settings(?:\/(?:general|discord|texts|calls|ai|account|calendar))?|phone|(?:draft|item)=[A-Za-z0-9_-]{22})$/
   let dest = location.hash
   if (valid.test(dest))
     try {
@@ -27,14 +28,11 @@ async function start() {
   if (data.suspended) return
   setupNext = !data.preferences.zone
   if (dest === '#phone') {
-    navigate('settings', false)
-    history.replaceState(null, '', '/app#phone')
-    const target = data.phone?.verified ? $('text-choices') : $('phone')
-    target.scrollIntoView({ block: 'start' })
-    target.focus({ preventScroll: true })
+    navigate('settings', true, data.phone?.verified ? 'texts' : 'calls')
     return
   }
-  if (dest === '#settings') return navigate('settings')
+  if (dest.startsWith('#settings') && valid.test(dest))
+    return navigate('settings', true, dest.split('/')[1] || 'general')
   navigate('list', false)
   if (dest.startsWith('#draft=')) {
     const token = dest.slice(7),

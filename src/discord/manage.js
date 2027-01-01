@@ -8,6 +8,7 @@ const { allowances } = require('../assistant/policy')
 const { available } = require('../assistant/access')
 const { verbs } = require('../assistant/management')
 const { guards } = require('../reminders/limits')
+const { confirmedSeries } = require('../assistant/recurring')
 const { DT, options } = require('../reminders/time')
 const { preview, stamp } = require('../reminders/interpretation')
 const { matching } = require('../reminders/duplicates')
@@ -36,6 +37,7 @@ function snapshot(p, uid) {
   return { zone, items, revision }
 }
 function checked(p, uid, d) {
+  if (d.chat) check(p.chat.valid(uid, d.chat), 'Chat changed. Send a new message.', 409)
   const state = snapshot(p, uid)
   check(state.revision === d.revision, 'Your list or time zone changed. Try /manage again.', 409)
   return state
@@ -93,10 +95,17 @@ function prepare(plan, state, now, request) {
     seen.add(a.row)
     check(
       ['keep', 'normal', 'important'].includes(a.priority) &&
-        (a.repeat === 'keep' || Object.hasOwn(options, a.repeat)),
+        (a.repeat === 'keep' || a.repeat === 'custom' || Object.hasOwn(options, a.repeat)),
     )
     const note = text(a.note, 240, true)
-    check(typeof a.at === 'string' && (!a.at || /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(a.at)))
+    if (a.repeat === 'custom') {
+      check(['create', 'edit'].includes(a.action))
+      const series = confirmedSeries(request, a.at, zone, now)
+      check(series, 'Please give the exact days and time for that repeat.')
+      a.repeat = series.rule
+      a.at = stamp(DT(series.due, zone))
+    }
+    check(typeof a.at === 'string' && (!a.at || /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?$/.test(a.at)))
     if (item && !showing) {
       check(
         !items.some((m) => m.id !== item.id && m.note === item.note && m.due === item.due),
@@ -193,6 +202,28 @@ function prepare(plan, state, now, request) {
       : labels[0]
   return { showing, changes, lines, primary, hasCancel }
 }
+function focusOn(items) {
+  return items.filter(Boolean).map(({ id, version }) => ({ id, version }))
+}
+// Resolve "that one" against the CURRENT snapshot before sharing row numbers.
+// Internal reminder IDs and prior versions are never given to the model.
+function conversation(p, uid, message) {
+  const current = snapshot(p, uid)
+  const { epoch, context } = p.chat.begin(uid)
+  const turns = [...(context.turns || []), text(message, 500)]
+  const focus = context.focus || []
+  p.chat.remember(uid, epoch, context)
+  const key = p.draft(uid, {
+    management: true,
+    step: 'start',
+    revision: current.revision,
+    turns,
+    chat: epoch,
+    focus,
+  })
+  const request = manage(p, uid, { custom_id: 'mgrrun:' + key }, 3)
+  return { epoch, finish: request.finish }
+}
 function manage(p, uid, payload, kind) {
   const [act, key] = String(payload.custom_id || '').split(':')
   const save = (data) => p.draft(uid, { management: true, ...data })
@@ -224,6 +255,7 @@ function manage(p, uid, payload, kind) {
   check(d.management, 'Open /manage again.')
   if (act === 'mgrcancel') {
     p.readDraft(uid, key, true)
+    if (d.chat && p.chat.valid(uid, d.chat)) p.chat.begin(uid, true)
     return response('Discarded.')
   }
   const state = checked(p, uid, d)
@@ -233,9 +265,15 @@ function manage(p, uid, payload, kind) {
     const saved = p.tx(() => {
       checked(p, uid, d)
       p.readDraft(uid, key, true)
-      return d.changes.map((c) =>
+      const result = d.changes.map((c) =>
         c.isNew ? p.create(uid, c.input) : p.change(uid, c.input, group),
       )
+      if (d.chat)
+        p.chat.remember(uid, d.chat, {
+          turns: [...d.turns, 'Saved those changes. The current affected rows are in focus.'],
+          focus: focusOn(result),
+        })
+      return result
     })
     const [item] = saved
     // Removed reminders have a receipt but no live item. Offer group Undo only
@@ -313,6 +351,12 @@ function manage(p, uid, payload, kind) {
         )
         const limits = allowances(p.policy().limits)
         const session = requestFor(current, turns, p.clock())
+        if (d.chat)
+          session.focus = (d.focus || [])
+            .map(
+              (f) => current.items.findIndex((x) => x.id === f.id && x.version === f.version) + 1,
+            )
+            .filter(Boolean)
         check(
           p.hit(uid, 'time-burst', ...guards['time-burst']) &&
             p.hit(uid, 'time-suggest', limits.ai, DAY),
@@ -324,15 +368,27 @@ function manage(p, uid, payload, kind) {
         check(r?.plan, 'I couldn’t match that. Try /reminders.')
         const tooMany = needsScope(r.plan, current, turns.at(-1))
         if (r.plan.question || tooMany) {
-          check(turns.length < 7, 'Please restart with the exact reminder name and time.')
+          check(d.chat || turns.length < 7, 'Please restart with the exact reminder name and time.')
           const q = tooMany
             ? 'Which smaller group should I change first?'
             : text(r.plan.question, 500)
-          const k = save({ step: 'ask', revision: d.revision, turns: [...turns, q] })
+          const nextTurns = [...turns, q].slice(-6)
+          const k = save({
+            step: 'ask',
+            revision: d.revision,
+            turns: nextTurns,
+            ...(d.chat && { chat: d.chat, focus: d.focus }),
+          })
+          if (d.chat) p.chat.remember(uid, d.chat, { turns: nextTurns, focus: d.focus }, k)
           return response(
             plain(q),
             [row(btn('Answer', 'mgrreply:' + k, 1), cancel(k))],
-            card('One detail', colors.review, plain(q)),
+            card(
+              'One detail',
+              colors.review,
+              plain(q),
+              d.chat ? 'Reply here or tap Answer' : undefined,
+            ),
           )
         }
         const { changes, lines, showing, primary, hasCancel } = prepare(
@@ -341,7 +397,21 @@ function manage(p, uid, payload, kind) {
           p.clock(),
           turns.at(-1),
         )
-        const k = showing ? null : save({ step: 'review', revision: d.revision, changes })
+        const k = showing
+          ? null
+          : save({
+              step: 'review',
+              revision: d.revision,
+              changes,
+              ...(d.chat && { chat: d.chat, turns }),
+            })
+        if (d.chat) {
+          const focus = focusOn(r.plan.actions.map((a) => current.items[a.row - 1]))
+          const context = showing
+            ? 'Showed the reminders in focus.'
+            : 'Preview only. No changes saved. ' + clip(JSON.stringify(r.plan.actions), 420)
+          p.chat.remember(uid, d.chat, { turns: [...turns, context], focus }, k)
+        }
         const limited = showing && lines.length === 10 && current.items.length > 10
         const responseCard = response(
           showing ? (limited ? '**First 10 matches**' : '**Matching reminders**') : '',
@@ -376,4 +446,4 @@ function manage(p, uid, payload, kind) {
     },
   }
 }
-module.exports = { manage, requestFor, prepare }
+module.exports = { manage, requestFor, prepare, conversation }

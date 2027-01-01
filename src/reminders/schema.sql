@@ -62,6 +62,21 @@ CREATE INDEX IF NOT EXISTS by_next ON reminders(next);
 
 CREATE INDEX IF NOT EXISTS by_erase ON reminders(erase);
 
+-- Explicit consent and one small encrypted window per user. No transcript archive.
+CREATE TABLE IF NOT EXISTS chat_settings(
+ uid TEXT PRIMARY KEY REFERENCES members(uid) ON DELETE CASCADE,
+ epoch TEXT NOT NULL,
+ memory TEXT,
+ pending TEXT REFERENCES drafts(id) ON DELETE SET NULL,
+ expires INTEGER
+);
+CREATE INDEX IF NOT EXISTS chat_expiry ON chat_settings(expires);
+-- Purge any outstanding conversation-specific drafts when consent is removed.
+CREATE TRIGGER IF NOT EXISTS chat_exit AFTER DELETE ON chat_settings
+BEGIN
+  DELETE FROM drafts WHERE uid=OLD.uid AND id=OLD.pending;
+END;
+
 -- One short-lived encrypted predecessor per active reminder, never a trash bin.
 CREATE TABLE IF NOT EXISTS recent_edits (
   rid TEXT PRIMARY KEY REFERENCES reminders(id) ON DELETE CASCADE,
@@ -102,6 +117,27 @@ CREATE TABLE IF NOT EXISTS queue (
 );
 
 CREATE INDEX IF NOT EXISTS due_queue ON queue(state,ready);
+
+-- Short-lived delivery receipts survive an edit or Done. Removing an
+-- account erases its receipts. Never insert content, identity or a provider SID.
+CREATE TABLE IF NOT EXISTS delivery_log (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid TEXT NOT NULL REFERENCES members(uid) ON DELETE CASCADE,
+  job TEXT UNIQUE NOT NULL,
+  kind TEXT NOT NULL,
+  due INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  tries INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  changed INTEGER NOT NULL,
+  reviewed INTEGER,
+  poll INTEGER
+);
+CREATE INDEX IF NOT EXISTS log_age ON delivery_log(at);
+CREATE INDEX IF NOT EXISTS log_member ON delivery_log(uid);
+CREATE INDEX IF NOT EXISTS log_failures ON delivery_log(outcome,reviewed,seq);
+CREATE INDEX IF NOT EXISTS log_poll ON delivery_log(poll) WHERE poll IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS drafts (
   id TEXT PRIMARY KEY,
@@ -176,3 +212,13 @@ CREATE TABLE IF NOT EXISTS morning (
  hour INTEGER, sentDay TEXT, checked INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS morning_due ON morning(checked) WHERE hour IS NOT NULL;
+
+-- Only the hash of the subscription credential is retained. The revision
+-- guards against a stale browser tab revoking a replacement link.
+CREATE TABLE IF NOT EXISTS calendar_feeds(
+ uid TEXT PRIMARY KEY REFERENCES members(uid) ON DELETE CASCADE,
+ digest TEXT NOT NULL UNIQUE,
+ revision TEXT NOT NULL,
+ titles INTEGER NOT NULL CHECK(titles IN (0,1)),
+ created INTEGER NOT NULL
+);

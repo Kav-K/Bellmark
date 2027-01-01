@@ -1,6 +1,6 @@
 'use strict'
 
-// No Gateway intents. Pass interactions through the allowlist before invoking any handler.
+// DIRECT_MESSAGES only. No guild messages or privileged message content intent.
 
 const { publicKey } = require('./events')
 const { intake } = require('./intake')
@@ -15,7 +15,7 @@ const { WebSocketManager } = require('@discordjs/ws')
 function gateway(planner, token, key) {
   const rest = api(token),
     messages = messenger(planner, rest, key)
-  const socket = new WebSocketManager({ rest, token, intents: 0, shardCount: 1 })
+  const socket = new WebSocketManager({ rest, token, intents: 1 << 12, shardCount: 1 })
   let eventKey = null
   let up = false,
     readyAt = null,
@@ -47,8 +47,9 @@ function gateway(planner, token, key) {
     if (!stopped) planner.inc('gateway_error')
   })
   socket.on('dispatch', ({ data }) => {
-    if (data.t !== 'INTERACTION_CREATE') return
     try {
+      if (data.t === 'MESSAGE_CREATE') return void messages.direct(data.d)
+      if (data.t !== 'INTERACTION_CREATE') return
       void messages.dispatch(intake(data.d)).catch(() => planner.inc('dispatch_error'))
     } catch {
       planner.inc('dispatch_error')

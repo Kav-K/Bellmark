@@ -2,7 +2,7 @@
 
 // Show the effect of a validated plan. Never use model text to describe
 // a change, its delivery consequences or the scope of a cancellation.
-const { DT, options } = require('../reminders/time')
+const { DT, repeatLabel } = require('../reminders/time')
 const { check } = require('../shared/validation')
 const { plain } = require('./components')
 
@@ -61,11 +61,11 @@ function reviewLine(change, timing, multiple) {
 
   if (renamed) details.push('→ **' + plain(note) + '**')
   details.push(moved ? timing.move(item.due, due) : timing.at(due))
-  if (repeatChanged) details.push(options[item.rule] + ' → **' + options[rule] + '**')
+  if (repeatChanged) details.push(repeatLabel(item.rule) + ' → **' + repeatLabel(rule) + '**')
   else if (recurring && action === 'snooze') details.push('This occurrence only')
-  else if (recurring && action === 'done') details.push('Series continues · ' + options[rule])
-  else if (recurring && action === 'cancel') details.push('All occurrences · ' + options[rule])
-  else if (rule !== 'once') details.push(options[rule])
+  else if (recurring && action === 'done') details.push('Series continues · ' + repeatLabel(rule))
+  else if (recurring && action === 'cancel') details.push('All occurrences · ' + repeatLabel(rule))
+  else if (rule !== 'once') details.push(repeatLabel(rule))
 
   if (priorityChanged) {
     details.push(important ? 'Normal → **Important**' : 'Important → **Normal**')

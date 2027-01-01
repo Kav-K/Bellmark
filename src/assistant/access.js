@@ -12,10 +12,11 @@ const { enabled, allowances } = require('./policy')
 const { calendar } = require('./calendar')
 const { DT, options, zone } = require('../reminders/time')
 const { sourceClock } = require('../reminders/zone-input')
-const { candidates } = require('../reminders/interpretation')
+const { advancedIntent, confirmedSeries } = require('./recurring')
+const { candidates, preview, stamp } = require('../reminders/interpretation')
 const vocabulary = new Set(
   (
-    'a an the and of on in into at by near within for past from around about roughly before after to through between just sometime shortly right earlier later until till immediately ahead halfway through bit little couple few some or other every each end middle beginning start next following last previous first second third fourth fifth st nd rd th this coming upcoming ' +
+    'done complete marking completion finish it mark i as working penultimate second-last starting beginning recurring repeating alternate alternating through till ends close a an the and of on in into at by near within for past from around about roughly before after to through between just sometime shortly right earlier later until till immediately ahead halfway through bit little couple few some or other every each end middle beginning start next following last previous first second third fourth fifth st nd rd th this coming upcoming ' +
     'it is as wraps up thing lunchtime current same close closing opening rush until ish roughly eow then sharp off brunch one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fortyfive fifty sixty half quarter plus minus over under ' +
     'now but sec secs s m h hr hrs min mins seconds minute minutes hour hours day days week weeks wk wks month months year years time break work business noon midnight tonight midday dinner lunch breakfast evening night afternoon morning midday early late mid am pm o clock eod cob workday workdays weekday weekdays weekend weekends tomorrow today tmr tmrw tmw daily hourly weekly biweekly monthly yearly new christmas eve thanksgiving halloween easter ' +
     'mon monday mondays tue tues tuesday tuesdays wed wednesday wednesdays thu thurs thursday thursdays fri friday fridays sat saturday saturdays sun sunday sundays jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov november dec december please'
@@ -134,7 +135,15 @@ async function interpret(p, uid, { phrase, rule = 'once', snooze = null, manual 
     zone = m.zone,
     clock = DT(now, zone).setLocale('en-US').toFormat('ccc yyyy-MM-dd HH:mm:ss')
   const version = p.access?.sessionVersion(uid)
-  const expected = cadence(phrase)
+  const series = advancedIntent(phrase)
+  if (
+    series &&
+    /\b(?:for (?:the )?(?:next )?(?:\d+|one|two|three|four|five|six) (?:days?|weeks?|months?)|except|excluding|holidays?|unless)\b/i.test(
+      phrase,
+    )
+  )
+    throw new Problem('Try a repeat pattern with an explicit last date and no exceptions.')
+  const expected = series ? 'repeat' : cadence(phrase)
   check(
     expected !== null,
     'That repeat pattern isn’t supported. Choose one date or use a listed repeat.',
@@ -144,7 +153,12 @@ async function interpret(p, uid, { phrase, rule = 'once', snooze = null, manual 
       rule === 'once' || rule === expected,
       'The repeat setting conflicts with the time you typed.',
     )
-  const { fixed } = calendar(phrase, clock)
+  if (series)
+    check(
+      rule === 'once' && !snooze,
+      'A repeat schedule cannot be used to snooze or override a different repeat.',
+    )
+  const { fixed } = series ? {} : calendar(phrase, clock)
   if (fixed?.invalid || (fixed?.date && fixed.date < clock.slice(4, 14))) return []
   check(
     p.hit(uid, 'time-burst', ...guards['time-burst']) && p.hit(uid, 'time-suggest', limits.ai, DAY),
@@ -172,6 +186,20 @@ async function interpret(p, uid, { phrase, rule = 'once', snooze = null, manual 
     'Time help took too long. Pick a date or try again.',
     503,
   )
+  if (series) {
+    const picks = []
+    try {
+      const [entry] = response.times
+      const time = confirmedSeries(phrase, entry.pattern, zone, now)
+      if (time) {
+        const pick = preview(stamp(DT(time.due, zone)), zone, time.rule, p.clock())
+        if (pick.due === time.due)
+          picks.push({ ...pick, source: 'assistant', estimate: entry.approximate === true })
+      }
+    } catch {}
+    p.inc(picks.length ? 'series_suggested' : 'series_clarify')
+    return picks
+  }
   let picks = candidates(response.times, { zone, rule, now: p.clock(), base: now, snooze })
   // Reject an output that ignored an explicitly named local date or tried
   // to introduce a repeat. A later click still revalidates the exact time.

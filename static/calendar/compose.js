@@ -123,6 +123,7 @@ function preview() {
       form.resolved = t
       form.previewDue = t.due
       showPhoneOption()
+      customRule(t)
       $('repeat').value = t.rule
       const repeat = Array.from($('repeat').options).find((o) => o.value === t.rule)?.text
       form.suffix =
@@ -222,6 +223,12 @@ $('important').onchange = () => {
   $('escalate').checked = $('important').checked
   showPhoneOption()
 }
+function customRule(t) {
+  for (const o of Array.from($('repeat').options))
+    if (o.value?.startsWith('r1.') && o.value !== t?.rule) o.remove()
+  if (t?.repeatLabel && !Array.from($('repeat').options).some((o) => o.value === t.rule))
+    $('repeat').add(new Option(t.repeatLabel, t.rule))
+}
 function openForm(payload = {}) {
   if (!data.preferences.zone) {
     queuedDraft = payload
@@ -232,6 +239,7 @@ function openForm(payload = {}) {
   }
   const { item, draft, nap = false, token } = payload
   const info = draft?.input || item || {}
+  customRule(info)
   const jump = draft?.jump || item?.jump
   const editing = !!(item || draft?.edit)
   const original = item || data.items.find((x) => x.id === draft?.nap?.id)
@@ -275,7 +283,14 @@ function openForm(payload = {}) {
           ' if unacknowledged'
       : 'Follow-ups are off in Settings',
   )
-  $('escalate').disabled = !n
+  $('persistent').value = String(info.persistent || 0)
+  $('persistent').disabled = !n && !info.persistent
+  $('persistent').onchange = () => {
+    $('escalate').disabled = !n || !!+$('persistent').value
+    visible('standard-followups', !+$('persistent').value)
+    visible('nudge-hint', !!+$('persistent').value)
+  }
+  $('persistent').onchange()
   $('use-phone').checked = info.phone !== false
   showPhoneOption()
   visible('form-error', false)
@@ -326,6 +341,9 @@ submit('form', async () => {
         note: $('note').value.trim(),
         important: $('important').checked,
         escalate: $('escalate').checked,
+        ...(+$('persistent').value || item?.persistent
+          ? { persistent: +$('persistent').value }
+          : {}),
         phone: $('use-phone').checked,
       }
   if (!input.when) throw Error('Choose a time.')

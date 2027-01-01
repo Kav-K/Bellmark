@@ -2,6 +2,7 @@
 for (const b of document.querySelectorAll('[data-close]'))
   b.onclick = () => b.closest('dialog').close()
 function login(message) {
+  forgetFeed()
   loadID++
   resetRecovery()
   currentMonth = undefined
@@ -15,6 +16,9 @@ function login(message) {
     'days',
     'identity',
     'phone-info',
+    'settings-name',
+    'summary-texts',
+    'summary-calls',
     'phone-receipt',
     'call-slot',
     'planned-call',
@@ -36,15 +40,20 @@ function login(message) {
   for (const id of ['loading', 'dashboard', 'signout', 'restricted']) visible(id, false)
   visible('login', true)
 }
-function navigate(mode, push = true) {
+function navigate(mode, push = true, section = 'general') {
   view = mode
   const settings = mode === 'settings'
+  if (!settings) forgetFeed()
   visible('main-grid', !settings)
+  visible('reminder-bar', !settings)
   visible('settings', settings)
   visible('onboard', !settings && !data.preferences.zone)
   visible('prefs-btn', !settings)
   if (push) history.replaceState(null, '', '/app' + (settings ? '#settings' : ''))
-  if (settings) drawPrefs()
+  if (settings) {
+    drawPrefs()
+    showSection(section, push)
+  }
 }
 on('prefs-btn', () => navigate('settings'))
 // Settings deliberately suppresses background refresh to preserve unsaved inputs.
@@ -54,7 +63,7 @@ function leaveSettings() {
     if (data) flash('Couldn’t refresh your reminders. Use Refresh to try again.', true)
   })
 }
-on('back', leaveSettings)
+on('back', () => withSavedSettings(leaveSettings))
 on('time-zone-link', () => navigate('settings'))
 on('signout', (e) =>
   run(e.currentTarget, async () => {
@@ -102,6 +111,7 @@ async function refresh(full = false) {
   visible('restricted', result.suspended === true)
   visible('dashboard', !result.suspended)
   if (result.suspended) {
+    forgetFeed()
     resetRecovery()
     visible('toast', false)
     $('toast').replaceChildren()

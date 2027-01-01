@@ -34,6 +34,7 @@ CALENDAR = [
     "session",
     "agenda",
     "settings",
+    "subscription",
     "phone",
     "time-reading",
     "compose",
@@ -83,8 +84,9 @@ def assets(root=ROOT):
             output[name] = source(root, folder + "/" + name)
     output["terms.html"] = embed_previews(root, output["terms.html"])
     output["limits.js"] = (
-        source(root, "scripts/users.js") + b"\n;\n" + output["limits.js"]
+        source(root, "scripts/users.js") + b"\n;\n" + source(root, "scripts/deliveries.js") + b"\n;\n" + output["limits.js"]
     )
+    output['site.css'] += b'\n' + source(root, 'styles/preferences.css')
     output["limits.css"] += b"\n" + source(root, "styles/users.css")
     output["calendar.js"] = b"\n;\n".join(
         source(root, "calendar/" + part + ".js") for part in CALENDAR
