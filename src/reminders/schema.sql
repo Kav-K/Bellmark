@@ -119,6 +119,66 @@ CREATE TABLE IF NOT EXISTS queue (
 
 CREATE INDEX IF NOT EXISTS due_queue ON queue(state,ready);
 
+-- System-browser login produces a one-use code tied to the requesting
+-- app's PKCE verifier. Neither the verifier nor a Discord token is stored.
+CREATE TABLE IF NOT EXISTS device_grants (
+ digest TEXT PRIMARY KEY,
+ uid TEXT NOT NULL REFERENCES members(uid) ON DELETE CASCADE,
+ access TEXT NOT NULL,
+ platform TEXT NOT NULL,
+ challenge TEXT NOT NULL,
+ expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS device_grants_expiry ON device_grants(expires);
+CREATE TABLE IF NOT EXISTS devices (
+ id TEXT PRIMARY KEY,
+ uid TEXT NOT NULL REFERENCES members(uid) ON DELETE CASCADE,
+ digest TEXT NOT NULL UNIQUE,
+ platform TEXT NOT NULL CHECK(platform IN ('ios','android')),
+ access TEXT NOT NULL,
+ created INTEGER NOT NULL,
+ seen INTEGER NOT NULL,
+ expires INTEGER NOT NULL,
+ address TEXT, -- encrypted provider token
+ endpoint TEXT UNIQUE, -- keyed digest for deduplication
+ environment TEXT,
+ enabledAt INTEGER,
+ previews INTEGER NOT NULL DEFAULT 0,
+ revision INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS devices_by_owner ON devices(uid,expires);
+CREATE INDEX IF NOT EXISTS stale_devices ON devices(expires);
+CREATE TRIGGER IF NOT EXISTS revoke_device_access AFTER UPDATE OF version ON account_access
+BEGIN
+ DELETE FROM device_grants WHERE uid=NEW.uid;
+ DELETE FROM devices WHERE uid=NEW.uid;
+END;
+
+-- Independent, per-device attempts. A Discord outage must not hold push
+-- back, and a push retry must never replay the paid channels.
+CREATE TABLE IF NOT EXISTS push_jobs (
+ job TEXT PRIMARY KEY,
+ source TEXT NOT NULL,
+ rid TEXT NOT NULL REFERENCES reminders(id) ON DELETE CASCADE,
+ version INTEGER NOT NULL,
+ device TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL,
+ followup INTEGER NOT NULL DEFAULT 0,
+ at INTEGER NOT NULL,
+ ready INTEGER NOT NULL,
+ state TEXT NOT NULL,
+ tries INTEGER NOT NULL DEFAULT 0,
+ UNIQUE(device,source)
+);
+CREATE INDEX IF NOT EXISTS push_due ON push_jobs(state,ready);
+CREATE INDEX IF NOT EXISTS push_by_date ON push_jobs(at);
+CREATE INDEX IF NOT EXISTS push_by_item ON push_jobs(rid);
+CREATE INDEX IF NOT EXISTS push_sources ON queue(at) WHERE kind='dm';
+CREATE TRIGGER IF NOT EXISTS cancel_old_alerts AFTER UPDATE OF version ON reminders
+BEGIN
+ DELETE FROM push_jobs WHERE rid=NEW.id AND version<>NEW.version;
+END;
+
 -- Short-lived delivery receipts survive an edit or Done. Removing an
 -- account erases its receipts. Never insert content, identity or a provider SID.
 CREATE TABLE IF NOT EXISTS delivery_log (

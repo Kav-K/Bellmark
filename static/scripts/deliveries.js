@@ -101,7 +101,12 @@ function ownerHistory({ $, tag, network, monitor, text, date }) {
         item.dataset.severity = r.reviewed ? 'seen' : r.outcome
         item.append(
           tag('span', names[r.kind] || r.kind),
-          tag('span', states[r.state] || r.state),
+          tag(
+            'span',
+            r.kind === 'push' && r.state === 'sent'
+              ? 'Provider accepted'
+              : states[r.state] || r.state,
+          ),
           tag('time', date(r.at)),
         )
         const delay = Math.round((r.at - r.due) / 1000)

@@ -58,7 +58,64 @@ function previewZone() {
   )
 }
 $('tz').onchange = previewZone
+on('refresh-phones', (e) => run(e.currentTarget, () => refresh(true)))
+function drawDevices() {
+  const list = $('linked-phones')
+  list.replaceChildren()
+  if (!data.devices?.length) {
+    list.append(node('p', 'feed-signal', 'No phones linked yet.'))
+    return
+  }
+  const dayStamp = (ms) =>
+    format(ms, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+  for (const device of data.devices) {
+    const label = (device.platform === 'ios' ? 'iPhone' : 'Android') + ' · ' + device.id.slice(-5)
+    const card = node('div', 'linked-phone')
+    const block = node('div')
+    block.append(
+      node('h4', null, label),
+      node(
+        'small',
+        null,
+        'Push ' + (device.enabled ? 'on' : 'off') + ' · Last active ' + dayStamp(device.seen),
+      ),
+      node('small', null, 'Linked ' + dayStamp(device.created)),
+    )
+    const unlink = button(
+      'Disconnect',
+      () =>
+        notice(
+          'Disconnect ' + label + '?',
+          'This phone will need to sign in again. Alerts already sent may still arrive.',
+          'Disconnect',
+          async () => {
+            const active = data
+            const result = await api('device/revoke', {
+              id: device.id,
+              revision: device.revision,
+              confirm: true,
+            })
+            if (data !== active) return
+            data.devices = result.devices
+            drawDevices()
+            flash('Phone disconnected.')
+          },
+        ),
+      'textlink danger',
+    )
+    unlink.setAttribute('aria-label', 'Disconnect ' + label)
+    card.append(block, unlink)
+    list.append(card)
+  }
+}
 function drawPrefs() {
+  drawDevices()
   drawFeed()
   changedSettings = false
   const m = data.preferences,

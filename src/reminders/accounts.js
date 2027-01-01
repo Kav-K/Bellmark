@@ -125,6 +125,13 @@ function createAccounts({ chat, sql, v: storage, clock, access }) {
         )
       if (!follow || !enabled)
         run(
+          "UPDATE push_jobs SET state='off' WHERE state='waiting' AND (followup=1 OR (?=0 AND at<=?)) AND device IN (SELECT id FROM devices WHERE uid=?)",
+          +enabled,
+          clock(),
+          uid,
+        )
+      if (!follow || !enabled)
+        run(
           "UPDATE queue SET state='off' WHERE kind='nudge' AND state='waiting' AND rid IN(SELECT id FROM reminders WHERE uid=?)",
           uid,
         )

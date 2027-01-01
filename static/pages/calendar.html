@@ -213,6 +213,23 @@
                   </svg>
                   Phone calls
                 </button>
+                <button type="button" data-pref="devices">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="5.5" y="2" width="13" height="20" rx="3" />
+                    <path d="M10 5h4m-3 14h2" />
+                  </svg>
+                  Linked phones
+                </button>
                 <button type="button" data-pref="calendar">
                   <svg
                     width="20"
@@ -270,6 +287,7 @@
                   <option value="discord">Discord DMs</option>
                   <option value="texts">Text messages</option>
                   <option value="calls">Phone calls</option>
+                  <option value="devices">Linked phones</option>
                   <option value="calendar">Calendar sync</option>
                   <option value="ai">AI &amp; privacy</option>
                   <option value="account">Account</option>
@@ -532,6 +550,21 @@
                   <a href="/terms">Terms</a>
                   <a href="/privacy">Privacy</a>
                 </div>
+              </section>
+              <section class="panel" data-pane="devices" hidden>
+                <h3>Linked phones</h3>
+                <p>
+                  Sign in to the Bellmark app with Discord to link up to five phones. Match the code
+                  next to a phone with the one in the app’s Settings.
+                </p>
+                <div id="linked-phones" aria-live="polite"></div>
+                <div class="pref-foot">
+                  <button type="button" class="textlink" id="refresh-phones">Refresh list</button>
+                </div>
+                <p class="fine">
+                  Disconnecting signs out that app and stops new push notifications. Texts and calls
+                  have their own settings.
+                </p>
               </section>
               <section class="panel" data-pane="calendar" hidden>
                 <h3>Calendar sync</h3>

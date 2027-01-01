@@ -20,6 +20,13 @@ function ui(script, fetch) {
         hidden: false,
         value: '',
         textContent: '',
+        children: [],
+        replaceChildren(...nodes) {
+          this.children = nodes
+        },
+        append(...nodes) {
+          this.children.push(...nodes)
+        },
         add() {},
         focus() {},
         select() {},
@@ -43,7 +50,12 @@ function ui(script, fetch) {
   get('repeat').options = Object.entries(options).map(([value, text]) => ({ value, text }))
   get('presets').querySelectorAll = () => [date, type]
   const context = vm.createContext({
-    document: { getElementById: get, querySelectorAll: () => [], addEventListener() {} },
+    document: {
+      createElement: () => get(Symbol()),
+      getElementById: get,
+      querySelectorAll: () => [],
+      addEventListener() {},
+    },
     window: { addEventListener() {} },
     setInterval() {},
     setTimeout() {},
@@ -521,4 +533,15 @@ test('SMS pause and unsubscribe stay distinct across Discord and the web, withou
   assert.equal(get('text-agree').checked, false)
   assert.equal(get('text-detail').checked, false)
   assert.equal(get('text-pause').hidden, true)
+})
+test('Linked phones show a matching suffix and remove the last disconnected entry', () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(
+    "data={preferences:{zone:'UTC'},devices:[{id:'hidden-XXXXX',platform:'ios',enabled:true,created:1000,seen:2000}]};drawDevices()",
+  )
+  const list = get('linked-phones')
+  assert.equal(list.children[0].children[0].children[0].textContent, 'iPhone · XXXXX')
+  assert.equal(list.children[0].children[1]['aria-label'], 'Disconnect iPhone · XXXXX')
+  run('data.devices=[]; drawDevices()')
+  assert.equal(list.children[0].textContent, 'No phones linked yet.')
 })

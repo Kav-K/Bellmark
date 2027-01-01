@@ -71,7 +71,12 @@ function scheduler(planner, discord, phone) {
     planner.advance()
     // Keep one FIFO dispatcher per paid channel. The broker owns call
     // capacity, so a call can be ringing while another line starts.
-    await Promise.all([drain('dm', 4), drain('call', 1), drain('sms', 1)])
+    await Promise.all([
+      planner.mobilePush?.tick().catch(() => planner.inc('push_error')),
+      drain('dm', 4),
+      drain('call', 1),
+      drain('sms', 1),
+    ])
   }
   async function sweep() {
     if (sweeping || stopping) return
@@ -104,7 +109,10 @@ function scheduler(planner, discord, phone) {
     sweep,
     stop: async () => {
       stopping = true
-      for (let i = 0; i < 100 && (active.size || sweeping); i++) await later(100)
+      planner.mobilePush?.stop()
+      for (let i = 0; i < 145 && (active.size || sweeping || planner.mobilePush?.busy); i++)
+        await later(100)
+      planner.mobilePush?.close()
     },
   }
 }

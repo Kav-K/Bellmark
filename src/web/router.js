@@ -11,6 +11,7 @@ const { Problem, check } = require('../shared/validation')
 const { createAssets } = require('./assets')
 const { enabled: timeEnabled } = require('../assistant/policy')
 const feeds = require('./subscription')
+const { companionApi } = require('../companion/api')
 const { keypad } = require('./keypad')
 const { calendarAction } = require('./calendar')
 const { phoneAction } = require('./phone')
@@ -20,6 +21,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
   const file = createAssets()
   const calendarFeed = feeds.calendarService(planner)
   const { network, rate } = createThrottle(planner, key)
+  const companion = companionApi(planner, key, auth, rate)
   function state(session) {
     return {
       authenticated: true,
@@ -29,6 +31,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       items: planner.list(session.uid),
       recentCount: planner.recentCount(session.uid),
       subscription: feeds.profile(planner, session.uid),
+      devices: companion.list(session.uid),
       limits: publicPolicy(),
       live: discord.status().connected,
     }
@@ -55,6 +58,7 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
   async function action(req, res, url) {
     const route = url.pathname,
       method = req.method
+    if (route.startsWith('/companion/')) return companion.handle(req, res, url)
     const feed = feeds.calendarPath.exec(route)
     if (feed && !url.search) {
       rate(req, 'calendar', 180)
@@ -171,6 +175,8 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       return json(res, 200, { authenticated: false })
     }
     if (route !== '/api/phone/remove') planner.access.guard(uid)
+    if (route === '/api/device/revoke')
+      return privateResult({ devices: companion.revoke(uid, body) })
     if (route === '/api/subscription') return privateResult(feeds.configure(planner, uid, body))
     if (route === '/api/test') {
       check(

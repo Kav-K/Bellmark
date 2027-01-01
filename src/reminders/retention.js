@@ -29,6 +29,9 @@ function createRetention({ sql, clock, inc, get, claim, beforeRemoval }) {
   function clear() {
     const now = clock()
     tx(() => {
+      run('DELETE FROM device_grants WHERE expires<=?', now)
+      run('DELETE FROM devices WHERE expires<=?', now)
+      run('DELETE FROM push_jobs WHERE at<?', now - DAY)
       run('DELETE FROM handled WHERE expire<=?', now)
       run('DELETE FROM drafts WHERE expires<=?', now)
       run('UPDATE chat_settings SET memory=NULL,pending=NULL,expires=NULL WHERE expires<=?', now)

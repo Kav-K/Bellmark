@@ -128,7 +128,53 @@ async function rig(t, gate) {
     assert.ok(!JSON.stringify(me).includes(person))
     return { Cookie, Origin: ORIGIN, 'X-Bellmark-CSRF': me.csrf }
   }
-  return { p, req, login, tel, gw, uid: p.uidFor(person), hop: (ms) => (now += ms) }
+  async function grant(platform = 'ios') {
+    const verifier = id(32),
+      state = id(32)
+    const start = await req(
+      '/companion/connect?' + new URLSearchParams({ platform, state, challenge: hash(verifier) }),
+    )
+    assert.equal(start.code, 303)
+    auth = new URL(start.location).searchParams
+    const cb = '/discord/callback?code=' + id(32) + '&state=' + auth.get('state')
+    const response = await req(cb, 'GET', undefined, {
+      Cookie: start.header['set-cookie'][0].split(';')[0],
+    })
+    assert.equal(response.code, 303)
+    assert.match(
+      response.location,
+      /^com\.kaveenk\.bellmark:\/\/signin\/complete\?code=[\w-]{43}&state=[\w-]{43}$/,
+    )
+    assert.ok(response.header['set-cookie'].every((cookie) => cookie.includes('Max-Age=0')))
+    const returned = new URL(response.location).searchParams
+    assert.equal(returned.get('state'), state)
+    return { verifier, code: returned.get('code') }
+  }
+  const app = (route, body = {}, token, headers = {}) =>
+    req('/companion/v1/' + route, 'POST', body, {
+      'X-Bellmark-App': '1',
+      ...(token && { Authorization: 'Bearer ' + token }),
+      ...headers,
+    })
+  async function device(platform = 'ios') {
+    const login = await app('exchange', await grant(platform))
+    assert.equal(login.code, 200)
+    const { token, ...state } = login.obj()
+    return { token, state, send: (route, body) => app(route, body, token) }
+  }
+  return {
+    p,
+    req,
+    login,
+    tel,
+    gw,
+    grant,
+    app,
+    device,
+    key,
+    uid: p.uidFor(person),
+    hop: (ms) => (now += ms),
+  }
 }
 test('OAuth exchange is bound to browser, scope and verifier. Mutations reject wrong origin, reused state, wrong session or CSRF', async (t) => {
   const { req, login, hop } = await rig(t)
@@ -765,4 +811,159 @@ test('subscription links are read only, revocable, future aware and discreet by 
   const last = (await req(api, 'POST', setup, h)).obj()
   p.purge(uid)
   assert.equal((await req(new URL(last.url).pathname)).code, 404)
+})
+test('Native login has two separate proof keys, no web session, single use and expiry', async (t) => {
+  const { grant, req, app, hop, p } = await rig(t)
+  assert.equal(
+    (await req('/companion/connect?platform=ios&return=https://example.invalid')).code,
+    400,
+  )
+  const proof = await grant()
+  assert.equal((await app('exchange', { ...proof, verifier: id(32) })).code, 401)
+  const response = await app('exchange', proof)
+  assert.equal(response.code, 200)
+  assert.match(response.header['cache-control'], /no-store/)
+  assert.equal(response.header['set-cookie'], undefined)
+  const { token, device } = response.obj()
+  assert.equal(device.platform, 'ios')
+  assert.equal(device.available, false)
+  assert.equal(device.enabled, false)
+  assert.equal(p.one('select digest from devices').digest, hash(token))
+  assert.equal((await app('exchange', proof)).code, 401)
+  assert.equal((await app('sync', {}, token)).code, 200)
+  assert.equal((await app('sync', {}, token, { Cookie: 'test=one' })).code, 403)
+  assert.equal((await app('sync', {}, token, { 'X-Bellmark-App': '0' })).code, 403)
+  assert.equal((await app('sync', {}, token, { Origin: ORIGIN })).code, 403)
+  assert.equal((await app('sync?leak=true', {}, token)).code, 404)
+  assert.equal((await app('sync', {}, id(32))).code, 401)
+  assert.equal((await app('phone', {}, token)).code, 404)
+  assert.equal(
+    (await req('/api/me', 'GET', undefined, { Authorization: 'Bearer ' + token })).obj()
+      .authenticated,
+    false,
+  )
+  const pending = await grant('android')
+  hop(2 * MIN)
+  assert.equal((await app('exchange', pending)).code, 401)
+  hop(90 * 24 * HOUR)
+  assert.equal((await app('sync', {}, token)).code, 401)
+  p.clear()
+  assert.equal(p.one('select count(*) n from device_grants').n, 0)
+  assert.equal(p.one('select count(*) n from devices').n, 0)
+})
+
+test('Native settings, chat consent, creation, occurrence checks, undo and signout', async (t) => {
+  const { device, uid, p, hop } = await rig(t)
+  const { send, state } = await device('android')
+  assert.equal(state.preferences.zone, null)
+  const pref = {
+    previous: state.previous,
+    changes: {
+      zone: 'America/Toronto',
+      briefing: 8,
+      chat: true,
+      follow: 1,
+      callDelay: 15,
+      timeHelp: false,
+    },
+  }
+  assert.equal((await send('preferences', pref)).code, 400)
+  const response = await send('preferences', { ...pref, chatConsent: true })
+  assert.equal(response.code, 200)
+  for (const [k, v] of Object.entries(pref.changes)) assert.equal(response.obj().preferences[k], v)
+  assert.equal((await send('preferences', pref)).code, 409)
+  assert.equal(
+    (await send('preferences', { previous: response.obj().previous, changes: { phone: true } }))
+      .code,
+    400,
+  )
+  const input = {
+    action: 'create',
+    once: id(),
+    note: 'Water the flowers',
+    at: p.clock() + 2 * MIN,
+    rule: 'daily',
+    important: true,
+    persistent: 30,
+  }
+  assert.equal((await send('action', { ...input, phone: true })).code, 400)
+  const created = await send('action', input)
+  assert.equal(created.code, 200)
+  assert.equal((await send('action', input)).code, 409)
+  const [row] = created.obj().items
+  assert.ok(row.recurring && row.important && row.persistent === 30)
+  assert.equal(row.note, input.note)
+  assert.equal(row.due, input.at)
+  assert.equal(p.one("select count(*) n from queue where kind in ('call','sms')").n, 0)
+  const act = (action, r, extra = {}) =>
+    send('action', { action, id: r.id, version: r.version, ...extra })
+  assert.equal((await act('done', row)).code, 409)
+  const skip = (await act('skip', row)).obj()
+  assert.equal(skip.items[0].due, input.at + 24 * HOUR)
+  assert.equal((await act('cancel', row)).code, 409)
+  const back = (await act('undo', skip.undo)).obj().items[0]
+  hop(2 * MIN)
+  assert.equal((await act('snooze', back, { minutes: 7 })).code, 400)
+  const nap = (await act('snooze', back, { minutes: 10 })).obj()
+  assert.equal(nap.items[0].due, p.clock() + 10 * MIN)
+  assert.equal(nap.undo, undefined)
+  hop(10 * MIN)
+  const done = (await act('done', nap.items[0])).obj()
+  assert.ok(done.items[0].due > p.clock())
+  const removed = (await act('cancel', done.items[0])).obj()
+  assert.deepEqual(removed.items, [])
+  assert.equal((await act('undo', removed.undo)).obj().items.length, 1)
+  assert.equal((await send('signout')).code, 200)
+  assert.equal((await send('sync')).code, 401)
+  assert.equal(p.list(uid).length, 1)
+})
+
+test('Device list, revision checks, suspension, user removal and push privacy', async (t) => {
+  const { p, key, uid, login, req, device, grant, app } = await rig(t)
+  const calls = []
+  p.mobilePush = require('../../src/companion/push').notifications(p, key, {
+    ios: async (msg) => {
+      calls.push(msg)
+      return 'sent'
+    },
+  })
+  const web = await login()
+  const { send, state, token } = await device()
+  const endpoint = crypto.randomBytes(32).toString('hex')
+  const data = {
+    enabled: true,
+    environment: 'sandbox',
+    token: endpoint,
+    revision: state.device.revision,
+  }
+  assert.equal((await send('alerts', { ...data, environment: 'android' })).code, 400)
+  assert.equal((await send('alerts', { ...data, token: 'wrong' })).code, 400)
+  const updated = (await send('alerts', data)).obj()
+  assert.equal(updated.device.previews, false)
+  assert.equal(updated.device.enabled, true)
+  assert.equal((await send('alerts', data)).code, 409)
+  assert.ok(!JSON.stringify(p.one('select * from devices')).includes(endpoint))
+  assert.equal((await send('test')).code, 200)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].token, endpoint)
+  const list = (await req('/api/me', 'GET', undefined, web)).obj().devices
+  assert.equal(list.length, 1)
+  for (const secret of [token, endpoint, uid, 'address', 'digest', 'endpoint'])
+    assert.ok(!JSON.stringify(list).includes(secret))
+  const revoke = (revision, h = web) =>
+    req('/api/device/revoke', 'POST', { id: state.device.id, confirm: true, revision }, h)
+  assert.equal((await revoke(1)).code, 409)
+  assert.equal((await revoke(2, { Cookie: web.Cookie })).code, 403)
+  assert.deepEqual((await revoke(2)).obj().devices, [])
+  assert.equal((await send('sync')).code, 401)
+  const pending = await grant(),
+    other = await device()
+  const { handle, version } = p.access.read(uid)
+  p.access.moderate({ action: 'suspend', handle, version }, 'remind')
+  p.access.moderate({ action: 'restore', handle, version: version + 1 }, 'remind')
+  assert.equal((await app('exchange', pending)).code, 401)
+  assert.equal((await other.send('sync')).code, 401)
+  const final = await device()
+  p.purge(uid)
+  assert.equal((await final.send('sync')).code, 401)
 })

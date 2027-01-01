@@ -60,7 +60,7 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
     sessions.delete(hash(cookie(req, COOKIE)))
     res.setHeader('Set-Cookie', setCookie(COOKIE, '', false, 0))
   }
-  function start(req, res, install) {
+  function start(req, res, install, companion = null) {
     expire()
     check(flows.size < 1500, 'Too many sign-ins. Please wait.', 429)
     const binding = cookie(req, FLOW) || id(32),
@@ -71,6 +71,7 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
       verifier,
       expire: clock() + 10 * MIN,
       install,
+      companion,
     })
     const params = new URLSearchParams({
       client_id: APP,
@@ -144,6 +145,12 @@ function authenticator({ planner: planner, fetchImpl = fetch, clock = planner.cl
         flow.install && scopes.includes('applications.commands'),
         true,
       )
+      // A companion returns a one-time, verifier-bound grant via a fixed
+      // application scheme. Never create a parallel logged-in web session.
+      if (flow.companion) {
+        res.setHeader('Set-Cookie', setCookie(FLOW, '', true, 0))
+        return redirect(res, flow.companion(uid))
+      }
       expire()
       if (sessions.size >= 5000) sessions.delete(sessions.keys().next().value)
       const token = id(32)

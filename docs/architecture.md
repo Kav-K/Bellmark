@@ -113,3 +113,13 @@ Management uses GPT-6.3 Astra. It shares the rate and budget ledger with time su
 [Duplicate checks](../src/reminders/duplicates.js) compare the same source link or a normalized note within ten minutes on one account. A warning is distinct from submission deduplication. The latter blocks a replay even after a user chooses to keep two reminders.
 
 [Morning briefings](../src/reminders/briefing.js) use local calendar boundaries and skip empty lists. The worker claims the local day before delivery, rechecks the account and reminder versions, and reserves DM capacity for regular alerts. An uncertain delivery is never retried automatically. The bot requests deletion of its own digest at local midnight. Neither this process nor duplicate detection calls a model.
+
+## Linked phones and app alerts
+
+The companion starts Discord authorization in the system browser. The server exchanges the Discord code privately and returns a second two-minute code to a fixed application scheme. The phone has to prove it initiated the exchange by presenting the verifier corresponding to its challenge. No Discord access token reaches the phone, and the mobile flow does not create a browser session.
+
+Each of up to five installations has a separate random credential. Bellmark stores its hash. The API accepts native requests with that credential only, checks account status and session age, and does not expose owner, billing, SMS enrollment, original chat or calendar-link credentials. A signed-in phone can manage reminders, receive push alerts, adjust preferences and sign itself out. Only the website can disconnect other phones. A suspension or revoked Discord grant removes all linked devices.
+
+[Push](../src/companion/push.js) has independent, bounded work per device. A notification uses a generic message unless that device explicitly opts in to previews. An opaque collapse tag replaces earlier nudges for that reminder. Device addresses are encrypted and removed on opt-out. Before sending, the worker checks the current reminder version, permissions, occurrence and device revision. An alert already accepted by a provider can still appear after a change. Ambiguous results never cause a retry. A successful response only indicates that Apple or Google accepted a request.
+
+The Apple transport uses a single-topic client certificate, and the Android transport uses a service identity with send permission only. Site delivery history can show outcomes without notes, device addresses or push payloads. Neither provider is required to use the rest of Bellmark.

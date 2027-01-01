@@ -2,6 +2,7 @@
 for (const b of document.querySelectorAll('[data-close]'))
   b.onclick = () => b.closest('dialog').close()
 function login(message) {
+  $('linked-phones').replaceChildren()
   forgetFeed()
   loadID++
   resetRecovery()
@@ -111,6 +112,7 @@ async function refresh(full = false) {
   visible('restricted', result.suspended === true)
   visible('dashboard', !result.suspended)
   if (result.suspended) {
+    $('linked-phones').replaceChildren()
     forgetFeed()
     resetRecovery()
     visible('toast', false)

@@ -8,7 +8,7 @@ async function start() {
     invalid: 'Discord could not complete sign-in. Please retry.',
   }[result]
   const valid =
-    /^#(?:settings(?:\/(?:general|discord|texts|calls|ai|account|calendar))?|phone|(?:draft|item)=[A-Za-z0-9_-]{22})$/
+    /^#(?:settings(?:\/(?:general|discord|texts|calls|devices|ai|account|calendar))?|phone|(?:draft|item)=[A-Za-z0-9_-]{22})$/
   let dest = location.hash
   if (valid.test(dest))
     try {
