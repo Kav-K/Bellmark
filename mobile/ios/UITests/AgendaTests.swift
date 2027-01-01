@@ -32,10 +32,16 @@ final class AgendaTests: XCTestCase {
         return control.exists && control.isEnabled && control.isHittable
       },
       object: element)
-    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 12), .completed, file: file, line: line)
-    // A 50 ms synthetic tap can fall between simulator frames on a busy Mac.
-    // Make one ordinary finger press, without retrying a destructive action.
-    element.press(forDuration: 0.25)
+    guard XCTWaiter.wait(for: [ready], timeout: 12) == .completed else {
+      XCTFail("Control did not become tappable", file: file, line: line)
+      return
+    }
+    // Target the current bounds after layout. Never retry a destructive action.
+    if element.elementType == .button && app.frame.contains(element.frame) {
+      element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2)
+    } else {
+      element.press(forDuration: 0.2)
+    }
   }
   private func dismissTypingTip(_ app: XCUIApplication) {
     // The first software keyboard on a new simulator can show Apple's tutorial.

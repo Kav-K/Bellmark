@@ -10,57 +10,62 @@ struct PhoneAgenda: View {
   }
   @State private var editor: Draft?
   @State private var removing: PhoneNote?
+  @State private var visibleTime = Date()
   private func settings() {
     if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
       UIApplication.shared.open(url)
     }
   }
   var body: some View {
-    TimelineView(.periodic(from: .now, by: 10)) { tick in
-      ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          if list.notes.isEmpty && list.ready {
-            BellMark().frame(width: 56, height: 56).background(
-              Brand.green, in: RoundedRectangle(cornerRadius: 17))
-            Text("What’s on your mind?").font(.system(.title, design: .serif, weight: .semibold))
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        if list.notes.isEmpty && list.ready {
+          BellMark().frame(width: 56, height: 56).background(
+            Brand.green, in: RoundedRectangle(cornerRadius: 17))
+          Text("What’s on your mind?").font(.system(.title, design: .serif, weight: .semibold))
+        }
+        Text(
+          "One-time reminders just for this iPhone. They stay separate from Discord and disappear seven days after they’re due."
+        )
+        .font(.subheadline).foregroundStyle(Brand.secondary)
+        if let warning = list.warning {
+          VStack(alignment: .leading, spacing: 8) {
+            Text(warning)
+            Button("Try again") {
+              list.warning = nil
+              Task { await list.load() }
+            }
+          }.card(Brand.blush)
+        }
+        if list.ready && !list.allowed && (list.blocked || !list.notes.isEmpty) {
+          VStack(alignment: .leading, spacing: 5) {
+            Label("Alerts are off", systemImage: "bell.slash").font(.headline)
+            Text(
+              "Your reminders are saved here. Turn on notifications to get an alert when they’re due."
+            ).font(.subheadline)
+            Button(list.blocked ? "Open iPhone settings" : "Allow notifications") {
+              if list.blocked { settings() } else { Task { await list.load(ask: true) } }
+            }.buttonStyle(BellButton(primary: false))
+          }.card(Brand.mint)
+        }
+        if !list.ready && list.busy { ProgressView() }
+        // Keep one row per reminder as it crosses its deadline. The
+        // actions change in place, even while the user is scrolling.
+        let firstUpcoming = list.notes.first { $0.due > visibleTime }?.id
+        ForEach(list.notes) { item in
+          let due = item.due <= visibleTime
+          if item.id == list.notes.first?.id || item.id == firstUpcoming {
+            Text(due ? "Due now" : "Upcoming").font(.headline).accessibilityAddTraits(.isHeader)
           }
-          Text(
-            "One-time reminders just for this iPhone. They stay separate from Discord and disappear seven days after they’re due."
-          )
-          .font(.subheadline).foregroundStyle(Brand.secondary)
-          if let warning = list.warning {
-            VStack(alignment: .leading, spacing: 8) {
-              Text(warning)
-              Button("Try again") {
-                list.warning = nil
-                Task { await list.load() }
-              }
-            }.card(Brand.blush)
-          }
-          if list.ready && !list.allowed && (list.blocked || !list.notes.isEmpty) {
-            VStack(alignment: .leading, spacing: 5) {
-              Label("Alerts are off", systemImage: "bell.slash").font(.headline)
-              Text(
-                "Your reminders are saved here. Turn on notifications to get an alert when they’re due."
-              ).font(.subheadline)
-              Button(list.blocked ? "Open iPhone settings" : "Allow notifications") {
-                if list.blocked { settings() } else { Task { await list.load(ask: true) } }
-              }.buttonStyle(BellButton(primary: false))
-            }.card(Brand.mint)
-          }
-          if !list.ready && list.busy { ProgressView() }
-          let due = list.notes.filter { $0.due <= tick.date }
-          let ahead = list.notes.filter { $0.due > tick.date }
-          if !due.isEmpty { rows(due, heading: "Due now", due: true) }
-          if !ahead.isEmpty { rows(ahead, heading: "Upcoming", due: false) }
-          if list.notes.count >= PhonePlan.limit {
-            Text("This iPhone list is full. Remove a reminder to make room.").foregroundStyle(
-              Brand.rust)
-          }
-        }.foregroundStyle(Brand.ink).frame(maxWidth: .infinity, alignment: .leading).padding(20)
-      }
-      .background(Brand.paper).refreshable { await list.load() }
+          row(item, due: due)
+        }
+        if list.notes.count >= PhonePlan.limit {
+          Text("This iPhone list is full. Remove a reminder to make room.").foregroundStyle(
+            Brand.rust)
+        }
+      }.foregroundStyle(Brand.ink).frame(maxWidth: .infinity, alignment: .leading).padding(20)
     }
+    .background(Brand.paper).refreshable { await list.load() }
     .navigationTitle("On this iPhone").navigationBarTitleDisplayMode(.inline)
     .safeAreaInset(edge: .bottom) {
       VStack(spacing: 8) {
@@ -93,42 +98,61 @@ struct PhoneAgenda: View {
     .sheet(item: $editor) { draft in
       PhoneEditor(list: list, item: draft.item).id(draft.id)
     }
-    .task(id: phase) { if phase == .active { await list.load() } }
+    .task(id: phase) {
+      if phase == .active {
+        visibleTime = Date()
+        await list.load()
+      }
+    }
+    .onChange(of: list.notes) { _, _ in visibleTime = Date() }
+    .onReceive(
+      NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+    ) { _ in
+      visibleTime = Date()
+    }
+    // Wake at the next deadline and cancel the wait when an edit, a
+    // clock change or a background transition invalidates the schedule.
+    .task(id: phase == .active ? visibleTime : nil) {
+      guard phase == .active, let deadline = PhonePlan.nextDue(list.notes, after: visibleTime)
+      else { return }
+      while deadline.timeIntervalSinceNow > 0 {
+        let seconds = min(86_400, max(0, deadline.timeIntervalSinceNow))
+        do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+      }
+      if !Task.isCancelled { visibleTime = Date() }
+    }
   }
 
-  @ViewBuilder func rows(_ items: [PhoneNote], heading: String, due: Bool) -> some View {
-    Text(heading).font(.headline).accessibilityAddTraits(.isHeader)
-    ForEach(items) { item in
-      VStack(alignment: .leading, spacing: 10) {
-        Button {
-          editor = Draft(item: item)
-        } label: {
-          VStack(alignment: .leading, spacing: 6) {
-            HStack {
-              Text(item.due.formatted(date: .abbreviated, time: .shortened)).font(
-                .subheadline.weight(.medium)
-              )
-              .foregroundStyle(due ? Brand.rust : Brand.leaf)
-              Spacer()
-              Image(systemName: "pencil").font(.footnote).foregroundStyle(Brand.secondary)
-            }
-            Text(item.note).font(.headline.weight(.medium)).multilineTextAlignment(.leading)
-          }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityHint("Edit this reminder")
-          .accessibilityIdentifier("phone-edit")
-        if due {
-          ReminderActions { actions(item) }
-        } else {
-          Button(role: .destructive) {
-            removing = item
-          } label: {
-            Text("Remove").font(.subheadline).foregroundStyle(Brand.rust)
-              .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+  private func row(_ item: PhoneNote, due: Bool) -> some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Button {
+        editor = Draft(item: item)
+      } label: {
+        VStack(alignment: .leading, spacing: 6) {
+          HStack {
+            Text(item.due.formatted(date: .abbreviated, time: .shortened)).font(
+              .subheadline.weight(.medium)
+            )
+            .foregroundStyle(due ? Brand.rust : Brand.leaf)
+            Spacer()
+            Image(systemName: "pencil").font(.footnote).foregroundStyle(Brand.secondary)
           }
+          Text(item.note).font(.headline.weight(.medium)).multilineTextAlignment(.leading)
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityHint("Edit this reminder")
+        .accessibilityIdentifier("phone-edit")
+      if due {
+        ReminderActions { actions(item) }
+      } else {
+        Button(role: .destructive) {
+          removing = item
+        } label: {
+          Text("Remove").font(.subheadline).foregroundStyle(Brand.rust)
+            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
-      }.card(due ? Brand.blush : Brand.shade).disabled(list.busy)
-    }
+      }
+    }.card(due ? Brand.blush : Brand.shade).disabled(list.busy)
   }
   @ViewBuilder private func actions(_ item: PhoneNote) -> some View {
     Button("Done") { Task { await list.replace(nil, removing: item) } }.buttonStyle(BellButton())

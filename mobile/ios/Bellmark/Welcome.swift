@@ -49,9 +49,10 @@ struct Welcome: View {
   var body: some View {
     ZStack {
       Brand.green.ignoresSafeArea()
-      ViewThatFits(in: .vertical) {
-        welcomeContent
-        ScrollView { welcomeContent }
+      GeometryReader { viewport in
+        ScrollView {
+          welcomeContent.frame(maxWidth: .infinity, minHeight: viewport.size.height)
+        }.scrollBounceBehavior(.basedOnSize)
       }
     }.foregroundStyle(.white)
   }

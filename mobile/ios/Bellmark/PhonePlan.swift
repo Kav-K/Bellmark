@@ -59,6 +59,9 @@ struct PhonePlan {
     let data = try JSONEncoder().encode(items)
     try data.write(to: file, options: [.atomic, .completeFileProtection])
   }
+  static func nextDue(_ notes: [PhoneNote], after instant: Date) -> Date? {
+    notes.lazy.map(\.due).filter { $0 > instant }.min()
+  }
   static func current(_ all: [PhoneNote], now: Date) -> [PhoneNote] {
     all.filter { $0.due.addingTimeInterval(7 * 86400) > now }.sorted { $0.due < $1.due }
   }

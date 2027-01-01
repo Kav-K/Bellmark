@@ -89,6 +89,20 @@ final class PhoneTests: XCTestCase {
     XCTAssertFalse(trigger.repeats)
     XCTAssertEqual(notification.identifier, note.identifier)
   }
+  func testNextWakeSkipsDueItemsAndIncludesChangesToTheSameList() {
+    let time = Date(timeIntervalSince1970: 1_900_000_000)
+    let soon = time.addingTimeInterval(0.5)
+    let later = time.addingTimeInterval(600)
+    var rows = [later, time, soon, soon].map { PhoneNote(id: UUID(), note: "Item", due: $0) }
+    XCTAssertEqual(PhonePlan.nextDue(rows, after: time), soon)
+    XCTAssertEqual(PhonePlan.nextDue(rows, after: soon), later)
+    XCTAssertNil(PhonePlan.nextDue(rows, after: later))
+    rows[0].due = time.addingTimeInterval(0.1)
+    XCTAssertEqual(PhonePlan.nextDue(rows, after: time), rows[0].due)
+    XCTAssertEqual(PhonePlan.nextDue(rows, after: time.addingTimeInterval(-30)), time)
+    XCTAssertNil(PhonePlan.nextDue([], after: time))
+  }
+
   func testOnlyOwnStaleAlertsRemoved() {
     let now = Date()
     let active = PhoneNote(id: UUID(), note: "Open", due: now)
