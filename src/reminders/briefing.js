@@ -140,15 +140,22 @@ function today(p, uid, page = 0) {
   if (!enabled) card.footer.text = 'Paused  ·  ' + card.footer.text
   return response(card.author.name + '\n' + card.description, b.components, card)
 }
-async function mornings(p, discord) {
-  if (!discord.briefing || !discord.status().connected) return
-  const now = p.clock()
-  // Work in small batches. Schedule the next check by local date, including clock changes.
-  const due = p.all(
-    'SELECT * FROM morning WHERE hour IS NOT NULL AND checked<=? ORDER BY checked LIMIT 32',
-    now,
-  )
-  for (const pref of due) {
+// Read each preference immediately before claiming it. A pending Discord request
+// can last long enough for other people to change their hour or unsubscribe.
+// Select and advance a single indexed row synchronously before the first await.
+async function mornings(p, discord, running = () => true) {
+  if (!discord.briefing) return
+  // Two workers, six sends each per 1.5 s tick. Leave capacity for due reminders.
+  // Skip empty days without using the send budget, but bound database work too.
+  let sent = 0
+  for (let checked = 0; checked < 32 && sent < 6; checked++) {
+    if (!running() || !discord.status().connected) return
+    const now = p.clock()
+    const pref = p.one(
+      'SELECT * FROM morning WHERE hour IS NOT NULL AND checked<=? ORDER BY checked,rowid LIMIT 1',
+      now,
+    )
+    if (!pref) return
     const { uid, hour } = pref
     try {
       const m = p.member(uid)
@@ -184,6 +191,7 @@ async function mornings(p, discord) {
       )
         continue
       p.hit(uid, 'dm', l.dm)
+      sent++
       const ok = () => {
         const current = p.member(uid)
         return (

@@ -13,12 +13,18 @@ const { site } = require('../../src/web/site')
 const { hash, id } = require('../../src/shared/crypto')
 const { MIN } = require('../../src/shared/constants')
 const { notifications } = require('../../src/companion/push')
-async function shared(t) {
+const { scheduler } = require('../../src/reminders/worker')
+const { setTimeout: delay } = require('node:timers/promises')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+async function shared(t, durable = false) {
+  const dir = durable ? fs.mkdtempSync(path.join(os.tmpdir(), 'bellmark-mixed-')) : null
   let now = Date.parse('2027-04-08T16:00:00Z'),
     count = 0,
     peak = 0
   const key = randomBytes(32),
-    p = planner(':memory:', key, () => now)
+    p = planner(dir ? path.join(dir, 'qa.db') : ':memory:', key, () => now)
   const identities = new Map(),
     requests = [],
     prompts = []
@@ -69,6 +75,7 @@ async function shared(t) {
     agent.destroy()
     await new Promise((resolve) => server.close(resolve))
     p.db.close()
+    if (dir) fs.rmSync(dir, { recursive: true, force: true })
   })
   function client(index) {
     const person = String(210000000000000000n + BigInt(index))
@@ -315,4 +322,191 @@ test('Sign-out while a test notification is in progress blocks delivery and with
   assert.equal(response.status, 401)
   assert.equal(response.read().code, 'device_invalid')
   assert.equal(response.read().items, undefined)
+})
+
+test('HTTP and push overlap on a durable queue while consent and ownership change', async (t) => {
+  const { p, pass, client, stats } = await shared(t, true)
+  const population = Number(process.env.BELLMARK_QA_USERS || 20)
+  assert.ok(Number.isSafeInteger(population) && population >= 2 && population <= 1000)
+  const accounts = [],
+    expected = new Map(),
+    actual = new Map(),
+    problems = []
+  // Hold all provider connections until competing app requests finish.
+  // This creates a deterministic window between lease and final privacy checks.
+  let unlock
+  const blocked = new Promise((r) => (unlock = r))
+  const provider = async (msg) => {
+    await blocked
+    if (!msg.valid()) return 'off'
+    if (actual.has(msg.token)) problems.push('duplicate')
+    if (expected.get(msg.token) !== msg.body) problems.push('wrong recipient or consent')
+    actual.set(msg.token, msg.body)
+    await delay(19)
+    return 'sent'
+  }
+  p.mobilePush.providers.ios = provider
+  p.mobilePush.providers.android = provider
+  const worker = scheduler(p, { status: () => ({ connected: false }) }, {})
+  async function wave(items, fn, size = 16) {
+    for (let off = 0; off < items.length; off += size) {
+      await Promise.all(items.slice(off, off + size).map(fn))
+    }
+  }
+  const result = (response, code = 200) => {
+    assert.equal(response.status, code)
+    return response.read()
+  }
+  await wave(
+    Array.from({ length: population }, (_, i) => i),
+    async (n) => {
+      const u = client(n),
+        [a, b] = await Promise.all([u.login('ios'), u.login('android')])
+      result(
+        await a.post('preferences', {
+          previous: a.initial.previous,
+          changes: { zone: 'America/Toronto' },
+        }),
+      )
+      const note = 'Library return ' + n
+      const req = {
+        action: 'create',
+        once: id(),
+        note,
+        at: p.clock() + 120000,
+        rule: 'daily',
+        important: false,
+        persistent: 0,
+      }
+      const ios = {
+        enabled: true,
+        environment: 'production',
+        token: randomBytes(32).toString('hex'),
+        revision: a.initial.device.revision,
+        previews: false,
+      }
+      const android = {
+        enabled: true,
+        environment: 'android',
+        token: id(82),
+        revision: b.initial.device.revision,
+        previews: true,
+      }
+      const [as, bs, created] = await Promise.all([
+        a.post('alerts', ios),
+        b.post('alerts', android),
+        b.post('action', req),
+      ])
+      ios.revision = result(as).device.revision
+      android.revision = result(bs).device.revision
+      expected.set(ios.token, 'A reminder is due.')
+      expected.set(android.token, note)
+      const row = result(created).items[0]
+      accounts.push({ n, u, a, b, note, ios, android, row })
+    },
+  )
+  pass(120500)
+  const first = worker.tick()
+  assert.equal(
+    p.one("select count(*) n from push_jobs where state='working'").n,
+    Math.min(population, 7) + Math.min(population, 6),
+  )
+  await wave(accounts, async ({ n, u, a, b, note, ios, android, row }) => {
+    // Each group includes an unchanged control and nine consent or schedule transitions.
+    const op = n % 10
+    const action = { id: row.id, version: row.version }
+    function both() {
+      expected.delete(ios.token)
+      expected.delete(android.token)
+    }
+    switch (op) {
+      case 0:
+        result(await a.post('signout'))
+        result(await a.post('sync'), 401)
+        expected.delete(ios.token)
+        break
+      case 1:
+        result(
+          await b.post('alerts', { enabled: false, previews: false, revision: android.revision }),
+        )
+        expected.delete(android.token)
+        break
+      case 2:
+        result(await a.post('action', { ...action, action: 'done' }))
+        both()
+        break
+      case 3:
+        result(await b.post('action', { ...action, action: 'cancel' }))
+        both()
+        break
+      case 4:
+        result(await b.post('alerts', { ...android, previews: false }))
+        expected.set(android.token, 'A reminder is due.')
+        break
+      case 5: {
+        const token = id(75)
+        result(await b.post('alerts', { ...android, token }))
+        expected.delete(android.token)
+        expected.set(token, note)
+        break
+      }
+      case 6: {
+        const { handle, version } = p.access.read(u.uid)
+        p.access.moderate({ handle, version, action: 'suspend' }, 'remind')
+        result(await a.post('sync'), 401)
+        result(await b.post('sync'), 401)
+        both()
+        break
+      }
+      case 7: {
+        let state = result(await a.post('sync'))
+        state = result(
+          await a.post('preferences', { previous: state.previous, changes: { enabled: false } }),
+        )
+        result(
+          await b.post('preferences', { previous: state.previous, changes: { enabled: true } }),
+        )
+        both()
+        break
+      }
+      case 8: {
+        const r = await Promise.all([
+          a.post('action', { ...action, action: 'snooze', minutes: 30 }),
+          b.post('action', { ...action, action: 'done' }),
+        ])
+        assert.deepEqual(r.map((z) => z.status).sort(), [200, 409])
+        both()
+        break
+      }
+      case 9:
+        assert.equal(result(await a.post('sync')).items[0].note, note)
+        break
+    }
+  })
+  unlock()
+  await first
+  for (let i = 0; i < 12; i++) {
+    pass(1500)
+    await worker.tick()
+  }
+  await worker.stop()
+  const missing = [...expected].filter(([k]) => !actual.has(k))
+  t.diagnostic(
+    JSON.stringify({
+      users: population,
+      atStart: accounts.length * 2,
+      expected: expected.size,
+      delivered: actual.size,
+      missing: missing.length,
+      problems: problems.length,
+      remaining: p.one("select count(*) n from push_jobs where state in ('working','waiting')").n,
+      ...stats(),
+    }),
+  )
+  assert.equal(p.one("select count(*) n from push_jobs where state in ('working','waiting')").n, 0)
+  assert.equal(actual.size, expected.size)
+  assert.equal(missing.length, 0)
+  assert.equal(problems.length, 0)
+  assert.equal(p.one('PRAGMA quick_check').quick_check, 'ok')
+  assert.equal(p.all('PRAGMA foreign_key_check').length, 0)
 })

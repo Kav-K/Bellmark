@@ -35,7 +35,7 @@ Each provider can be deployed independently. A missing provider disables enrollm
 
 ### Check concurrency and delivery
 
-The ordinary suite runs a small mixed set of mobile and browser accounts. Run `BELLMARK_QA_USERS=1000 node --test tests/web/concurrent.test.js` to exercise more accounts in bounded waves. This test opens a loopback port, uses an in-memory scheduler and replaces Discord and push providers with fixtures. It checks single-use grants, concurrent writes, isolation, suspension, revocation and database integrity. It never targets a public endpoint.
+The ordinary suite runs a small mixed set of mobile and browser accounts. Run `BELLMARK_QA_USERS=1000 node --test tests/web/concurrent.test.js` to exercise more accounts in bounded waves. The tests open a loopback port, use isolated in-memory and temporary on-disk databases, and replace Discord and push providers with fixtures. They check single-use grants, concurrent writes, isolation, suspension, revocation and database integrity. The on-disk test holds all mobile delivery workers open while people complete, snooze or cancel reminders, switch off previews, sign out or refresh their push address. It checks the final destination and preview choice for every eligible device. Neither test targets a public endpoint.
 
 Watch the owner dashboard for push queue age, provider configuration, delivery issues and Apple certificate expiry. A queue that has waited a minute warrants investigation. Review repeated refusals by channel. An uncertain receipt can mean an alert already appeared, so avoid manually replaying it. Test new credentials with a dedicated device and generic alerts. Use the certificate’s actual expiry date when planning renewal. Keep the previous valid credential through verification.
 

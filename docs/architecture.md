@@ -112,7 +112,7 @@ Management uses GPT-6.3 Astra. It shares the rate and budget ledger with time su
 
 [Duplicate checks](../src/reminders/duplicates.js) compare the same source link or a normalized note within ten minutes on one account. A warning is distinct from submission deduplication. The latter blocks a replay even after a user chooses to keep two reminders.
 
-[Morning briefings](../src/reminders/briefing.js) use local calendar boundaries and skip empty lists. The worker claims the local day before delivery, rechecks the account and reminder versions, and reserves DM capacity for regular alerts. An uncertain delivery is never retried automatically. The bot requests deletion of its own digest at local midnight. Neither this process nor duplicate detection calls a model.
+[Morning briefings](../src/reminders/briefing.js) use local calendar boundaries and skip empty lists. Two workers check due briefings every 1.5 seconds, independently of carrier reconciliation and message cleanup. Each checks at most 32 accounts and starts at most six deliveries per tick. A stalled send occupies one worker. The worker claims the local day before delivery, rechecks the account and reminder versions, and reserves DM capacity for regular alerts. An uncertain delivery is never retried automatically. The bot requests deletion of its own digest at local midnight. Neither this process nor duplicate detection calls a model.
 
 ## Linked phones and app alerts
 

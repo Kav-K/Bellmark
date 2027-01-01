@@ -66,6 +66,17 @@ function scheduler(planner, discord, phone) {
       active.delete(lane)
     }
   }
+  // Briefings share Discord’s REST limits. Never make the morning cohort wait
+  // on receipt cleanup, a carrier response or a slow second briefing worker.
+  async function brief(lane) {
+    if (stopping || active.has(lane)) return
+    active.add(lane)
+    try {
+      await mornings(planner, discord, () => !stopping)
+    } finally {
+      active.delete(lane)
+    }
+  }
   async function tick() {
     if (stopping) return
     planner.advance()
@@ -76,6 +87,8 @@ function scheduler(planner, discord, phone) {
       drain('dm', 4),
       drain('call', 1),
       drain('sms', 1),
+      brief('morning-a'),
+      brief('morning-b'),
     ])
   }
   async function sweep() {
@@ -99,7 +112,6 @@ function scheduler(planner, discord, phone) {
         planner.inc('delivery_receipt_error')
       }
       if (discord.status().connected) await discord.clean()
-      if (!stopping) await mornings(planner, discord)
     } finally {
       sweeping = false
     }
