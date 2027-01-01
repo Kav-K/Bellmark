@@ -37,6 +37,8 @@ SOURCES = [
     "src/discord/chat.js",
     "src/discord/commands.js",
     "src/discord/components.js",
+    "src/discord/direct-actions.js",
+    "src/discord/direct-language.js",
     "src/discord/embeds.js",
     "src/discord/events.js",
     "src/discord/gateway.js",

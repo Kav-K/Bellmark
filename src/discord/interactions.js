@@ -35,6 +35,7 @@ const { chatSettings } = require('./chat')
 const { manage } = require('./manage')
 const { colors, card, schedule, relative } = require('./embeds')
 const { timeFlow } = require('./time-help')
+const { scopedList, undoReceipt, directActions } = require('./direct-actions')
 const { sourceUrl } = require('./links')
 const { autoComplete, parseOneLine } = require('./phrases')
 const { APP, ORIGIN } = require('../shared/constants')
@@ -243,30 +244,10 @@ function interact(planner, interaction) {
     }
     if (['pick', 'assist', 'discard'].includes(act)) return choose(act, key, rev)
     if (act === 'undo' || act === 'undoBatch') {
-      const kind = act === 'undo' && planner.closed(uid, key, +rev)?.undoKind
-      const restored = planner.undo(
-        uid,
-        act === 'undo' ? { id: key, version: +rev } : { batch: key },
-      )
-      if (restored.length === 1) {
-        const heading = !kind
-          ? 'Edit undone'
-          : kind === 'series'
-            ? 'Series restored'
-            : restored[0].rule === 'once'
-              ? 'Reminder restored'
-              : 'Occurrence restored'
-        return detailCard(planner, uid, restored[0], heading)
-      }
-      const quiet = restored.some((m) => !m.state.dm)
-      return response(
-        '**Undid ' +
-          restored.length +
-          ' edits.**' +
-          (quiet ? ' Snooze past reminders for another alert.' : ''),
-        [row(manageButton())],
-      )
+      return undoReceipt(planner, uid, act === 'undo' ? { id: key, version: +rev } : { batch: key })
     }
+    if (act === 'direct-pick') return directActions(planner).pick(uid, key, rev)
+    if (act === 'scope') return scopedList(planner, uid, key, rev)
     if (act === 'recent') return recentList(planner, uid, key)
     if (act === 'today') return today(planner, uid, key)
     if (act === 'list') return privateList(planner, uid, key)

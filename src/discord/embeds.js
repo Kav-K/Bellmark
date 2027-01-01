@@ -55,10 +55,10 @@ function schedule(m, heading, { tone, zone = m.zone, notices = [], footer, next 
   }
 }
 
-function agenda(items, { total, page, pages, now, paused, removed }) {
+function agenda(items, { total, page, pages, now, paused, removed, title }) {
   const overdue = items.some((m) => m.due <= now)
   const label = join(
-    removed ? 'Recently removed' : 'My reminders',
+    removed ? 'Recently removed' : title || 'My reminders',
     total + (removed ? '' : ' active'),
     paused && 'Delivery paused',
   )

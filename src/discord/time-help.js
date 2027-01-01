@@ -11,7 +11,11 @@ const { ORIGIN } = require('../shared/constants')
 const { card: panel, colors } = require('./embeds')
 const { btn, link, row, clip, confirm, response, draftResponse, plain } = require('./components')
 
-function timeFlow(p, uid) {
+function timeFlow(p, uid, onSave) {
+  function saved(item, heading) {
+    onSave?.(item)
+    return confirm(p, uid, item, heading)
+  }
   function context(draft) {
     const { input, nap, edit } = draft
     const current = nap || edit
@@ -28,9 +32,8 @@ function timeFlow(p, uid) {
     const { input, nap, edit, src } = draft
     const when = choice?.exact || input.when
     const args = { ...input, when, rule: choice?.rule || input.rule || 'once' }
-    if (nap) return confirm(p, uid, p.change(uid, { ...nap, action: 'snooze', when }), 'Snoozed')
-    if (edit)
-      return confirm(p, uid, p.change(uid, { ...args, ...edit, action: 'edit' }), 'Rescheduled')
+    if (nap) return saved(p.change(uid, { ...nap, action: 'snooze', when }), 'Snoozed')
+    if (edit) return saved(p.change(uid, { ...args, ...edit, action: 'edit' }), 'Rescheduled')
     const match = duplicate(p, uid, args, src)
     if (match && draft.keepBoth !== match.other.id + ':' + match.other.version) {
       if (token) p.readDraft(uid, token, true)
@@ -66,11 +69,7 @@ function timeFlow(p, uid) {
         },
       )
     }
-    return confirm(
-      p,
-      uid,
-      p.create(uid, args, src, token ? { once: token, draft: token } : undefined),
-    )
+    return saved(p.create(uid, args, src, token ? { once: token, draft: token } : undefined))
   }
   function card(draft, times, heading, detail = '') {
     const picks = times.slice(0, 3)

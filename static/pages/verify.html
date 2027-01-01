@@ -133,9 +133,16 @@
           >
             chat handler
           </a>
-          checks the private channel. With chat enabled, OpenAI receives your direct message, recent
-          context, local clock and active reminder details. Type “forget” to clear context or “stop
-          chat” to turn it off.
+          verifies the private channel. Clear
+          <a
+            data-code="src/discord/direct-actions.js"
+            href="https://github.com/Kav-K/Bellmark/blob/main/src/discord/direct-actions.js"
+          >
+            direct requests
+          </a>
+          can take effect immediately without OpenAI. You can undo cancellations for up to five
+          minutes. With optional AI chat, OpenAI receives your request, recent context, local clock
+          and active reminder details. Type “forget” to clear context or “stop chat” to turn off AI.
         </li>
         <li>
           <strong>When it’s due</strong>

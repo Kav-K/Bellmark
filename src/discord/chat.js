@@ -9,14 +9,15 @@ const {
   row,
   btn,
   response,
-  privateList,
   manageButton,
   newButton,
   helpButton,
   commandHelp,
 } = require('./components')
 const { colors, card, present } = require('./embeds')
-const { conversation } = require('./manage')
+const { conversation, manage } = require('./manage')
+const { listRequest, requestText } = require('./direct-language')
+const { directActions, revision, scopedList, help } = require('./direct-actions')
 const { available } = require('../assistant/access')
 const { today } = require('../reminders/briefing')
 
@@ -26,6 +27,8 @@ function incoming(m) {
     m.guild_id ||
     m.webhook_id ||
     m.application_id ||
+    m.message_snapshots?.length ||
+    m.message_reference?.type === 1 ||
     m.author?.bot ||
     m.author?.system ||
     m.author?.id === APP ||
@@ -37,19 +40,26 @@ function incoming(m) {
     !m.content.trim()
   )
     return
-  return { user: m.author.id, id: m.id, channel: m.channel_id, content: m.content.slice(0, 501) }
+  return {
+    user: m.author.id,
+    id: m.id,
+    channel: m.channel_id,
+    content: m.content.slice(0, 501),
+    at: m.timestamp === undefined ? undefined : Date.parse(m.timestamp),
+  }
 }
 function chatSettings(p, uid, custom = 'chat:menu') {
   const [, action, k] = String(custom).split(':')
   const member = p.member(uid)
+  if (action === 'off' || action === 'forget') directActions(p).forget(uid)
   if (action === 'off') {
     p.preferences(uid, { chat: false })
-    return response('Chat off. Recent context cleared.', [
+    return response('AI off. Recent context cleared. You can still send reminder requests.', [
       row(newButton(), manageButton(), helpButton()),
     ])
   }
   if (action === 'forget') {
-    p.chat.begin(uid, true)
+    if (member.chat) p.chat.begin(uid, true)
     return response('Recent context cleared. Your reminders are unchanged.')
   }
   if (action === 'enable') {
@@ -59,13 +69,14 @@ function chatSettings(p, uid, custom = 'chat:menu') {
       'Open /chat to start again.',
     )
     check(available(p, uid), 'Choose a time zone in /setup first, or try again later.')
+    directActions(p).forget(uid)
     p.preferences(uid, { chat: true })
     const intro =
-      'Send a message here, like “Remind me to water the plants Friday at 4”. I’ll check with you before saving.'
+      'Ask a question like “Which of my reminders are about travel?” Review AI suggestions before saving.'
     return response(
       intro,
       [row(btn('Chat settings', 'chat:menu'))],
-      card('Chat is on', colors.schedule, intro, 'Type “forget” to start fresh'),
+      card('AI chat is on', colors.schedule, intro, 'Type “forget” to start fresh'),
     )
   }
   if (!member.installed) return response('Add Bellmark to your Discord account first.')
@@ -76,7 +87,7 @@ function chatSettings(p, uid, custom = 'chat:menu') {
   const enabled = member.chat
   const message = enabled
     ? 'Try “What’s due tomorrow?” then “Move the second one to Friday.”'
-    : 'Use New reminder without chat, or enable chat to schedule by conversation.'
+    : 'You can already set, list, move and cancel reminders by DM. AI is optional for more complex requests.'
   const privacy =
     'OpenAI receives what you type to this bot, recent context, your local time and active reminders. Context clears after 20 minutes or when you type “forget”.'
   const copy = message + '\n\n' + privacy
@@ -88,14 +99,15 @@ function chatSettings(p, uid, custom = 'chat:menu') {
     [
       row(newButton(), manageButton(), helpButton()),
       enabled
-        ? row(btn('Forget context', 'chat:forget'), btn('Turn off', 'chat:off'))
-        : row(btn('Enable chat', 'chat:enable:' + token)),
+        ? row(btn('Forget context', 'chat:forget'), btn('Turn off AI', 'chat:off'))
+        : row(btn('Use AI for chat', 'chat:enable:' + token)),
     ],
-    card(enabled ? 'Chat is on' : 'Chat with Bellmark', colors.calendar, copy),
+    card(enabled ? 'AI chat is on' : 'Optional AI chat', colors.calendar, copy),
   )
 }
 function directChat(p, { open, reply, typing }) {
   const waiting = new Map()
+  const local = directActions(p)
   async function handle(m, uid, intakeVersion) {
     const valid = () =>
       p.access.read(uid)?.handle === intakeVersion.handle &&
@@ -137,18 +149,27 @@ function directChat(p, { open, reply, typing }) {
         return
       }
       const enabled = p.member(uid).chat
-      if (!enabled) {
-        if (p.hit(uid, 'chat-intro', 2, 5 * MIN)) await send(chatSettings(p, uid))
-        return
-      }
       const message = text(m.content, 500)
-      if (/^(forget|clear context|start over)[!.]?$/i.test(message))
+      if (/^(forget|clear context|start over)[!.]?$/i.test(message)) {
         return send(chatSettings(p, uid, 'chat:forget'))
-      if (/^(stop|chat off|turn off chat|stop chat)[!.]?$/i.test(message))
+      }
+      if (/^(stop|chat off|turn off chat|stop chat)[!.]?$/i.test(message)) {
         return send(chatSettings(p, uid, 'chat:off'))
-      if (/^(help|chat|settings|privacy)[?.!]?$/i.test(message)) return send(chatSettings(p, uid))
-      if (/^(list|my reminders|reminders|today)[?.!]?$/i.test(message)) {
-        const result = /^today/i.test(message) ? today(p, uid) : privateList(p, uid)
+      }
+      if (/^(chat|settings|privacy|ai options)[?.!]?$/i.test(message))
+        return send(chatSettings(p, uid))
+      if (/^(?:help|hello|hi|hey)[?.!]?$/i.test(message)) return send(help())
+      // A preference change during channel verification must not upgrade a
+      // private, non-AI request to an OpenAI conversation, or vice versa.
+      check(enabled === m.ai, 'Your AI setting changed. Please send the message again.')
+      const askingTime = !enabled && local.awaiting(uid) && /^(today|tomorrow)[.!]?$/i.test(message)
+      const scope = !askingTime && listRequest(requestText(message))
+      if (scope) {
+        const result = scope === 'today' ? today(p, uid) : scopedList(p, uid, scope)
+        if (!enabled) {
+          local.rememberMenu(uid, result, scope)
+          return send(result)
+        }
         // The select menu has exactly the visible order, including pagination
         // and overdue grouping. A follow-up like “the second one” refers to it.
         const choices =
@@ -178,6 +199,27 @@ function directChat(p, { open, reply, typing }) {
             'Leave codes, phone numbers, mentions and Discord links out of chat. For a message, choose Apps → Remind me.',
           ),
         )
+      const handled = local.run(uid, message, m.revision, m.at)
+      if (handled) return send(handled)
+      if (!enabled) {
+        // Preserve an uncommon instruction for one scoped review, never turn
+        // on persistent sharing or silently send the member's list to OpenAI.
+        if (
+          /\b(?:remind(?:er)?s?|cancel|snooze|mark|shift|move|reschedule|update|schedule|delete|postpone|done|change|tomorrow|upcoming|next week)\b/i.test(
+            message,
+          )
+        ) {
+          if (available(p, uid) && p.timeClient.manage)
+            return send(manage(p, uid, { options: [{ name: 'request', value: message }] }, 2))
+          return send(
+            response('I couldn’t tell which reminder you meant. Choose one below.', [
+              row(manageButton(), newButton()),
+            ]),
+          )
+        }
+        if (p.hit(uid, 'chat-intro', 2, 5 * MIN)) return send(help())
+        return
+      }
       check(
         available(p, uid) && p.timeClient.manage,
         'Chat is unavailable right now. Use /reminders.',
@@ -210,6 +252,9 @@ function directChat(p, { open, reply, typing }) {
       /^(forget|clear context|start over|stop|stop chat|chat off|turn off chat)[!.]?$/i.test(
         m.content.trim(),
       )
+    m.at ??= p.clock()
+    m.revision = revision(p, uid)
+    m.ai = p.member(uid).chat
     const previous = waiting.get(uid)
     if (previous?.depth >= 3 && !urgent) return
     if (urgent && previous) previous.queue.cancelled = true

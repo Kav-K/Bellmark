@@ -124,22 +124,35 @@
       </p>
       <h2 id="chat">Private chat with Bellmark</h2>
       <p>
-        Discord sends Bellmark new direct messages you address to the bot. It has no access to your
-        conversations with other people. When chat is off, Bellmark can offer setup or respond to
-        shortcuts such as “remind” and “refresh” with buttons. It does not save that message text or
-        send it to OpenAI. It ignores quoted messages and files.
+        Discord sends Bellmark new DMs you write to the app. Bellmark can’t browse other
+        conversations. It ignores quoted content, forwarded messages and files.
       </p>
       <p>
-        Turn on
+        You can schedule, list, move and cancel reminders by DM without AI. Clear instructions can
+        take effect immediately. Cancelling all pending reminders includes recurring series. You can
+        undo a cancellation for up to five minutes. Reminders created by DM have phone alerts off
+        until you choose them.
+      </p>
+      <p>
+        Bellmark uses the information you supply to save your reminders. It keeps short-lived
+        references to the last result and encrypted drafts for missing details so you can answer a
+        question. These direct follow-ups expire after five minutes. Time choices and AI review
+        drafts expire after 20 minutes.
+      </p>
+      <p>
+        OpenAI only receives a chat request if you approve a specific AI review or turn on AI chat
+        in
         <b>/chat</b>
-        or use
+        or
         <a href="/app#settings/ai">AI &amp; privacy</a>
-        to schedule by conversation. OpenAI receives your message, up to three recent exchanges, the
-        local clock and the same active reminder details described above. Keep sensitive material
-        out of chat. Bellmark asks for approval before changing reminders. Its encrypted context
-        expires after 20 minutes of inactivity. Type “forget” to clear it, or “stop chat” to turn
-        chat off and clear it. Bellmark requests removal of its own chat replies after 20 minutes.
-        Your messages remain in Discord until you remove them.
+        . AI chat shares the request, up to three recent exchanges, your local time and the active
+        reminder details described above. AI changes need your approval. Avoid sensitive details.
+      </p>
+      <p>
+        Type “forget” to clear recent context. “Stop chat” turns off AI chat and clears its context.
+        You can still use direct requests. Encrypted AI context expires after 20 minutes of
+        inactivity. Bellmark requests removal of its replies after 20 minutes. Your messages remain
+        in Discord until you remove them.
       </p>
       <h2>Morning briefings and duplicates</h2>
       <p>

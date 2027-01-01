@@ -15,7 +15,9 @@ Bellmark is a personal reminder app for Discord. Choose a message, say when you 
 
 Check [My reminders](https://remind.kaveenk.com/app) before trying again. Copy any unsent text and dismiss the old command. Use **Ctrl + R** on Windows or Linux, **⌘ + R** on Mac, or reload your browser tab. On a phone, swipe Discord away in the app switcher and reopen it. Type `/remind` again and pick Bellmark from the command menu.
 
-You can skip the command menu. Send the single word `remind` in your direct conversation with Bellmark and choose **New reminder**. Send `refresh` for the instructions. Both shortcuts work with AI chat off after setup. You can also [open the web form](https://remind.kaveenk.com/app#new).
+You can skip the command menu. Send “Remind me to return the books Saturday at noon” in your Bellmark DM. Try “move it to Sunday at 2pm”, “what’s due today?” or “cancel the books reminder”. A partial match lets you choose the right item. Send the single word `remind` for the private form.
+
+Clear DM requests can take effect immediately, with no AI setup. “Cancel all pending reminders” covers the whole open list, including recurring series. Use **Undo all** or reply `undo` within five minutes. Date-specific cancellation affects matching open occurrences. Phone alerts start off for DM creations. Use **Edit details** to include them. Send `refresh` for the instructions. Both shortcuts work with AI chat off after setup. You can also [open the web form](https://remind.kaveenk.com/app#new).
 
 ### Commands
 
@@ -64,7 +66,7 @@ To subscribe to SMS, open [Phone settings](https://remind.kaveenk.com/app#phone)
 - Set **persistent** in `/remind` to get private nudges until you respond. A new occurrence takes over for a series. A one-time reminder stays available for seven days. Nudges never place extra paid calls or texts.
 - Try **when** with “every third Friday of the month at 3pm”, “the first and third Monday of each month at noon”, “every 2 hours between 9am and 9pm on weekdays”, “every 30 days after completion” or “Monday, Wednesday and Friday at 4pm until March 15”. Business days mean Monday to Friday, including public holidays.
 - Use `/today` to see your day and act on open items. Set a morning briefing hour in `/setup`.
-- In `/chat`, enable conversation in a DM with the app. New messages, short context, local time and active reminder details go to OpenAI. Review every proposal. Type **forget** to clear recent context or **stop chat** to disable chat. You can still use all manual controls.
+- Basic DM requests work without OpenAI. For complex requests you can approve a one-time review or opt into AI chat in `/chat`. AI chat shares your request, brief context, local time and active reminder details with OpenAI. Review AI proposals before saving. Type **forget** to clear context or **stop chat** to switch off AI. Direct requests still work.
 - Open [Calendar subscriptions](https://remind.kaveenk.com/app#settings/calendar) to create a read-only private link for Google Calendar or Apple Calendar. Hidden titles are the default. Revoke the link if you share it accidentally. Calendar providers cache events, so use Bellmark for time-sensitive alerts.
 
 ## On your phone

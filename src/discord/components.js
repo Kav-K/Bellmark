@@ -342,9 +342,10 @@ function recentList(planner, uid, index) {
     agenda(items, { page, pages, total, removed: true, now: planner.clock() }),
   )
 }
-function privateList(planner, uid, page = 0) {
-  const items = planner.list(uid),
+function privateList(planner, uid, page = 0, selection) {
+  const items = selection?.items || planner.list(uid),
     maxPage = Math.max(Math.ceil(items.length / 4) - 1, 0)
+  const pageId = (n) => (selection ? 'scope:' + selection.scope + ':' + n : 'list:' + n)
   const removed = planner.recentCount(uid)
   const recover = removed && btn('Recently removed (' + removed + ')', 'recent:0')
   page = Math.max(0, Math.min(maxPage, Number(page) || 0)) | 0
@@ -364,7 +365,9 @@ function privateList(planner, uid, page = 0) {
     )
   const slice = items.slice(4 * page, 4 * page + 4)
   const content = [
-    '**My reminders** · ' +
+    '**' +
+      (selection?.title || 'My reminders') +
+      '** · ' +
       items.length +
       (maxPage ? ' · Page ' + (page + 1) + ' of ' + (maxPage + 1) : '') +
       (planner.member(uid).enabled ? '' : ' · Delivery paused'),
@@ -402,22 +405,23 @@ function privateList(planner, uid, page = 0) {
       ...(maxPage
         ? [
             row(
-              page > 0 && btn('Previous', 'list:' + (page - 1)),
-              btn('Refresh', 'list:' + page),
-              page < maxPage && btn('Next', 'list:' + (page + 1)),
+              page > 0 && btn('Previous', pageId(page - 1)),
+              btn('Refresh', pageId(page)),
+              page < maxPage && btn('Next', pageId(page + 1)),
             ),
           ]
         : []),
       row(
         btn('New', 'new', 1),
         btn('Today', 'today:0'),
-        !maxPage && btn('Refresh', 'list:0'),
+        selection ? manageButton() : !maxPage && btn('Refresh', 'list:0'),
         appLink(),
         btn('Settings', 'setup'),
       ),
       ...(recover ? [row(recover)] : []),
     ],
     agenda(slice, {
+      title: selection?.title,
       total: items.length,
       page,
       pages: maxPage + 1,
