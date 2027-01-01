@@ -106,7 +106,7 @@ function prepare(plan, state, now, request) {
       (isNew || a.action === 'edit') &&
       a.repeat !== 'custom' &&
       advancedIntent(request || '') &&
-      /\b(until|through|ending|except|excluding|holidays?|between|after completion|mark.*done|first|third|fourth|fifth|last|mwf|starting|\d+ (?:days?|months?|minutes?|hours?))\b|(?:days?|mon|tue|wed|thu|fri|sat|sun)[ ,/]+(?:and |& )?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(
+      /\b(until|through|ending|except|excluding|holidays?|between|after completion|mark.*done|first|third|fourth|fifth|last|mwf|starting|\d+ (?:days?|months?|minutes?|hours?))\b|(?:days?|mon|tue|wed|thu|fri|sat|sun)[ ,/]+(?:and |plus |& )?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(
         request,
       )
     ) {

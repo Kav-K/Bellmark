@@ -51,7 +51,7 @@ function weekdayGroup(s) {
   if (/^(?:weekdays?|business days?|workdays?)$/.test(expr)) return business
   if (/^weekends?$/.test(expr)) return '67'
   if (/^(?:mwf|m w f)$/.test(expr)) return '135'
-  const parts = expr.split(/(?:,?\s+and\s+|,\s*|\/|\s+|\s*&\s*)/).filter(Boolean)
+  const parts = expr.split(/(?:,?\s+(?:and|plus)\s+|,\s*|\/|\s+|\s*&\s*)/).filter(Boolean)
   const list = parts.map(weekday)
   if (!list.length || list.some((x) => !x)) return null
   return [...new Set(list)].sort().join('')
@@ -97,7 +97,7 @@ function advancedIntent(s) {
     (/\b(?:until|through|ending|first|second|third|fourth|fifth|last|between|mwf|starting|completion|done|complete|other day|other month|\d+(?:st|nd|rd|th)? (?:days?|months?|hours?|hrs?|minutes?|weeks?|friday|monday|tuesday|sunday|wednesday|thursday|saturday)|(?:two|three|four|five|six|seven|eight|nine|ten|twelve) (?:hours?|days?|months?|minutes?)|except|per|twice|nightly)\b/i.test(
       s,
     ) ||
-      /(?:days?|mon|tue|wed|thu|fri|sat|sun)[ ,/]+(?:and |& )?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(
+      /(?:days?|mon|tue|wed|thu|fri|sat|sun)[ ,/]+(?:and |plus |& )?(?:mon|tue|wed|thu|fri|sat|sun)/i.test(
         s,
       ))
   )
@@ -187,7 +187,7 @@ function parsePattern(input, zone, now) {
     return schedule('month', n, day)
   }
   const complete =
-    /^every (\d+) days? (?:after|from) (?:completion|(?:i )?(?:complete|finish)(?: it| the task)?|(?:i )?mark(?:ing)?(?: it| this| the reminder)? (?:as )?done|done)$/.exec(
+    /^every (\d+) days? (?:after|from|once) (?:completion|(?:i )?(?:complete|finish)(?: it| the task)?|(?:i )?mark(?:ing)?(?: it| this| the reminder)? (?:as )?(?:done|complete|completed)|done)$/.exec(
       s,
     )
   if (complete) return schedule('done', +complete[1])

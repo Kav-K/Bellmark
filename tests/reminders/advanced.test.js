@@ -83,6 +83,22 @@ test('several monthly positions share one series, including overlap and skipped 
   )
   assert.throws(() => unpack('r1.ordinals.16.1.-1.-1.'))
 })
+test('completion synonyms stay local and plus preserves both weekdays during normalization', () => {
+  assert.equal(
+    at('every 30 days once I mark it complete at 4pm').rule,
+    at('every 30 days after completion at 4pm').rule,
+  )
+  assert.equal(at('every 30 days after marking the reminder as completed').next, null)
+  assert.equal(
+    at('every Tuesday plus Thursday at 7:30pm').rule,
+    at('every Tuesday and Thursday at 19:30').rule,
+  )
+  const { advancedIntent } = require('../../src/reminders/patterns')
+  assert.equal(
+    advancedIntent('every Tuesday plus Thursday at half past seven in the evening'),
+    true,
+  )
+})
 test('numeric and prose biweekly clocks match, and bounds allow clock-last English', () => {
   assert.equal(at('every 2 weeks at 1pm').rule, 'biweekly')
   assert.equal(at('every 2 weeks at 1pm').due, at('every two weeks at 1pm').due)
