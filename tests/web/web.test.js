@@ -178,6 +178,17 @@ async function rig(t, gate) {
 }
 test('OAuth exchange is bound to browser, scope and verifier. Mutations reject wrong origin, reused state, wrong session or CSRF', async (t) => {
   const { req, login, hop } = await rig(t)
+  for (const link of ['/owner', '/owner/', '/owner?next=somewhere']) {
+    for (const method of ['GET', 'HEAD']) {
+      const alias = await req(link, method)
+      assert.equal(alias.code, 303)
+      assert.equal(alias.location, '/admin')
+      assert.match(alias.header['cache-control'], /no-store/)
+      assert.match(alias.header['x-robots-tag'], /noindex/)
+    }
+  }
+  assert.equal((await req('/owner', 'POST')).code, 405)
+  assert.equal((await req('/owner', 'GET', undefined, { Host: 'wrong.host' })).code, 403)
   assert.equal((await req('/admin')).code, 401)
   assert.equal((await req('/api/admin')).code, 401)
   assert.equal((await req('/api/me')).obj().authenticated, false)

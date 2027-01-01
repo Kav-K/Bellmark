@@ -7,7 +7,7 @@ const { json } = require('../shared/rpc')
 const { Problem, check } = require('../shared/validation')
 const { admin } = require('./admin')
 const { admission } = require('./admission')
-const { headers } = require('./http')
+const { headers, redirect } = require('./http')
 const { createRouter } = require('./router')
 const { authenticator } = require('./session')
 
@@ -72,6 +72,11 @@ function site({
           url.pathname.startsWith('/admin/')
         enter(req, res, url.pathname, () => {
           try {
+            // Both shortcuts lead to the existing owner gate. Never forward a query or a write.
+            if (url.pathname === '/owner' || url.pathname === '/owner/') {
+              check(req.method === 'GET' || req.method === 'HEAD', 'Use GET.', 405)
+              return redirect(res, '/admin')
+            }
             if (own) owner.middleware(req, res, () => action(req, res, url).catch(fail))
             else void action(req, res, url).catch(fail)
           } catch (e) {

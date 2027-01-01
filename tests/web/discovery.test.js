@@ -107,3 +107,11 @@ test('Public pages distinguish typed reminder texts from generic Discord message
     assert.doesNotMatch(text, /include Discord links|receives the Discord jump link/i)
   }
 })
+
+test('owner shortcuts stay out of customer pages without removing account links', () => {
+  for (const page of ['/', '/privacy', '/terms', '/app', '/verify']) {
+    const html = get(page).body.toString()
+    assert.doesNotMatch(html, /href=["']\/(?:admin|owner)\b/i)
+    if (page === '/') assert.match(html, /href="\/signin"/)
+  }
+})
