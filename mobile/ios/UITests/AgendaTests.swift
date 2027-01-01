@@ -37,12 +37,63 @@ final class AgendaTests: XCTestCase {
     // Make one ordinary finger press, without retrying a destructive action.
     element.press(forDuration: 0.25)
   }
+  private func dismissTypingTip(_ app: XCUIApplication) {
+    // The first software keyboard on a new simulator can show Apple's tutorial.
+    let tip = NSPredicate(format: "label BEGINSWITH %@", "Speed up your typing")
+    for screen in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+      if screen.staticTexts.matching(tip).firstMatch.exists && screen.buttons["Continue"].isHittable
+      {
+        tapReady(screen.buttons["Continue"])
+        return
+      }
+    }
+  }
   private func capture(_ name: String) {
     let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     image.name = name
     image.lifetime = .keepAlways
     add(image)
   }
+  func testLocalSaveWithKeyboardAndEditInPlace() {
+    let app = XCUIApplication()
+    app.launch()
+    see(app.buttons["phone-only"])
+    tapReady(app.buttons["phone-only"])
+    see(app.buttons["phone-new"])
+    tapReady(app.buttons["phone-new"])
+    let note = app.descendants(matching: .any)["phone-note"].firstMatch
+    see(note)
+    tapReady(note)
+    dismissTypingTip(app)
+    let item = "Pick up books " + String(UUID().uuidString.prefix(4))
+    let matches = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", item))
+    note.typeText(item)
+    let confirm = app.buttons["phone-confirm"]
+    see(confirm)
+    capture("Save without scrolling")
+    tapReady(confirm)
+    let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    let approve = system.alerts.buttons["Allow"].firstMatch
+    if approve.waitForExistence(timeout: 4) { approve.tap() }
+    see(matches.firstMatch)
+    XCTAssertEqual(matches.count, 1)
+    tapReady(matches.firstMatch)
+    see(note)
+    tapReady(note)
+    let marker = "Revised" + String(UUID().uuidString.prefix(4))
+    note.typeText(" " + marker)
+    tapReady(confirm)
+    XCTAssertTrue(note.waitForNonExistence(timeout: 9))
+    let updated = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", marker))
+    see(updated.firstMatch)
+    XCTAssertEqual(updated.count, 1)
+    XCTAssertEqual(app.buttons.matching(identifier: "Remove").count, 1)
+    tapReady(app.buttons["Remove"].firstMatch)
+    see(app.alerts["Remove this reminder?"])
+    tapReady(app.alerts.buttons["Remove"].firstMatch)
+    XCTAssertTrue(updated.firstMatch.waitForNonExistence(timeout: 9))
+  }
+
   func testOnPhoneScheduleAndRestart() {
     let app = XCUIApplication()
     app.launch()
@@ -55,8 +106,13 @@ final class AgendaTests: XCTestCase {
     let note = app.descendants(matching: .any)["phone-note"].firstMatch
     see(note)
     tapReady(note)
+    dismissTypingTip(app)
+    let confirm = app.buttons["phone-confirm"]
+    see(confirm)
+    XCTAssertFalse(confirm.isEnabled)
     let item = "Library trip " + String(UUID().uuidString.prefix(5))
     note.typeText(item)
+    XCTAssertTrue(confirm.isHittable && confirm.isEnabled)
     if !app.buttons["In 1 min"].isHittable { app.swipeUp() }
     tapReady(app.buttons["In 1 min"])
     let save = app.buttons["phone-save"]
@@ -84,7 +140,7 @@ final class AgendaTests: XCTestCase {
     }
     see(app.buttons["Snooze 10 min"].firstMatch, seconds: 86)
     capture("Due now on this iPhone")
-    app.buttons["Snooze 10 min"].firstMatch.tap()
+    tapReady(app.buttons["Snooze 10 min"].firstMatch)
     see(app.buttons["Remove"].firstMatch)
     app.buttons["Remove"].firstMatch.tap()
     app.alerts.buttons["Remove"].firstMatch.tap()
@@ -163,16 +219,23 @@ final class AgendaTests: XCTestCase {
     see(note)
     capture("Compose")
     tapReady(note)
-    note.typeText("Mail a letter")
-    let save = app.buttons["schedule"]
+    dismissTypingTip(app)
+    let save = app.buttons["schedule-confirm"]
     see(save)
-    if !save.isHittable { app.swipeUp() }
+    XCTAssertFalse(save.isEnabled)
+    note.typeText("Mail a letter")
+    // On an SE the form button is behind the keyboard. This control
+    // must be usable immediately, with no swipe or keyboard dismissal.
+    XCTAssertTrue(save.isHittable)
+    capture("Ready to schedule")
     tapReady(save)
     see(app.staticTexts["Reminder scheduled"])
     XCTAssertTrue(note.waitForNonExistence(timeout: 8))
     tapReady(app.buttons["settings"])
     see(app.buttons["close-settings"])
-    see(app.switches["Show note previews"])
+    let previews = app.switches["Show note previews"]
+    see(previews)
+    if !previews.isHittable { app.swipeUp() }
     capture("Connected settings")
     tapReady(app.switches["Show note previews"].switches.firstMatch)
     see(app.alerts["Show reminder notes?"])

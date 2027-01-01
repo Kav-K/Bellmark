@@ -86,6 +86,9 @@ test('Independent push per phone while Discord is offline, no note without opt-i
   hop(15 * MIN)
   await tick()
   assert.equal(sent.length, 4)
+  assert.equal(new Set(sent.map((x) => x.event)).size, 4)
+  assert.equal(new Set(sent.map((x) => x.tag)).size, 2)
+  assert.ok(sent.every((x) => /^[\w-]{43}$/.test(x.event) && x.event !== x.tag))
   assert.equal(sent.filter((x) => x.body === 'A reminder is still waiting.').length, 1)
   p.change(uid, { action: 'done', id: item.id, version: 1 })
   hop(15 * MIN)
@@ -169,6 +172,7 @@ test('Rejected push retries are bounded. Ambiguous and permanent failures never 
       await tick()
     }
     assert.equal(sent.length, ['retry', 'unavailable'].includes(reason) ? 3 : 1, reason)
+    assert.equal(new Set(sent.map((msg) => msg.event)).size, 1)
     assert.equal(p.delivery.summary().unreviewed, 1)
     assert.equal(devices.byID(d.id).endpoint === null, reason === 'gone')
     assert.equal(p.one('select count(*) n from delivery_log').n, 1)
@@ -352,6 +356,7 @@ test('Apple client uses a fixed topic, expected sandbox, HTTP/2 expiration, no r
     token: 'a1'.repeat(32),
     environment: 'sandbox',
     tag: 'sample',
+    event: 'one-alert',
     seconds: 120,
     body: 'Private alert',
   }
@@ -366,7 +371,8 @@ test('Apple client uses a fixed topic, expected sandbox, HTTP/2 expiration, no r
   assert.equal(headers['apns-expiration'], '1600000120')
   assert.equal(headers['apns-push-type'], 'alert')
   assert.equal(body.aps.alert.body, payload.body)
-  assert.equal(body.event, 'sample')
+  assert.equal(headers['apns-collapse-id'], 'sample')
+  assert.equal(body.event, 'one-alert')
   send.close()
 })
 test('FCM v1 has a single-flight grant, explicit package, generic body, no topic, and post-grant revocation', async () => {

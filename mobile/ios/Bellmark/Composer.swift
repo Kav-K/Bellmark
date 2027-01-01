@@ -10,9 +10,10 @@ struct Composer: View {
   @State private var interval = 0
   @State private var once: String?
   @FocusState private var typing: Bool
+  @State private var saving = false
   private var trimmed: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
   private var valid: Bool {
-    !trimmed.isEmpty && trimmed.unicodeScalars.count <= 240
+    !saving && !store.working && !trimmed.isEmpty && trimmed.unicodeScalars.count <= 240
       && due > store.now.addingTimeInterval(15) && once != nil
   }
   var body: some View {
@@ -55,17 +56,15 @@ struct Composer: View {
             }
           }
           Section {
-            Button {
-              save()
-            } label: {
+            Button(action: save) {
               HStack {
                 Spacer()
-                if store.working { ProgressView() }
+                if saving { ProgressView() }
                 Text("Schedule reminder").font(.headline)
                 Spacer()
               }
             }
-            .disabled(!valid || store.working).accessibilityIdentifier("schedule")
+            .disabled(!valid).accessibilityIdentifier("schedule")
           } footer: {
             Text(
               pref.enabled
@@ -75,13 +74,20 @@ struct Composer: View {
         }
         .environment(\.timeZone, pref.timeZone)
         .scrollContentBackground(.hidden).background(Brand.paper)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("New reminder").navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }.disabled(store.working)
+            Button("Cancel") { dismiss() }.disabled(saving || store.working)
+          }
+          ToolbarItem(placement: .confirmationAction) {
+            Button("Save", action: save)
+              .disabled(!valid)
+              .accessibilityLabel("Schedule reminder")
+              .accessibilityIdentifier("schedule-confirm")
           }
         }
+        .disabled(saving)
         .safeAreaInset(edge: .bottom) { if store.warning != nil { StatusBar() } }
         .onAppear {
           if once == nil {
@@ -92,16 +98,19 @@ struct Composer: View {
           }
         }
       }
-    }.interactiveDismissDisabled(store.working || !note.isEmpty)
+    }.interactiveDismissDisabled(saving || store.working || !note.isEmpty)
   }
   private func save() {
     guard valid, let once else { return }
+    saving = true
     typing = false
-    Task {
+    Task { [trimmed, due, rule, interval, important] in
       if await store.create(
         note: trimmed, due: due, rule: rule, persistent: interval, important: important, once: once)
       {
         dismiss()
+      } else {
+        saving = false
       }
     }
   }

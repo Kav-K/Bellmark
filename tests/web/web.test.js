@@ -621,6 +621,41 @@ test('the website gives the same editable local hour on preview and reschedule',
   assert.deepEqual((await req('/api/time-suggestions', 'POST', body, h)).obj().choices, [r])
 })
 
+test('limits require a live owner session after reading the body and after awaiting providers', async (t) => {
+  let active = true,
+    expireOnRead = false
+  const gate = {
+    middleware(req, res, next) {
+      req.ownerAccess = { authenticated: true, active: () => active }
+      if (expireOnRead)
+        req.once('end', () => {
+          active = false
+        })
+      next()
+    },
+  }
+  const { req, p, tel } = await rig(t, gate)
+  const initial = p.policy()
+  const payload = { rev: initial.rev, limits: { ...initial.limits, allCall: 17 } }
+  assert.equal((await req('/api/admin')).code, 200)
+  expireOnRead = true
+  assert.equal((await req('/api/admin', 'POST', payload)).code, 401)
+  assert.deepEqual(p.policy(), initial)
+  expireOnRead = false
+  active = true
+  const saved = await req('/api/admin', 'POST', payload)
+  assert.equal(saved.code, 200)
+  assert.equal(saved.obj().limits.allCall, 17)
+  tel.summary = async () => {
+    active = false
+    return { committed: 17 }
+  }
+  const cancelled = await req('/api/admin')
+  assert.equal(cancelled.code, 401)
+  assert.deepEqual(Object.keys(cancelled.obj()), ['error'])
+  assert.match(cancelled.header['cache-control'], /no-store/)
+})
+
 test('the users endpoint rechecks the owner session after profile lookup and never exposes private data on logout', async (t) => {
   let active = true
   const gate = {

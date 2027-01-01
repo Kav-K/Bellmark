@@ -36,10 +36,27 @@ struct BellButton: ButtonStyle {
       .opacity(enabled ? (configuration.isPressed ? 0.72 : 1) : 0.5)
   }
 }
+// Keep one set of buttons and accessibility targets when a reminder
+// becomes due or the user changes their preferred text size.
+struct ReminderActions<Content: View>: View {
+  @Environment(\.dynamicTypeSize) private var textSize
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    let layout =
+      textSize > .xLarge
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(spacing: 8))
+    layout { content() }
+  }
+}
+
 extension View {
   func card(_ background: Color = Brand.shade) -> some View {
     self.frame(maxWidth: .infinity, alignment: .leading).padding(16)
       .background(background, in: RoundedRectangle(cornerRadius: 20))
-      .overlay(RoundedRectangle(cornerRadius: 20).stroke(Brand.line, lineWidth: 0.7))
+      .overlay(
+        RoundedRectangle(cornerRadius: 20).stroke(Brand.line, lineWidth: 0.7).allowsHitTesting(
+          false))
   }
 }

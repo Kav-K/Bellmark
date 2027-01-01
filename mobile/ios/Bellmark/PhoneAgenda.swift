@@ -4,9 +4,12 @@ import SwiftUI
 struct PhoneAgenda: View {
   @Environment(\.scenePhase) private var phase
   @StateObject private var list = PhoneList()
-  @State private var composer = false
+  private struct Draft: Identifiable {
+    let id = UUID()
+    let item: PhoneNote?
+  }
+  @State private var editor: Draft?
   @State private var removing: PhoneNote?
-  @State private var editing: PhoneNote?
   private func settings() {
     if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
       UIApplication.shared.open(url)
@@ -69,7 +72,7 @@ struct PhoneAgenda: View {
           }.card(Brand.mint)
         }
         Button {
-          composer = true
+          editor = Draft(item: nil)
         } label: {
           Label("New reminder", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 53)
         }.buttonStyle(BellButton()).disabled(
@@ -87,8 +90,9 @@ struct PhoneAgenda: View {
       Button("Remove", role: .destructive) { Task { await list.replace(nil, removing: item) } }
       Button("Keep", role: .cancel) {}
     }
-    .sheet(isPresented: $composer) { PhoneEditor(list: list, item: nil) }
-    .sheet(item: $editing) { item in PhoneEditor(list: list, item: item) }
+    .sheet(item: $editor) { draft in
+      PhoneEditor(list: list, item: draft.item).id(draft.id)
+    }
     .task(id: phase) { if phase == .active { await list.load() } }
   }
 
@@ -97,7 +101,7 @@ struct PhoneAgenda: View {
     ForEach(items) { item in
       VStack(alignment: .leading, spacing: 10) {
         Button {
-          editing = item
+          editor = Draft(item: item)
         } label: {
           VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -109,17 +113,19 @@ struct PhoneAgenda: View {
               Image(systemName: "pencil").font(.footnote).foregroundStyle(Brand.secondary)
             }
             Text(item.note).font(.headline.weight(.medium)).multilineTextAlignment(.leading)
-          }
+          }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityHint("Edit this reminder")
+          .accessibilityIdentifier("phone-edit")
         if due {
-          ViewThatFits {
-            HStack { actions(item) }
-            VStack(alignment: .leading) { actions(item) }
-          }
+          ReminderActions { actions(item) }
         } else {
-          Button("Remove", role: .destructive) { removing = item }.font(.subheadline)
-            .foregroundStyle(Brand.rust)
-            .frame(minHeight: 40)
+          Button(role: .destructive) {
+            removing = item
+          } label: {
+            Text("Remove").font(.subheadline).foregroundStyle(Brand.rust)
+              .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+          }
         }
       }.card(due ? Brand.blush : Brand.shade).disabled(list.busy)
     }
@@ -141,6 +147,9 @@ private struct PhoneEditor: View {
   @State private var note: String
   @State private var due: Date
   @FocusState private var typing: Bool
+  @State private var saving = false
+  @State private var newID = UUID()
+  @Environment(\.dynamicTypeSize) private var textSize
 
   init(list: PhoneList, item: PhoneNote?) {
     self.list = list
@@ -150,6 +159,23 @@ private struct PhoneEditor: View {
     _due = State(
       initialValue: item.flatMap { $0.due.timeIntervalSinceNow > 15 ? $0.due : nil } ?? next)
   }
+  private var valid: Bool {
+    !saving && list.ready && !list.busy
+      && !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && note.unicodeScalars.count <= 240 && due.timeIntervalSinceNow > 1
+  }
+
+  private func save() {
+    guard valid else { return }
+    saving = true
+    typing = false
+    let row = PhoneNote(
+      id: item?.id ?? newID, note: note.trimmingCharacters(in: .whitespacesAndNewlines), due: due)
+    Task {
+      if await list.replace(row, removing: item) { dismiss() } else { saving = false }
+    }
+  }
+
   var body: some View {
     NavigationStack {
       Form {
@@ -164,7 +190,10 @@ private struct PhoneEditor: View {
           DatePicker(
             "When", selection: $due, in: Date().addingTimeInterval(5)...,
             displayedComponents: [.date, .hourAndMinute])
-          HStack {
+          let choices =
+            textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+          choices {
             ForEach([1, 10, 60], id: \.self) { minutes in
               Button(minutes == 60 ? "In 1 hour" : "In \(minutes) min") {
                 typing = false
@@ -180,34 +209,34 @@ private struct PhoneEditor: View {
           Text("iOS handles this alert on your phone. The notification hides your note.")
         }
         Section {
-          Button {
-            typing = false
-            let row = PhoneNote(
-              id: item?.id ?? UUID(), note: note.trimmingCharacters(in: .whitespacesAndNewlines),
-              due: due)
-            Task { if await list.replace(row, removing: item) { dismiss() } }
-          } label: {
+          Button(action: save) {
             HStack {
               Spacer()
-              if list.busy { ProgressView() }
+              if saving { ProgressView() }
               Text(item == nil ? "Schedule reminder" : "Save changes").font(.headline)
               Spacer()
             }
           }.accessibilityIdentifier("phone-save")
-            .disabled(
-              list.busy || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || note.unicodeScalars.count > 240 || due.timeIntervalSinceNow <= 1)
+            .disabled(!valid)
         }
         if let warning = list.warning { Text(warning).foregroundStyle(Brand.rust) }
       }
+      .scrollDismissesKeyboard(.immediately)
       .navigationTitle(item == nil ? "New reminder" : "Edit reminder")
       .navigationBarTitleDisplayMode(.inline)
       .scrollContentBackground(.hidden).background(Brand.paper)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { dismiss() }.disabled(list.busy)
+          Button("Cancel") { dismiss() }.disabled(saving || list.busy)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Save", action: save)
+            .disabled(!valid)
+            .accessibilityLabel(item == nil ? "Schedule reminder" : "Save changes")
+            .accessibilityIdentifier("phone-confirm")
         }
       }
-    }.interactiveDismissDisabled(list.busy || (note != (item?.note ?? "")))
+      .disabled(saving)
+    }.interactiveDismissDisabled(saving || list.busy || (note != (item?.note ?? "")))
   }
 }

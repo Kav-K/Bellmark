@@ -6,6 +6,7 @@ const { ORIGIN } = require('../shared/constants')
 const { json } = require('../shared/rpc')
 const { Problem, check } = require('../shared/validation')
 const { admin } = require('./admin')
+const { admission } = require('./admission')
 const { headers } = require('./http')
 const { createRouter } = require('./router')
 const { authenticator } = require('./session')
@@ -31,6 +32,14 @@ function site({
     sendTest,
     key,
   })
+  let refused = 0
+  const { enter, stopWaiting } = admission({ onBusy: () => refused++ })
+  // Aggregate refusals in memory instead of writing to SQLite on the overload path.
+  function countRefusals() {
+    if (!refused) return
+    planner.inc('web_busy', refused)
+    refused = 0
+  }
   const server = http.createServer(
     { headersTimeout: 10000, requestTimeout: 16000, maxHeaderSize: 16384 },
     (req, res) => {
@@ -61,15 +70,24 @@ function site({
           url.pathname === '/api/admin' ||
           url.pathname === '/admin' ||
           url.pathname.startsWith('/admin/')
-        if (own) owner.middleware(req, res, () => action(req, res, url).catch(fail))
-        else void action(req, res, url).catch(fail)
+        enter(req, res, url.pathname, () => {
+          try {
+            if (own) owner.middleware(req, res, () => action(req, res, url).catch(fail))
+            else void action(req, res, url).catch(fail)
+          } catch (e) {
+            fail(e)
+          }
+        })
       } catch (e) {
         fail(e)
       }
     },
   )
-  server.maxConnections = 128
-  return { server, auth }
+  // Includes idle keep-alive sockets and a margin for orderly 503 replies.
+  // Only 128 requests may be in service, including eight callback slots.
+  server.maxConnections = 384
+  server.on('drop', () => refused++)
+  return { server, auth, stopWaiting, countRefusals }
 }
 
 module.exports = { site }

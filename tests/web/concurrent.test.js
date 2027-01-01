@@ -18,6 +18,9 @@ const { setTimeout: delay } = require('node:timers/promises')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const cohort = Number(process.env.BELLMARK_QA_WAVE || 0)
+assert.ok(Number.isSafeInteger(cohort) && cohort >= 0 && cohort <= 250)
+
 async function shared(t, durable = false) {
   const dir = durable ? fs.mkdtempSync(path.join(os.tmpdir(), 'bellmark-mixed-')) : null
   let now = Date.parse('2027-04-08T16:00:00Z'),
@@ -70,7 +73,17 @@ async function shared(t, durable = false) {
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  const agent = new http.Agent({ keepAlive: true, maxSockets: 64, maxFreeSockets: 8 })
+  let sockets = 0,
+    maxAcceptedSockets = 0
+  server.on('connection', (socket) => {
+    maxAcceptedSockets = Math.max(maxAcceptedSockets, ++sockets)
+    socket.once('close', () => sockets--)
+  })
+  const agent = new http.Agent({
+    keepAlive: true,
+    maxSockets: cohort ? 256 : 64,
+    maxFreeSockets: cohort ? 256 : 8,
+  })
   t.after(async () => {
     agent.destroy()
     await new Promise((resolve) => server.close(resolve))
@@ -171,6 +184,8 @@ async function shared(t, durable = false) {
       return {
         requests: requests.length,
         peak,
+        maxAcceptedSockets,
+        p99ms: Math.ceil(requests[Math.floor(0.99 * requests.length)]),
         p95ms: Math.ceil(requests[Math.floor(0.95 * requests.length)]),
         maxMs: Math.ceil(requests.at(-1)),
       }
@@ -182,9 +197,10 @@ test('Concurrent native and web accounts keep ownership, consent and single-use 
   const total = Number(process.env.BELLMARK_QA_USERS || 24)
   assert.ok(Number.isSafeInteger(total) && total >= 2 && total <= 1000)
   // Bounded windows also stress the queue in the HTTP client's connection pool.
-  for (let base = 0; base < total; base += 24) {
+  const width = cohort || 24
+  for (let base = 0; base < total; base += width) {
     const group = await Promise.all(
-      Array.from({ length: Math.min(total - base, 24) }, async (_, k) => {
+      Array.from({ length: Math.min(total - base, width) }, async (_, k) => {
         const n = k + base,
           u = client(n)
         const [a, b, web] = await Promise.all([u.login('ios'), u.login('android'), u.proof()])
@@ -348,7 +364,7 @@ test('HTTP and push overlap on a durable queue while consent and ownership chang
   p.mobilePush.providers.ios = provider
   p.mobilePush.providers.android = provider
   const worker = scheduler(p, { status: () => ({ connected: false }) }, {})
-  async function wave(items, fn, size = 16) {
+  async function wave(items, fn, size = cohort || 16) {
     for (let off = 0; off < items.length; off += size) {
       await Promise.all(items.slice(off, off + size).map(fn))
     }
@@ -411,6 +427,31 @@ test('HTTP and push overlap on a durable queue while consent and ownership chang
     p.one("select count(*) n from push_jobs where state='working'").n,
     Math.min(population, 7) + Math.min(population, 6),
   )
+  if (cohort) {
+    // Everyone opens their phones at the same time while scheduled pushes
+    // are in progress. Keep connection reuse bounded on this loopback fixture.
+    const started = performance.now()
+    const times = await Promise.all(
+      accounts.flatMap(({ a, b, row, note }) =>
+        [a, b].map(async (device) => {
+          const snapshot = result(await device.post('sync'))
+          assert.equal(snapshot.device.id, device.initial.device.id)
+          assert.equal(snapshot.items.length, 1)
+          assert.equal(snapshot.items[0].id, row.id)
+          assert.equal(snapshot.items[0].note, note)
+          return Math.ceil(performance.now() - started)
+        }),
+      ),
+    )
+    times.sort((a, b) => a - b)
+    t.diagnostic(
+      JSON.stringify({
+        simultaneousRefreshes: times.length,
+        refreshP95ms: times[Math.floor(0.95 * times.length)],
+        lastRefreshMs: times.at(-1),
+      }),
+    )
+  }
   await wave(accounts, async ({ n, u, a, b, note, ios, android, row }) => {
     // Each group includes an unchanged control and nine consent or schedule transitions.
     const op = n % 10

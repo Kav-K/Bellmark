@@ -105,29 +105,38 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       throw new Problem('Not found.', 404)
     }
     check(!url.search, 'Unexpected request.', 400)
+    function verifyOwner() {
+      check(
+        req.ownerAccess?.authenticated === true && req.ownerAccess.active?.() === true,
+        'Sign in with the content editor.',
+        401,
+      )
+    }
     if (route === '/api/owner/users' || route === '/api/owner/deliveries') {
-      const verify = () =>
-        check(
-          req.ownerAccess?.authenticated === true && req.ownerAccess.active?.() === true,
-          'Sign in with the content editor.',
-          401,
-        )
-      verify()
+      verifyOwner()
       check(method === 'POST', 'Use the owner controls.', 405)
       rate(req, 'owner-users', 60)
       const payload = await read(req, 1024)
-      verify()
+      verifyOwner()
       if (route === '/api/owner/deliveries')
         return json(res, 200, planner.delivery.history(payload))
       const result = await config.users(payload, 'remind')
-      verify()
+      verifyOwner()
       return json(res, 200, result)
     }
     if (route === '/api/admin') {
-      check(req.ownerAccess?.authenticated === true, 'Sign in with the content editor.', 401)
-      if (method === 'GET') return json(res, 200, await config.readState())
-      check(method === 'POST', 'Method not supported.', 405)
-      return json(res, 200, await config.edit(await read(req), 'remind'))
+      verifyOwner()
+      check(method === 'GET' || method === 'POST', 'Method not supported.', 405)
+      let result
+      if (method === 'POST') {
+        const body = await read(req)
+        verifyOwner()
+        result = await config.edit(body, 'remind')
+      } else {
+        result = await config.readState()
+      }
+      verifyOwner()
+      return json(res, 200, result)
     }
     const session = auth.session(req)
     // Do not return private data from an in-flight request after a different

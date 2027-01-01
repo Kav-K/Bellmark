@@ -8,11 +8,31 @@ extension Notification.Name {
   static let bellmarkRefresh = Notification.Name("Bellmark.refresh")
 }
 
+// A repeated foreground callback must not ring twice. Keep only opaque,
+// per-delivery identifiers, briefly, in memory. Never compare note content.
+struct ForegroundAlerts {
+  private var seen: [String: ContinuousClock.Instant] = [:]
+
+  mutating func shouldPresent(_ event: String?, now: ContinuousClock.Instant = .now) -> Bool {
+    guard let event, event.utf8.count == 43 || event.utf8.count == 22,
+      event.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil
+    else { return true }
+    seen = seen.filter { $0.value > now }
+    guard seen[event] == nil else { return false }
+    if seen.count >= 64, let oldest = seen.min(by: { $0.value < $1.value })?.key {
+      seen.removeValue(forKey: oldest)
+    }
+    seen[event] = now.advanced(by: .seconds(30))
+    return true
+  }
+}
+
 final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate,
   ObservableObject
 {
   // A response can arrive before SwiftUI installs its first view during a cold launch.
   @Published var pendingPhoneOpen = false
+  private var foreground = ForegroundAlerts()
   func application(
     _ app: UIApplication,
     didFinishLaunchingWithOptions opts: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -50,12 +70,19 @@ final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotific
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    if notification.request.trigger is UNPushNotificationTrigger {
-      DispatchQueue.main.async {
-        NotificationCenter.default.post(name: .bellmarkRefresh, object: nil)
-      }
+    guard notification.request.trigger is UNPushNotificationTrigger else {
+      done([.banner, .list, .sound])
+      return
     }
-    done([.banner, .list, .sound])
+    let event = notification.request.content.userInfo["event"] as? String
+    DispatchQueue.main.async {
+      guard self.foreground.shouldPresent(event) else {
+        done([])
+        return
+      }
+      NotificationCenter.default.post(name: .bellmarkRefresh, object: nil)
+      done([.banner, .list, .sound])
+    }
   }
   func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

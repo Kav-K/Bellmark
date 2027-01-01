@@ -20,6 +20,34 @@ final class PhoneTests: XCTestCase {
     }
   #endif
 
+  func testRepeatedDeliveryCallbackIsSilentWithoutHidingAnotherReminder() {
+    var history = ForegroundAlerts()
+    let t = ContinuousClock.now
+    let first = String(repeating: "a", count: 43)
+    let following = String(repeating: "b", count: 43)
+    let sample = String(repeating: "c", count: 22)
+    XCTAssertTrue(history.shouldPresent(first, now: t))
+    XCTAssertFalse(history.shouldPresent(first, now: t.advanced(by: .seconds(1))))
+    XCTAssertTrue(history.shouldPresent(following, now: t.advanced(by: .seconds(2))))
+    XCTAssertTrue(history.shouldPresent(sample, now: t.advanced(by: .seconds(3))))
+    XCTAssertFalse(history.shouldPresent(sample, now: t.advanced(by: .seconds(4))))
+    XCTAssertTrue(history.shouldPresent(nil, now: t.advanced(by: .seconds(5))))
+    XCTAssertTrue(history.shouldPresent(nil, now: t.advanced(by: .seconds(5))))
+    XCTAssertTrue(history.shouldPresent(first, now: t.advanced(by: .seconds(30))))
+  }
+  func testForegroundCacheIsBounded() {
+    var history = ForegroundAlerts()
+    let t = ContinuousClock.now
+    for index in 0...64 {
+      let event = String(format: "%043d", index)
+      XCTAssertTrue(history.shouldPresent(event, now: t.advanced(by: .milliseconds(index))))
+    }
+    XCTAssertFalse(
+      history.shouldPresent(String(format: "%043d", 1), now: t.advanced(by: .seconds(1))))
+    XCTAssertTrue(
+      history.shouldPresent(String(format: "%043d", 0), now: t.advanced(by: .seconds(1))))
+  }
+
   func testUnreadablePlanCannotCancelAllNotifications() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }

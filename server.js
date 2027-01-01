@@ -42,7 +42,7 @@ async function boot() {
     ownerControls = admin(reminders, discord, phone)
   reminders.phoneControls = createPhoneControls(reminders, phone, key)
   const owner = ownerGate()
-  const { server, auth } = site({
+  const { server, auth, stopWaiting, countRefusals } = site({
     p: reminders,
     gw: discord,
     tel: phone,
@@ -57,6 +57,7 @@ async function boot() {
   const tick = () => void worker.tick().catch(() => reminders.inc('tick_error'))
   const sweep = () => {
     auth.expire()
+    countRefusals()
     // The gateway reconnects independently, including on a cold start.
     void discord.maintain()
     void worker.sweep().catch(() => reminders.inc('sweep_error'))
@@ -72,12 +73,14 @@ async function boot() {
     setTimeout(() => process.exit(1), 19000).unref()
     clearInterval(runTimer)
     clearInterval(sweepTimer)
+    stopWaiting()
     await Promise.all([
       worker.stop(),
       new Promise((end) => server.close(end)),
       new Promise((end) => ownerControls.monitor.close(end)),
     ])
     await discord.stop()
+    countRefusals()
     reminders.db.close()
     process.exit(0)
   }

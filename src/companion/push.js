@@ -269,6 +269,9 @@ function notifications(p, key, providers) {
       environment: d.environment,
       body,
       tag: v.tag('push/' + d.id, item.id),
+      // An Apple collapse key groups a reminder, including legitimate nudges.
+      // Only retries of this single delivery share the foreground event ID.
+      event: v.tag('push-event/' + d.id, job.job),
       seconds: remaining(),
       remaining,
       valid: () => !!current(job) && p.clock() < job.at + ttl(job),

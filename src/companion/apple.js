@@ -53,6 +53,7 @@ function transport(connect, clock = Date.now) {
     token,
     environment,
     tag,
+    event = tag,
     seconds,
     body,
     valid = () => true,
@@ -63,7 +64,7 @@ function transport(connect, clock = Date.now) {
     const data = Buffer.from(
       JSON.stringify({
         aps: { alert: { title: 'Bellmark', body }, sound: 'default', 'thread-id': 'reminders' },
-        event: tag,
+        event,
       }),
     )
     if (data.length > 4096) return 'failed'

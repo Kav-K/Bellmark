@@ -25,13 +25,14 @@ struct AgendaScreen: View {
                 Button {
                   route = .settings
                 } label: {
-                  Image(systemName: "slider.horizontal.3").font(.title3).frame(
-                    width: 44, height: 44
-                  )
-                  .background(Brand.shade, in: Circle()).overlay(
-                    Circle().stroke(Brand.line, lineWidth: 0.8)
-                  )
-                  .foregroundStyle(Brand.leaf).contentShape(Rectangle())
+                  Image(systemName: "slider.horizontal.3")
+                    .font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(
+                      width: 44, height: 44
+                    )
+                    .background(Brand.shade, in: Circle()).overlay(
+                      Circle().stroke(Brand.line, lineWidth: 0.8).allowsHitTesting(false)
+                    )
+                    .foregroundStyle(Brand.leaf).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Settings").accessibilityIdentifier(
                   "settings")
               }
@@ -49,7 +50,7 @@ struct AgendaScreen: View {
                     Text(mode ? "All \(home.items.count)" : "Today").font(
                       .subheadline.weight(.semibold)
                     )
-                    .padding(.horizontal, 19).frame(minHeight: 42)
+                    .padding(.horizontal, 19).frame(minHeight: 44)
                     .foregroundStyle(all == mode ? Color.white : Brand.secondary)
                     .background(all == mode ? Brand.green : Brand.mint, in: Capsule())
                   }.accessibilityAddTraits(all == mode ? .isSelected : [])
@@ -189,10 +190,7 @@ struct ReminderCard: View {
         }.contentShape(Rectangle())
       }.buttonStyle(.plain).accessibilityIdentifier("reminder-" + item.id)
       if due {
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 8) { actions }
-          VStack(spacing: 8) { actions }
-        }.disabled(store.working)
+        ReminderActions { actions }.disabled(store.working)
       }
     }.card(due ? Brand.blush : Brand.shade)
   }

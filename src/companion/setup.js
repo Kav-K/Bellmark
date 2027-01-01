@@ -36,8 +36,8 @@ function setupGate(p, waitMs = 2400) {
   async function run(d, valid, send) {
     if (closed || !valid()) return 'off'
     const channel = lanes[d.platform]
-    // An iPhone launch can use the full setup pool. Leave at least half
-    // of the 128 HTTP connections for sync and other requests.
+    // Even a full setup pool leaves 56 ordinary slots for other requests.
+    // Revocation and keypad callbacks have their own reserved capacity.
     if (pending.has(d.id) || pending.size >= 64) return 'busy'
     if (channel.active >= 2 && !allowed(p, d.uid)) return 'limit'
     pending.add(d.id)

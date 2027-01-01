@@ -100,6 +100,7 @@ SOURCES = [
     "src/shared/sqlite.js",
     "src/shared/validation.js",
     "src/web/admin.js",
+    "src/web/admission.js",
     "src/web/assets.js",
     "src/web/calendar.js",
     "src/web/keypad.js",
