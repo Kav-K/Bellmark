@@ -83,6 +83,9 @@ struct BellmarkApp: App {
           Task { await store.refresh() }
         }
       }
+      .onChange(of: route?.id) { _, id in
+        store.showControls(id != nil && id != "phone")
+      }
       .onChange(of: store.connected) { _, active in
         if !active && route?.id != "phone" { route = nil }
       }

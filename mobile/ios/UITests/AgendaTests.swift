@@ -37,7 +37,9 @@ final class AgendaTests: XCTestCase {
       return
     }
     // Target the current bounds after layout. Never retry a destructive action.
-    if element.elementType == .button && app.frame.contains(element.frame) {
+    if element.elementType == .switch {
+      element.tap()
+    } else if element.elementType == .button && app.frame.contains(element.frame) {
       element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.2)
     } else {
       element.press(forDuration: 0.2)
@@ -243,10 +245,24 @@ final class AgendaTests: XCTestCase {
     see(previews)
     if !previews.isHittable { app.swipeUp() }
     capture("Connected settings")
-    tapReady(app.switches["Show note previews"].switches.firstMatch)
-    see(app.alerts["Show reminder notes?"])
-    app.buttons["Cancel"].tap()
-    app.buttons["close-settings"].tap()
+    let previewSwitch = previews.switches.firstMatch
+    let privacy = app.alerts["Show reminder notes?"]
+    let hidden = app.staticTexts["Alerts keep the note private until you open Bellmark."]
+    let visible = app.staticTexts["Reminder notes may appear on your lock screen."]
+    see(hidden)
+    tapReady(previewSwitch)
+    see(privacy)
+    privacy.buttons["Cancel"].tap()
+    XCTAssertTrue(privacy.waitForNonExistence(timeout: 6))
+    see(hidden)
+    tapReady(previewSwitch)
+    see(privacy)
+    privacy.buttons["Show previews"].tap()
+    see(visible)
+    tapReady(previewSwitch)
+    see(hidden)
+    tapReady(app.buttons["close-settings"])
+    see(app.buttons["new"])
   }
   func testSetup() {
     let app = preview(["-Blank"])

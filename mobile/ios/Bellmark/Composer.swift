@@ -8,12 +8,15 @@ struct Composer: View {
   @State private var rule = "once"
   @State private var important = false
   @State private var interval = 0
+  @State private var delivery = PhoneSelection()
+  @State private var follow = false
   @State private var once: String?
   @FocusState private var typing: Bool
   @State private var saving = false
   private var trimmed: String { note.trimmingCharacters(in: .whitespacesAndNewlines) }
   private var valid: Bool {
-    !saving && !store.working && !trimmed.isEmpty && trimmed.unicodeScalars.count <= 240
+    delivery.valid(store.controls, important: important) && !saving && !store.working
+      && !trimmed.isEmpty && trimmed.unicodeScalars.count <= 240
       && due > store.now.addingTimeInterval(15) && once != nil
   }
   var body: some View {
@@ -42,7 +45,9 @@ struct Composer: View {
                 Text(Choices.labels[i]).tag(Choices.rules[i])
               }
             }
-            Toggle("Important", isOn: $important)
+            Toggle("Important", isOn: $important).onChange(of: important) { _, value in
+              follow = value
+            }
             Picker("Keep nudging", selection: $interval) {
               ForEach(Choices.intervals, id: \.self) { i in Text(Choices.cadence(i)).tag(i) }
             }
@@ -55,6 +60,9 @@ struct Composer: View {
               Text("Turn on follow-ups in Settings for nudges.").foregroundStyle(Brand.rust)
             }
           }
+          ReminderChannels(
+            important: important, persistent: interval, due: due,
+            phone: $delivery, follow: $follow)
           Section {
             Button(action: save) {
               HStack {
@@ -68,7 +76,7 @@ struct Composer: View {
           } footer: {
             Text(
               pref.enabled
-                ? "Uses Discord and linked phones with push on. For SMS, calls or custom schedules, use Discord or the website."
+                ? "Discord and enabled push alerts are included."
                 : "Delivery is paused. Resume it in Settings to receive alerts.")
           }
         }
@@ -88,7 +96,22 @@ struct Composer: View {
           }
         }
         .disabled(saving)
-        .safeAreaInset(edge: .bottom) { if store.warning != nil { StatusBar() } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          if store.warning != nil { StatusBar() }
+          if typing {
+            HStack {
+              Spacer()
+              Button {
+                typing = false
+              } label: {
+                Label("Done typing", systemImage: "keyboard.chevron.compact.down")
+                  .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+              }
+              .accessibilityIdentifier("finish-note-typing")
+            }
+            .padding(.horizontal, 18).background(.regularMaterial)
+          }
+        }
         .onAppear {
           if once == nil {
             typing = true
@@ -106,7 +129,8 @@ struct Composer: View {
     typing = false
     Task { [trimmed, due, rule, interval, important] in
       if await store.create(
-        note: trimmed, due: due, rule: rule, persistent: interval, important: important, once: once)
+        note: trimmed, due: due, rule: rule, persistent: interval, important: important, once: once,
+        escalate: follow && interval == 0, delivery: delivery)
       {
         dismiss()
       } else {

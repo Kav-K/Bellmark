@@ -310,3 +310,30 @@
     font-size: 0.93rem;
   }
 }
+
+#sms-sheet {
+  max-width: 34rem;
+  margin: 1.5rem auto;
+  padding-bottom: env(safe-area-inset-bottom);
+  overflow-wrap: anywhere;
+}
+#sms-sheet h1 {
+  margin: 0.3rem 0 0.75rem;
+}
+#sms-sheet .panel {
+  margin: 1.25rem 0 0.5rem;
+}
+#sms-account {
+  font-weight: 650;
+  line-height: 1.5;
+}
+#sms-sheet #sms-next {
+  margin-top: 0.5rem;
+}
+#sms-agreement .primary {
+  width: 100%;
+}
+#sms-agreement .text-choices {
+  margin-top: 1rem;
+  padding-top: 1rem;
+}

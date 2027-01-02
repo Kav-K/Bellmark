@@ -28,6 +28,7 @@ SOURCES = [
     "src/assistant/recurring.js",
     "src/assistant/summary.js",
     "src/companion/api.js",
+    "src/companion/settings.js",
     "src/companion/apple.js",
     "src/companion/push.js",
     "src/companion/retry.js",

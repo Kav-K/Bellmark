@@ -5,11 +5,10 @@ struct SettingsScreen: View {
   @Environment(\.dismiss) var dismiss
   @State private var dialog: Confirm?
   private enum Confirm: String, Identifiable {
-    case signout, chat, preview, pause
+    case signout, preview, pause
     var id: String { rawValue }
     var title: String {
       switch self {
-      case .chat: "Turn on reminder chat?"
       case .preview: "Show reminder notes?"
       case .signout: "Sign out of this iPhone?"
       case .pause: "Pause all reminders?"
@@ -17,8 +16,7 @@ struct SettingsScreen: View {
     }
     var message: String {
       switch self {
-      case .chat:
-        "Bellmark sends your messages to the bot, recent conversation and active reminder notes and schedules to OpenAI. Memory lasts 20 minutes. You review changes before saving."
+
       case .preview:
         "Apple will process the note, which may appear on your lock screen. You can turn previews off at any time."
       case .signout:
@@ -29,7 +27,6 @@ struct SettingsScreen: View {
     }
     var confirm: String {
       switch self {
-      case .chat: "Enable chat"
       case .preview: "Show previews"
       case .signout: "Sign out"
       case .pause: "Pause delivery"
@@ -38,13 +35,9 @@ struct SettingsScreen: View {
   }
 
   func update(_ key: String, _ value: Any) { Task { await store.settings([key: value]) } }
-  func bind<T>(_ field: String, _ value: T) -> Binding<T> {
-    Binding(get: { value }, set: { update(field, $0) })
-  }
   private func confirm(_ d: Confirm) {
     switch d {
     case .pause: update("enabled", false)
-    case .chat: Task { await store.settings(["chat": true], consent: true) }
     case .preview: Task { await store.previews(true) }
     case .signout: Task { await store.signOut() }
     }
@@ -56,22 +49,47 @@ struct SettingsScreen: View {
           if home.preferences.zone == nil { zoneSection(home.preferences) }
           alerts(home.device)
           if home.preferences.zone != nil { zoneSection(home.preferences) }
-          delivery(home.preferences)
-          privacy(home.preferences)
+          channels(home)
           Section {
-            Link("Text, call and calendar settings ↗", destination: Address.settings)
+            NavigationLink {
+              LinkedDevices()
+            } label: {
+              SettingsRow(
+                "Linked phones", "iphone.gen3.radiowaves.left.and.right",
+                store.controls.map { String($0.devices.count) })
+            }.accessibilityIdentifier("linked-phones")
+            NavigationLink {
+              CalendarSharing()
+            } label: {
+              SettingsRow(
+                "Calendar subscription", "calendar.badge.clock",
+                store.controls.map { $0.subscription == nil ? "Off" : "On" })
+            }.accessibilityIdentifier("shared-calendar")
+            NavigationLink {
+              AISettings()
+            } label: {
+              SettingsRow("AI & privacy", "bubble.left.and.text.bubble.right", nil)
+            }.accessibilityIdentifier("ai-options")
             NavigationLink {
               PhoneAgenda()
             } label: {
-              Label("On this iPhone", systemImage: "iphone")
+              SettingsRow("On this iPhone", "iphone", nil)
             }
-            Link("Privacy policy", destination: Address.privacy)
-            Link("Terms of use", destination: Address.terms)
-            Link("Delete my Bellmark account ↗", destination: Address.account)
-              .foregroundStyle(Brand.rust)
+          } header: {
+            Text("Connections")
+          }
+          Section {
+            NavigationLink {
+              AccountSettings()
+            } label: {
+              SettingsRow("Account & support", "person.crop.circle", nil)
+            }.accessibilityIdentifier("account-options")
             Button("Sign out", role: .destructive) { dialog = .signout }
           } footer: {
-            Text(home.device.label + "   ·   Bellmark 1.0")
+            Text(
+              home.device.label + "   ·   Bellmark "
+                + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+                  ?? "1.0"))
           }
         }
         .scrollContentBackground(.hidden).background(Brand.paper)
@@ -100,10 +118,17 @@ struct SettingsScreen: View {
       } label: {
         VStack(alignment: .leading, spacing: 4) {
           Label("Time zone", systemImage: "globe")
-          Text(
-            preferences.zone?.replacingOccurrences(of: "_", with: " ") ?? "Choose your time zone"
-          )
-          .foregroundStyle(Brand.secondary).font(.subheadline)
+          if let zone = preferences.zone {
+            TimelineView(.everyMinute) { tick in
+              Text(
+                zone.replacingOccurrences(of: "_", with: " ") + " · "
+                  + tick.date.formatted(
+                    Date.FormatStyle(
+                      date: .omitted, time: .shortened, timeZone: preferences.timeZone)))
+            }.foregroundStyle(Brand.secondary).font(.subheadline)
+          } else {
+            Text("Choose your time zone").foregroundStyle(Brand.secondary).font(.subheadline)
+          }
         }
       }.accessibilityIdentifier("zone")
     } footer: {
@@ -158,6 +183,8 @@ struct SettingsScreen: View {
         Text("Apple push is being set up. You can still receive Discord reminders.")
       } else if store.denied {
         Text("Allow notifications in iPhone Settings, then enable push here.")
+      } else if store.home?.preferences.enabled == false {
+        Text("Push resumes when you turn on Deliver my reminders.")
       } else {
         Text(
           device.previews
@@ -166,62 +193,242 @@ struct SettingsScreen: View {
       }
     }
   }
-  @ViewBuilder func delivery(_ pref: Dashboard.Preferences) -> some View {
+  @ViewBuilder private func channels(_ home: Dashboard) -> some View {
+    let pref = home.preferences
+    let controls = store.controls
+    let phone = controls?.phone
+    let unavailable = controls == nil ? "…" : "Unavailable"
     Section {
       Toggle(
         "Deliver my reminders",
         isOn: Binding(
-          get: { pref.enabled },
-          set: { value in
-            if value { update("enabled", true) } else { dialog = .pause }
-          }))
-      Picker(
-        "Morning DM",
-        selection: Binding(
-          get: { pref.briefing ?? 0 },
-          set: { hour in
-            if hour == 0 { update("briefing", NSNull()) } else { update("briefing", hour) }
-          })
-      ) {
-        Text("Off").tag(0)
-        ForEach(5...11, id: \.self) { h in Text("\(h) AM").tag(h) }
-      }.disabled(pref.zone == nil)
-      Picker("Follow-up DMs", selection: bind("follow", pref.follow)) {
-        Text("Off").tag(0)
-        Text("One").tag(1)
-        Text("Two").tag(2)
+          get: { pref.enabled }, set: { if $0 { update("enabled", true) } else { dialog = .pause } }
+        )
+      ).accessibilityIdentifier("all-delivery")
+      if !pref.enabled {
+        Text("Synced alerts are paused. Your delivery choices are saved.")
+          .font(.subheadline).foregroundStyle(Brand.rust)
+          .accessibilityIdentifier("synced-paused")
       }
-      Picker("Important call delay", selection: bind("callDelay", pref.callDelay)) {
-        Text("At due time").tag(0)
-        Text("5 minutes").tag(5)
-        Text("15 minutes").tag(15)
-      }
+      NavigationLink {
+        DiscordPreferences()
+      } label: {
+        SettingsRow(
+          "Discord", "bubble.left.and.bubble.right",
+          !pref.enabled
+            ? "Paused"
+            : controls?.dmState == "blocked"
+              ? "Check access" : pref.briefing.map { "\($0) AM briefing" } ?? "On")
+      }.accessibilityIdentifier("discord-options")
+      NavigationLink {
+        ContactSettings(channel: .text)
+      } label: {
+        SettingsRow(
+          "Text messages", "message",
+          !pref.enabled && phone?.sms == true ? "Paused" : phone?.textsLabel ?? unavailable)
+      }.accessibilityIdentifier("text-options")
+      NavigationLink {
+        ContactSettings(channel: .call)
+      } label: {
+        SettingsRow(
+          "Phone calls", "phone",
+          !pref.enabled && phone?.calls == true ? "Paused" : phone?.callsLabel ?? unavailable)
+      }.accessibilityIdentifier("call-options")
     } header: {
-      Text("Across Bellmark")
+      Text("Reminder delivery")
     } footer: {
-      Text(
-        "Follow-ups control persistent nudges. Calls require opt-in. These settings only apply to synced reminders."
-      )
+      if !pref.enabled {
+        Text("This includes Discord, texts, calls and linked phones. Local reminders keep working.")
+      } else if let p = phone, p.verified {
+        Text("Texts and calls use \(p.masked).")
+      } else {
+        Text("Texts and important calls are optional. Verify your number once to set them up.")
+      }
     }
   }
-  @ViewBuilder func privacy(_ pref: Dashboard.Preferences) -> some View {
-    Section {
-      Toggle("Suggest times with AI", isOn: bind("timeHelp", pref.timeHelp))
-      Toggle(
-        "Chat in Bellmark DMs",
-        isOn: Binding(
-          get: { pref.chat },
-          set: { on in
-            if on { dialog = .chat } else { update("chat", false) }
-          })
-      ).disabled(pref.zone == nil)
-    } header: {
-      Text("Optional AI")
-    } footer: {
-      Text(
-        "Time suggestions send uncertain time phrases and your local clock to OpenAI. Chat shares active notes and a short conversation. Turn it off to clear memory."
-      )
+}
+
+struct SettingsRow: View {
+  let title, symbol: String
+  let value: String?
+  init(_ title: String, _ symbol: String, _ value: String?) {
+    self.title = title
+    self.symbol = symbol
+    self.value = value
+  }
+  var body: some View {
+    HStack(spacing: 12) {
+      Image(systemName: symbol)
+        .foregroundStyle(Brand.leaf)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .frame(width: 26).accessibilityHidden(true)
+      ViewThatFits(in: .horizontal) {
+        HStack {
+          Text(title).fixedSize()
+          Spacer(minLength: 6)
+          if let value {
+            Text(value).font(.subheadline).foregroundStyle(Brand.secondary).fixedSize()
+          }
+        }
+        VStack(alignment: .leading, spacing: 3) {
+          Text(title)
+          if let value { Text(value).font(.subheadline).foregroundStyle(Brand.secondary) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+      }
+    }.accessibilityElement(children: .combine)
+  }
+}
+
+extension View {
+  func settingsPage(_ title: String, _ store: Store) -> some View {
+    self.scrollContentBackground(.hidden).background(Brand.paper)
+      .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+      .refreshable { await store.refresh(register: false) }
+      .disabled(store.working)
+      .safeAreaInset(edge: .bottom) { StatusBar() }
+  }
+}
+struct SettingsConfirmation: Identifiable {
+  let id = UUID()
+  let title, message, action: String
+  var destructive = false
+  let run: () -> Void
+  var alert: Alert {
+    let primary: Alert.Button =
+      destructive ? .destructive(Text(action), action: run) : .default(Text(action), action: run)
+    return Alert(
+      title: Text(title), message: Text(message), primaryButton: primary, secondaryButton: .cancel()
+    )
+  }
+}
+struct DeliveryTiming: View {
+  let title: String
+  let id: String
+  let choices: [(String, Int)]
+  @Binding var selection: Int
+  @Environment(\.dynamicTypeSize) private var typeSize
+  private var picker: some View {
+    Picker(title, selection: $selection) {
+      ForEach(choices.indices, id: \.self) { i in
+        Text(choices[i].0).tag(choices[i].1)
+      }
     }
+    .accessibilityIdentifier(id)
+  }
+  var body: some View {
+    if typeSize >= .xxLarge {
+      picker.pickerStyle(.inline)
+    } else {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(title).accessibilityHidden(true)
+        picker.pickerStyle(.segmented).labelsHidden()
+      }.padding(.vertical, 5)
+    }
+  }
+}
+
+struct DiscordPreferences: View {
+  @EnvironmentObject var store: Store
+  var body: some View {
+    Form {
+      if let p = store.home?.preferences {
+        Section {
+          Picker(
+            "Morning briefing",
+            selection: Binding(
+              get: { p.briefing ?? 0 },
+              set: { hour in
+                Task {
+                  if hour == 0 {
+                    await store.settings(["briefing": NSNull()])
+                  } else {
+                    await store.settings(["briefing": hour])
+                  }
+                }
+              })
+          ) {
+            Text("Off").tag(0)
+            ForEach(5...11, id: \.self) { h in Text("\(h) AM").tag(h) }
+          }.disabled(p.zone == nil)
+            .accessibilityValue(Text(p.briefing.map { "\($0) AM" } ?? "Off"))
+            .accessibilityIdentifier("briefing")
+          DeliveryTiming(
+            title: "Follow-up DMs", id: "follow",
+            choices: [("Off", 0), ("5 min", 1), ("5 & 15 min", 2)],
+            selection: Binding(
+              get: { p.follow }, set: { n in Task { await store.settings(["follow": n]) } })
+          )
+        } footer: {
+          Text(
+            "Briefings follow your time zone. Follow-up DMs go out after the reminder is due. Turning them off also stops persistent nudges."
+          )
+          if let cap = store.controls?.limits.repeats, p.follow > cap {
+            Text("Currently limited to \(cap) follow-ups per reminder.")
+          }
+        }
+        Section {
+          Button("Send a test DM") {
+            Task { await store.panel("discord", success: "Test sent to Discord") }
+          }
+          .accessibilityIdentifier("test-discord")
+          Link("Refresh Discord commands", destination: Address.refresh)
+        } footer: {
+          if store.controls?.dmState == "blocked" {
+            Text("Allow direct messages from Bellmark in Discord, then test again.")
+              .foregroundStyle(Brand.rust)
+          } else {
+            Text("Test your connection without scheduling a reminder.")
+          }
+        }
+      }
+    }.settingsPage("Discord", store)
+  }
+}
+
+struct AISettings: View {
+  @EnvironmentObject var store: Store
+  @State private var chat = false
+  var body: some View {
+    Form {
+      if let p = store.home?.preferences {
+        Section {
+          Toggle(
+            "Suggest times with AI",
+            isOn: Binding(
+              get: { p.timeHelp }, set: { on in Task { await store.settings(["timeHelp": on]) } })
+          )
+          .accessibilityIdentifier("ai-time")
+        } footer: {
+          Text(
+            "When the time is unclear, Bellmark sends the time phrase and your local clock to OpenAI."
+          )
+          if store.controls?.limits.timeHelp == false {
+            Text("AI time suggestions are temporarily unavailable.")
+          }
+        }
+        Section {
+          Toggle(
+            "Use AI for complex DMs",
+            isOn: Binding(
+              get: { p.chat },
+              set: { on in
+                if on { chat = true } else { Task { await store.settings(["chat": false]) } }
+              })
+          ).disabled(p.zone == nil).accessibilityIdentifier("ai-chat")
+        } footer: {
+          Text("Simple DM commands work without AI. Turning this off clears conversation memory.")
+        }
+        Link("Privacy policy", destination: Address.privacy)
+      }
+    }.settingsPage("AI & privacy", store)
+      .alert("Use AI for complex DMs?", isPresented: $chat) {
+        Button("Use AI") { Task { await store.settings(["chat": true], consent: true) } }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text(
+          "OpenAI receives your messages, recent replies, local time and active reminder notes and schedules. Memory lasts 20 minutes. Type “forget” to clear it."
+        )
+      }
   }
 }
 
@@ -233,7 +440,15 @@ struct ZoneList: View {
   var body: some View {
     List {
       if query.isEmpty {
-        Section("On this iPhone") { choice(TimeZone.current.identifier) }
+        Section {
+          choice(TimeZone.current.identifier)
+        } header: {
+          Text("On this iPhone")
+        } footer: {
+          Text(
+            "New reminders use this time zone. Existing series keep their original times. Review text and call hours separately."
+          )
+        }
       }
       Section("All time zones") {
         ForEach(

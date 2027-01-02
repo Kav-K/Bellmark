@@ -115,17 +115,14 @@ function drawDevices() {
   }
 }
 function drawPrefs() {
+  if (smsSheet) return drawAgreement()
   drawDevices()
   drawFeed()
   changedSettings = false
   const m = data.preferences,
     p = data.phone || {},
     l = data.limits
-  for (const key of ['welcome-zone', 'tz']) {
-    if (!choices.includes(tz()) && !Array.from($(key).options).some((o) => o.value === tz()))
-      $(key).add(new Option(tz(), tz()))
-    $(key).value = tz()
-  }
+  selectZone(tz())
   previewZone()
   txt('settings-name', data.name || 'your account')
   txt(

@@ -6,36 +6,17 @@ struct AgendaScreen: View {
   @State private var all = false
   @State private var opening = 0
   @Environment(\.scenePhase) var phase
+  @Environment(\.dynamicTypeSize) private var typeSize
   var body: some View {
     if let home = store.home {
-      // The primary action stays outside both the scroll gesture and the
-      // periodic redraw. Its entire visible area remains tappable.
+      // Both primary actions stay outside the scroll gesture and clock redraw.
       VStack(spacing: 0) {
+        header
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
           let agenda = Agenda(home.preferences, store.now)
           let groups = agenda.groups(home.items, all: all)
           ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-              HStack(spacing: 9) {
-                BellMark().frame(width: 34, height: 34)
-                  .background(Brand.green, in: RoundedRectangle(cornerRadius: 11))
-                Text("Bellmark").font(.headline)
-                Spacer()
-                if store.working { ProgressView().controlSize(.small) }
-                Button {
-                  route = .settings
-                } label: {
-                  Image(systemName: "slider.horizontal.3")
-                    .font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge).frame(
-                      width: 44, height: 44
-                    )
-                    .background(Brand.shade, in: Circle()).overlay(
-                      Circle().stroke(Brand.line, lineWidth: 0.8).allowsHitTesting(false)
-                    )
-                    .foregroundStyle(Brand.leaf).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel("Settings").accessibilityIdentifier(
-                  "settings")
-              }
               VStack(alignment: .leading, spacing: 6) {
                 Text(agenda.label(agenda.now)).font(.subheadline).foregroundStyle(Brand.secondary)
                 Text(all ? "All reminders" : "Today")
@@ -143,6 +124,33 @@ struct AgendaScreen: View {
       }
     }
   }
+  private var header: some View {
+    HStack(spacing: 9) {
+      BellMark().frame(width: 34, height: 34)
+        .background(Brand.green, in: RoundedRectangle(cornerRadius: 11))
+        .accessibilityHidden(true)
+      Text("Bellmark").font(.headline).foregroundStyle(Brand.ink)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge).lineLimit(1)
+      Spacer(minLength: 4)
+      if store.working { ProgressView().controlSize(.small) }
+      Button {
+        route = .settings
+      } label: {
+        HStack(spacing: 7) {
+          Image(systemName: "slider.horizontal.3")
+            .font(.body.weight(.medium)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+          if typeSize <= .xLarge { Text("Settings").font(.subheadline.weight(.semibold)) }
+        }
+        .padding(.horizontal, typeSize <= .xLarge ? 14 : 0)
+        .frame(minWidth: 44, minHeight: 44)
+        .foregroundStyle(Brand.leaf)
+        .background(Brand.shade, in: Capsule())
+        .overlay(Capsule().stroke(Brand.line, lineWidth: 0.8).allowsHitTesting(false))
+        .contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityLabel("Settings").accessibilityIdentifier("settings")
+    }.padding(.horizontal, 20).padding(.vertical, 10)
+  }
+
   func suggestion(_ title: String, _ subtitle: String, _ icon: String, action: @escaping () -> Void)
     -> some View
   {
@@ -213,6 +221,7 @@ struct Details: View {
   @EnvironmentObject var store: Store
   @Environment(\.dismiss) var dismiss
   @State private var cancel = false
+  @State private var editDelivery = false
   private func act(_ action: String, _ minutes: Int? = nil) {
     Task { if await store.update(item, action, minutes: minutes) { dismiss() } }
   }
@@ -259,6 +268,17 @@ struct Details: View {
             } else if item.recurring {
               Button("Skip this occurrence") { act("skip") }.buttonStyle(BellButton(primary: false))
             }
+            if item.due > agenda.now {
+              if item.phone == true {
+                Label("Phone alerts selected", systemImage: "phone")
+                  .font(.subheadline).accessibilityIdentifier("phone-selected")
+              }
+              Button {
+                editDelivery = true
+              } label: {
+                Label("Delivery options", systemImage: "bell.badge").frame(maxWidth: .infinity)
+              }.buttonStyle(BellButton(primary: false)).accessibilityIdentifier("edit-delivery")
+            }
             Button(item.recurring ? "Cancel series" : "Cancel reminder", role: .destructive) {
               cancel = true
             }
@@ -279,6 +299,9 @@ struct Details: View {
         }.disabled(store.working).padding(24)
       }.foregroundStyle(Brand.ink).background(Brand.paper)
         .safeAreaInset(edge: .bottom) { if store.warning != nil { StatusBar() } }
+        .sheet(isPresented: $editDelivery) {
+          EditDelivery(item: item) { dismiss() }.privacySensitive()
+        }
     }
   }
 }

@@ -2,6 +2,16 @@
 
 Open **Today** to see what’s due and what’s still ahead. Use **All** for later reminders. Tap a reminder to inspect its schedule, skip one occurrence or cancel a series. **Done** and **Snooze** appear when a reminder is due. A recent completion or cancellation can be undone.
 
+## Manage delivery from iPhone
+
+- **Settings → Text messages** or **Phone calls** lets you verify your US or Canadian number. Enter the six digits from the call. Verification never switches on recurring alerts.
+- **Text messages** opens the separate web agreement inside the app for first-time signup. Sign in with the same Discord account and check the last four digits. Save your choice and close the page to return. Pause, resume, unsubscribe and change the note format directly in the app. A pause keeps your format. Eligible notes can appear on your lock screen.
+- **Phone calls** controls unacknowledged important reminders. Choose the delay, decide whether to allow quiet-hour calls, change how long to wait for a busy line or request one test. Test calls are separate from ongoing consent.
+- Turn on **Use phone alerts** for a new synced reminder. Tap a future reminder and choose **Delivery options** to change its priority, follow-ups or phone delivery. The choices apply to the series. Snoozing on iPhone does not queue an extra text or call.
+- **Discord** controls the briefing and follow-ups and sends a test DM. **AI & privacy** controls time suggestions and optional AI conversation.
+- **Calendar subscription** creates a private read-only feed for Apple Calendar or Google Calendar. Copy the link before leaving. Copied links expire from the local clipboard after two minutes. Replace the link to change who can read it or revoke access altogether.
+- **Linked phones** disconnects an old device. **Account & support** lets you delete the online account with fresh confirmation from the same Discord account.
+
 ## Try it without an account on iPhone
 
 Tap **Use on this iPhone → New reminder**, type a note and choose **In 1 min**. Allow notifications to see a generic local alert. Tap a reminder to edit it. From a synced account, open **Settings → On this iPhone** to return to the separate local list. Up to 48 one-time reminders can be saved there. When you return to that list, Bellmark clears entries more than seven days past due.
@@ -11,7 +21,7 @@ Tap **Use on this iPhone → New reminder**, type a note and choose **In 1 min**
 1. Continue with Discord in the system browser. Confirm your time zone in Settings.
 2. Turn on **Push notifications** and grant the OS permission. Choose **Send a test notification**. The phone receives alerts independently of Discord DMs.
 3. Leave **Show note previews** off for a generic alert. Enabling previews allows Apple or Google to process a reminder note and display it on the lock screen.
-4. Change the morning DM, follow-ups, call delay and optional AI settings in the app. New reminders made here use Discord and enabled app alerts. Use Discord or the website for custom schedules, calls and SMS. Manage calendar subscriptions on the web.
+4. Change morning DMs, follow-ups, call delay and AI preferences in Settings. Both apps support Discord and push. On Android use Discord or the website for texts and calls, and the website for calendar subscriptions.
 5. To disconnect, sign out on this phone or remove its matching five-character suffix in [Linked phones](https://remind.kaveenk.com/app#settings/devices). You can have up to five linked devices. An alert already handed to a provider can still arrive.
 
 A successful test request means the provider accepted it. Check Focus or Do Not Disturb, notification settings, the Android Reminders channel and your connection if it does not appear. If push is unavailable, verify the platform configuration before testing.
@@ -32,6 +42,8 @@ open Bellmark.xcodeproj
 Select the Bellmark scheme. For a device, select a team provisioned for the bundle ID and Push Notifications. Debug and Release device builds use the APNs sandbox. The scheme’s Archive action uses the TestFlight configuration with `PRODUCTION_APNS`. Export for App Store Connect with external testing enabled and a distribution profile. Inspect the exported app for the production APNs entitlement, beta reporting and disabled debugger attachment. The development-signed app inside an archive can have different entitlements from the exported binary.
 
 For a simulator, choose **Product → Test**. The synced reminder UI tests use a debug-only fixture. The on-device test also creates a fictional reminder, checks persistence across a restart, waits for it to become due and cleans up. To explore it manually, add `-BellmarkPreview` as a launch argument, optionally with `-Blank` for first use. Use a dedicated simulator and allow the notification prompt for the permission test. Preview mode never uses a Discord account or registers for remote push.
+
+Test SMS signup separately on a QA account. Close the agreement without consenting, verify that **Text messages** is still open, then open and close it again. Check that the number and subscription are unchanged. With a simulated carrier, enroll through the same web form and confirm the app picks up the new state on return. Production verification and signup send real calls or texts.
 
 ## Android
 

@@ -735,6 +735,7 @@ test('the SMS signup endpoint forwards an explicit notes-only choice for the sig
   const send = (msg) => req('/api/phone/texts', 'POST', msg, h)
   assert.equal((await send({ ...choice, confirm: false })).code, 409)
   assert.equal((await send({ ...choice, details: true })).code, 409)
+  assert.equal((await send({ ...choice, revision: 'invalid' })).code, 409)
   assert.equal((await send(choice)).code, 200)
   assert.equal(calls.length, 1)
   assert.deepEqual(calls[0], {
@@ -742,6 +743,58 @@ test('the SMS signup endpoint forwards an explicit notes-only choice for the sig
     ref: p.phoneRef(uid),
     limits: p.policy().limits,
     zone: 'America/Toronto',
+  })
+})
+
+test('iPhone web enrollment reads only masked consent state and rechecks access after the broker responds', async (t) => {
+  const { p, req, login, tel, uid } = await rig(t)
+  const get = (h) => req('/api/phone/agreement', 'GET', undefined, h)
+  assert.deepEqual((await get()).obj(), { authenticated: false })
+  const h = await login()
+  assert.equal((await req('/api/preferences', 'POST', { zone: 'America/Toronto' }, h)).code, 200)
+  p.create(uid, { note: 'private enrollment test', when: '4h' })
+  const revision = id()
+  tel.profile = async () => ({
+    verified: true,
+    last: '0100',
+    revision,
+    calls: true,
+    urgent: true,
+    notesAvailable: true,
+    recent: [{ kind: 'call' }],
+    other: 'not for the sheet',
+  })
+  const initial = await get(h)
+  assert.equal(initial.code, 200)
+  assert.match(initial.header['cache-control'], /no-store/)
+  const doc = initial.obj()
+  assert.deepEqual(Object.keys(doc).sort(), [
+    'authenticated',
+    'csrf',
+    'limits',
+    'name',
+    'phone',
+    'preferences',
+  ])
+  assert.deepEqual(doc.phone, { verified: true, last: '0100', revision, notesAvailable: true })
+  assert.deepEqual(Object.keys(doc.preferences).sort(), ['enabled', 'installed', 'zone'])
+  assert.deepEqual(Object.keys(doc.limits).sort(), ['phone', 'sms'])
+  assert.equal(doc.csrf, h['X-Bellmark-CSRF'])
+  assert.ok(!JSON.stringify(doc).includes('private enrollment test'))
+  tel.profile = async () => ({ verified: true, last: '+14165550100', revision })
+  assert.equal((await get(h)).obj().phone.last, undefined)
+  tel.profile = async () => {
+    const { handle, version } = p.access.read(uid)
+    p.access.moderate({ handle, version, action: 'suspend' }, 'monitor')
+    return { verified: true, last: '0100', revision }
+  }
+  assert.equal((await get(h)).code, 401)
+  assert.deepEqual((await get(h)).obj(), { authenticated: false })
+  const restricted = await login(true)
+  assert.deepEqual((await get(restricted)).obj(), {
+    authenticated: true,
+    suspended: true,
+    csrf: restricted['X-Bellmark-CSRF'],
   })
 })
 

@@ -5,7 +5,39 @@
 const { textAllowed } = require('../reminders/limits')
 const { TEXT_CONSENT, DETAIL_CONSENT, NOTE_CONSENT } = require('../phone/policy')
 const { verification, textDelivery } = require('../phone/setup')
-const { Problem, check, dict } = require('../shared/validation')
+const { Problem, check, dict, validId } = require('../shared/validation')
+
+// The in-app browser needs the public account name and masked enrollment
+// state. It never needs the agenda, delivery history, call settings or devices.
+function agreementState(planner, session, contact, limits) {
+  const { installed, enabled, zone } = planner.member(session.uid)
+  const allowed = [
+    'revision',
+    'verified',
+    'unavailable',
+    'last',
+    'smsAvailable',
+    'sms',
+    'smsPending',
+    'smsPaused',
+    'smsStopped',
+    'smsZone',
+    'notesAvailable',
+    'notesRequested',
+    'detailsAvailable',
+    'detailed',
+  ]
+  const phone = Object.fromEntries(allowed.map((key) => [key, contact?.[key]]))
+  if (!/^\d{4}$/.test(phone.last)) delete phone.last
+  return {
+    authenticated: true,
+    name: session.name,
+    csrf: session.csrf,
+    preferences: { installed, enabled, zone },
+    phone,
+    limits: { phone: limits.phone, sms: limits.sms },
+  }
+}
 
 async function phoneAction({
   req,
@@ -52,10 +84,21 @@ async function phoneAction({
     return privateResult(await phoneClient.format({ ...body, ref }))
   }
   if (route === '/api/phone/texts') {
-    dict(body, ['enabled', 'confirm', 'policy', 'details'])
+    dict(body, ['enabled', 'confirm', 'policy', 'details', 'revision'])
+    check(
+      body.revision === undefined || validId(body.revision),
+      'Refresh your phone settings.',
+      409,
+    )
     // Keep opt-out available even when spending or new signups are paused.
     if (body.enabled === false)
-      return privateResult(await phoneClient.texts({ ref, enabled: false }))
+      return privateResult(
+        await phoneClient.texts({
+          ref,
+          enabled: false,
+          ...(body.revision ? { revision: body.revision } : {}),
+        }),
+      )
     check(
       body.enabled === true &&
         body.confirm === true &&
@@ -103,4 +146,4 @@ async function phoneAction({
   throw new Problem('Unknown action.', 404)
 }
 
-module.exports = { phoneAction }
+module.exports = { phoneAction, agreementState }

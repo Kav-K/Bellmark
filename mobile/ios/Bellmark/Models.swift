@@ -4,6 +4,8 @@ enum Address {
   static let site = URL(string: "https://remind.kaveenk.com")!
   static let callback = "com.kaveenk.bellmark"
   static let settings = URL(string: "https://remind.kaveenk.com/app#settings")!
+  static let signup = URL(string: "https://remind.kaveenk.com/app#settings/texts/app")!
+  static let refresh = URL(string: "https://remind.kaveenk.com/#discord-refresh")!
   static let account = URL(string: "https://remind.kaveenk.com/app#settings/account")!
   static let privacy = site.appending(path: "privacy")
   static let terms = site.appending(path: "terms")
@@ -32,6 +34,7 @@ struct Dashboard: Decodable {
   var items: [Reminder]
   let now: Date
   var undo: UndoReceipt?
+  var settings: ControlPanel?
 }
 
 struct Reminder: Decodable, Identifiable, Hashable {
@@ -39,15 +42,17 @@ struct Reminder: Decodable, Identifiable, Hashable {
   var version: Int
   let note: String
   var due: Date
-  let important: Bool
+  var important: Bool
   let persistent: Int
   let recurring: Bool
   let repeatTitle: String
   let next: Date?
   let zone: String
+  var phone: Bool?
+  var escalate: Bool?
 
   enum CodingKeys: String, CodingKey {
-    case id, version, note, due, important, persistent, recurring, next, zone
+    case id, version, note, due, important, persistent, recurring, next, zone, phone, escalate
     case repeatTitle = "repeat"
   }
 

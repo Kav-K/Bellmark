@@ -136,6 +136,18 @@ function createContacts({
       pending: code?.expires || null,
     }
   }
+  function changeZone(ref, value) {
+    valid(ref)
+    const next = zone(value)
+    const row = one('SELECT ph FROM people WHERE ref=? AND until>?', ref, clock())
+    check(row, 'Verify your number first.', 409)
+    tx(() => {
+      run('UPDATE people SET zone=?,updated=? WHERE ref=?', next, clock(), ref)
+      run('UPDATE text_signups SET zone=? WHERE ref=?', next, ref)
+      log(ref, row.ph, 'local-hours')
+    })
+    return profile(ref)
+  }
   function block(ph) {
     run('INSERT OR REPLACE INTO suppressed VALUES(?,?)', ph, clock())
     run('DELETE FROM codes WHERE ph=?', ph)
@@ -151,7 +163,7 @@ function createContacts({
     })
     return { verified: false }
   }
-  return { log, consent, profile, revision, block, remove }
+  return { log, consent, profile, revision, block, remove, changeZone }
 }
 
 module.exports = { createContacts }

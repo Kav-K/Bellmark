@@ -28,7 +28,7 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     usSms = smsEnabled && carrier.usSms === true,
     detailsEnabled = smsEnabled && carrier.detailsEnabled === true,
     notesEnabled = detailsEnabled || (smsEnabled && carrier.notesEnabled === true)
-  const { log, profile, revision, block, consent, remove } = createContacts({
+  const { log, profile, revision, block, consent, remove, changeZone } = createContacts({
     sql,
     v: storage,
     clock,
@@ -133,7 +133,18 @@ function phoneStore(file, key, carrier, clock = Date.now) {
         check(profile(data.ref).smsAvailable, 'Text delivery is unavailable.', 409)
       return texts.delivery(data)
     },
-    format: texts.format,
+    format(data) {
+      current(data)
+      if (data.details && data.revision !== undefined) {
+        const choice = profile(data.ref)
+        check(choice.notesAvailable, 'Detailed texts are unavailable.', 409)
+      }
+      return texts.format(data)
+    },
+    zone(data) {
+      current(data, true)
+      return changeZone(data.ref, data.zone)
+    },
     textPermission: texts.permission,
     voiceDue: lines.due,
     remove(ref, revision) {
@@ -142,7 +153,10 @@ function phoneStore(file, key, carrier, clock = Date.now) {
     },
     keypad: keypadBroker({ sql, v: storage, carrier, clock }),
     send,
-    sample,
+    sample(data) {
+      current(data)
+      return sample(data)
+    },
     summary,
     reconcile,
     flush,

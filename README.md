@@ -73,6 +73,8 @@ To subscribe to SMS, open [Phone settings](https://remind.kaveenk.com/app#phone)
 
 The [iPhone and Android companions](mobile) show due reminders first. On iPhone, **Use on this iPhone** saves one-time reminders locally without signing in. Choose **Continue with Discord** to see your synced reminders. Open **Settings → Push notifications** to enable alerts for one phone. Use **Send a test notification** to check delivery. Notes stay hidden unless you enable previews for that device. A lost phone can be disconnected in [Linked phones](https://remind.kaveenk.com/app#settings/devices).
 
+On iPhone you can also [manage phone and calendar settings](mobile#manage-delivery-from-iphone). Verify your number in **Settings → Text messages** or **Phone calls**. Text signup uses the same separate website agreement inside the app. Choose **Use phone alerts** for a synced reminder, or open **Delivery options** on one you already scheduled.
+
 Both projects include build instructions and a local preview. The server release checks below cover the deployed service. Native apps require separate builds and signing.
 
 ## What the service receives

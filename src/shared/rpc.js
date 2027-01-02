@@ -76,7 +76,8 @@ function ask(action, data, socketPath = phoneSocket) {
         path: '/' + action,
         method: 'POST',
         agent: false,
-        timeout: action === 'manage' ? 35500 : 11500,
+        // A status lookup must not freeze the rest of a settings screen.
+        timeout: action === 'manage' ? 35500 : action === 'profile' ? 2400 : 11500,
         headers: {
           Host: 'local',
           'Content-Type': 'application/json',
@@ -128,6 +129,7 @@ function phoneClient(socketPath = phoneSocket) {
     consent: (data) => request('consent', data),
     texts: (data) => request('texts', data),
     format: (data) => request('format', data),
+    zone: (data) => request('zone', data),
     textPermission: async (ref, at) => (await request('textPermission', { ref, at })).grant,
     delivery: (data) => request('delivery', data),
     remove: (ref, revision) => request('remove', { ref, revision }),

@@ -227,7 +227,7 @@ function customRule(t) {
   for (const o of Array.from($('repeat').options))
     if (o.value?.startsWith('r1.') && o.value !== t?.rule) o.remove()
   if (t?.repeatLabel && !Array.from($('repeat').options).some((o) => o.value === t.rule))
-    $('repeat').add(new Option(t.repeatLabel, t.rule))
+    $('repeat').append(selectOption(t.rule, t.repeatLabel))
 }
 function openForm(payload = {}) {
   if (!data.preferences.zone) {

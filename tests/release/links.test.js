@@ -45,3 +45,75 @@ test('the compiled calendar has unique controls and all fixed JS selectors refer
     assert.doesNotThrow(() => new (require('node:vm').Script)(source))
   }
 })
+
+test('calendar login does not build menus and both signed-in zone selectors keep the saved zone on Safari', () => {
+  const bundle = fs.readFileSync(path.join(webRoot, 'calendar.js'), 'utf8')
+  assert.doesNotMatch(bundle, /\bnew\s+Option\s*\(/)
+  const source = fs.readFileSync(path.join(root, 'static/calendar/controls.js'), 'utf8')
+  const vm = require('node:vm')
+  for (const supported of [true, false]) {
+    let scans = 0
+    const fields = new Map(
+      ['tz', 'welcome-zone'].map((id) => [
+        id,
+        {
+          options: [],
+          append(option) {
+            this.options.push(option)
+          },
+          replaceChildren(fragment) {
+            this.options = fragment.items
+          },
+        },
+      ]),
+    )
+    const document = {
+      getElementById: (id) => fields.get(id),
+      createElement(tag) {
+        assert.equal(tag, 'option')
+        return {
+          append(suffix) {
+            this.textContent += suffix
+          },
+        }
+      },
+      createDocumentFragment() {
+        return {
+          items: [],
+          append(o) {
+            this.items.push(o)
+          },
+          cloneNode() {
+            return { items: this.items.map((o) => ({ ...o })) }
+          },
+        }
+      },
+    }
+    const context = vm.createContext({
+      document,
+      Intl: {
+        DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: 'America/New_York' }) }),
+        supportedValuesOf() {
+          scans++
+          if (!supported) throw new RangeError()
+          return Intl.supportedValuesOf('timeZone')
+        },
+      },
+    })
+    vm.runInContext(source, context)
+    assert.equal(scans, 0)
+    assert.equal(fields.get('tz').options.length, 0)
+    context.selectZone('Canada/Pacific')
+    context.selectZone('UTC')
+    context.selectZone('Canada/Pacific')
+    assert.equal(scans, 1)
+    for (const field of fields.values()) {
+      assert.equal(field.value, 'Canada/Pacific')
+      assert.equal(field.options.filter((o) => o.value === 'Canada/Pacific').length, 1)
+      assert.equal(field.options.filter((o) => o.textContent.includes('This device')).length, 1)
+      assert.equal(field.options[0].textContent, 'America/New York · This device')
+      if (supported) assert.ok(field.options.some((o) => o.value === 'Pacific/Auckland'))
+    }
+    assert.notEqual(fields.get('tz').options[0], fields.get('welcome-zone').options[0])
+  }
+})

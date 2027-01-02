@@ -24,6 +24,8 @@ function login(message) {
     'call-slot',
     'planned-call',
     'planned-text',
+    'sms-account',
+    'sms-next',
     'text-status',
     'text-hours',
     'test-result',
@@ -38,7 +40,8 @@ function login(message) {
   $('toast').replaceChildren()
   if (message) txt('login-message', message)
   data = null
-  for (const id of ['loading', 'dashboard', 'signout', 'restricted']) visible(id, false)
+  for (const id of ['loading', 'dashboard', 'signout', 'restricted', 'sms-sheet'])
+    visible(id, false)
   visible('login', true)
 }
 function navigate(mode, push = true, section = 'general') {
@@ -71,6 +74,7 @@ on('time-zone-link', () => navigate('settings'))
 on('signout', (e) =>
   run(e.currentTarget, async () => {
     await api('logout', {})
+    if (smsSheet) return location.reload()
     location.replace('/')
   }),
 )
@@ -100,7 +104,7 @@ on('restricted-phone', () =>
 )
 async function refresh(full = false) {
   const which = ++loadID,
-    result = await api('me')
+    result = await api(smsSheet ? 'phone/agreement' : 'me')
   if (which !== loadID) return
   if (!result.authenticated) {
     login()
@@ -112,7 +116,8 @@ async function refresh(full = false) {
   visible('login', false)
   visible('signout', true)
   visible('restricted', result.suspended === true)
-  visible('dashboard', !result.suspended)
+  visible('dashboard', !result.suspended && !smsSheet)
+  if (result.suspended) visible('sms-sheet', false)
   if (result.suspended) {
     $('linked-phones').replaceChildren()
     forgetFeed()
@@ -121,6 +126,11 @@ async function refresh(full = false) {
     $('toast').replaceChildren()
     for (const d of document.querySelectorAll('dialog[open]')) d.close()
     $('list').replaceChildren()
+    return
+  }
+  if (smsSheet) {
+    view = 'agreement'
+    drawAgreement()
     return
   }
   if (!currentMonth || oldzone !== tz()) {

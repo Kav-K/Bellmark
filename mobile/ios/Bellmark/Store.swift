@@ -18,6 +18,8 @@ import UserNotifications
   private var pendingPreview: (id: String, revision: Int, enabled: Bool)?
   private var registeredAddress: String?
   private var refreshRequested = false
+  private var includeSettings = false
+  var controls: ControlPanel? { home?.settings }
   private var awaitingUnlock = false
   private var askingPermission = false
   private var loading = false
@@ -42,7 +44,16 @@ import UserNotifications
     message = nil
     receipt = nil
   }
-  private func set(_ new: Dashboard) {
+  private func set(_ incoming: Dashboard) {
+    var new = incoming
+    // A newly issued feed URL belongs only to the sheet that requested it.
+    if new.settings == nil && new.device.id == home?.device.id { new.settings = controls }
+    new.settings?.newLink = nil
+    new.settings?.uncertain = nil
+    if let index = new.settings?.devices.firstIndex(where: { $0.id == new.device.id }) {
+      new.settings?.devices[index].enabled = new.device.enabled
+      new.settings?.devices[index].revision = new.device.revision
+    }
     clockOffset = new.now.timeIntervalSinceNow
     if let current = home, current.device.enabled && !new.device.enabled {
       registrationTimeout?.cancel()
@@ -58,6 +69,7 @@ import UserNotifications
   }
   private func reset() {
     connected = false
+    includeSettings = false
     refreshRequested = false
     awaitingUnlock = false
     home = nil
@@ -129,6 +141,12 @@ import UserNotifications
   }
   func signOut() async {
     guard !working else { return }
+    #if DEBUG && targetEnvironment(simulator)
+      if preview != nil {
+        reset()
+        return
+      }
+    #endif
     working = true
     defer { working = false }
     do {
@@ -140,7 +158,10 @@ import UserNotifications
   }
 
   @discardableResult
-  private func request(_ method: String, body: [String: Any] = [:], success: String? = nil) async
+  private func request(
+    _ method: String, body: [String: Any] = [:], success: String? = nil,
+    link: ((URL) -> Void)? = nil
+  ) async
     -> Bool
   {
     guard connected, !working else { return false }
@@ -155,28 +176,30 @@ import UserNotifications
       }
     }
     do {
-      #if DEBUG && targetEnvironment(simulator)
-        if let preview {
-          set(try preview.request(method, body))
-          if let success { show(success, undo: home?.undo) }
-          return true
-        }
-      #endif
-      guard let token = try SecureValue.load() else { throw ServiceError("Sign in again.", 401) }
-      let data = try await API.call(method, token: token, body: body)
-      let response = try API.decode(Dashboard.self, data)
+      let response = try await send(method, body)
       set(response)
-      if let success { show(success, undo: response.undo) }
+      if let link {
+        guard let url = ControlPanel.checkedLink(response.settings?.newLink) else {
+          throw ServiceError("The calendar changed. Refresh before replacing its link.")
+        }
+        link(url)
+      }
+      if response.settings?.uncertain == true {
+        warning =
+          "The carrier hasn’t confirmed the call yet. Check recent activity before trying again."
+      } else if let success {
+        show(success, undo: response.undo)
+      }
       return true
     } catch {
-      if (error as? ServiceError)?.status == 409 && method != "sync" {
+      let status = (error as? ServiceError)?.status
+      if method != "sync" && (status == 409 || (status != 401 && body["panel"] != nil)) {
         // Keep the server's newer data and show the conflict. Never
         // replay a potentially destructive change on a new version.
         do {
-          if let token = try SecureValue.load() {
-            let data = try await API.call("sync", token: token)
-            set(try API.decode(Dashboard.self, data))
-          }
+          set(
+            try await send(
+              "sync", includeSettings || body["panel"] != nil ? ["settings": true] : [:]))
         } catch let revoked as ServiceError where revoked.status == 401 {
           fail(revoked)
           return false
@@ -187,6 +210,23 @@ import UserNotifications
     }
   }
 
+  private func send(_ method: String, _ body: [String: Any]) async throws -> Dashboard {
+    #if DEBUG && targetEnvironment(simulator)
+      if let preview { return try preview.request(method, body) }
+    #endif
+    guard let token = try SecureValue.load() else { throw ServiceError("Sign in again.", 401) }
+    let data = try await API.call(method, token: token, body: body)
+    let result = try API.decode(Dashboard.self, data)
+    if (body["panel"] != nil || body["settings"] != nil) && result.settings == nil {
+      throw ServiceError("Couldn’t load these settings. Try refreshing.")
+    }
+    return result
+  }
+
+  func showControls(_ visible: Bool) {
+    includeSettings = visible
+    if visible { Task { await refresh(register: false) } }
+  }
   func refresh(register: Bool = true) async {
     if askingPermission {
       refreshRequested = true
@@ -201,7 +241,9 @@ import UserNotifications
       refreshRequested = true
       return
     }
-    guard await request("sync"), register else { return }
+    guard await request("sync", body: includeSettings ? ["settings": true] : [:]), register else {
+      return
+    }
     await checkPermission()
   }
 
@@ -212,14 +254,84 @@ import UserNotifications
       "preferences", body: ["changes": changes, "previous": home.previous, "chatConsent": consent],
       success: "Settings saved")
   }
-  func create(note: String, due: Date, rule: String, persistent: Int, important: Bool, once: String)
-    async -> Bool
-  {
-    let data: [String: Any] = [
+  @discardableResult
+  func panel(
+    _ name: String, _ input: [String: Any] = [:], success: String? = nil,
+    previous: String? = nil, link: ((URL) -> Void)? = nil
+  ) async -> Bool {
+    guard let home, name != "erase" else { return false }
+    return await request(
+      "preferences",
+      body: ["panel": name, "input": input, "previous": previous ?? home.previous],
+      success: success, link: link)
+  }
+  func eraseAccount() async {
+    guard let home, connected, !working else { return }
+    working = true
+    defer {
+      working = false
+      if refreshRequested && connected {
+        refreshRequested = false
+        Task { await refresh() }
+      }
+    }
+    do {
+      #if DEBUG && targetEnvironment(simulator)
+        if preview != nil {
+          reset()
+          return
+        }
+      #endif
+      guard let token = try SecureValue.load() else { throw ServiceError("Sign in again.", 401) }
+      let proof = try await browser.authorize()
+      let data = try await API.call(
+        "preferences", token: token,
+        body: [
+          "panel": "erase", "previous": home.previous,
+          "input": ["proof": proof, "confirm": true] as [String: Any],
+        ])
+      struct Confirmation: Decodable { let signedOut: Bool }
+      guard try API.decode(Confirmation.self, data).signedOut else {
+        throw ServiceError("Account deletion wasn’t confirmed. Refresh before trying again.")
+      }
+      reset()
+    } catch { fail(error) }
+  }
+  func create(
+    note: String, due: Date, rule: String, persistent: Int, important: Bool,
+    once: String, escalate: Bool, delivery: PhoneSelection
+  ) async -> Bool {
+    guard delivery.valid(controls, important: important) else {
+      warning = "Your phone settings changed. Choose delivery again."
+      return false
+    }
+    var data: [String: Any] = [
       "action": "create", "at": Int64(due.timeIntervalSince1970 * 1000), "rule": rule,
       "persistent": persistent, "important": important, "once": once, "note": note,
     ]
+    data["escalate"] = escalate
+    if let consent = delivery.consent { data["delivery"] = consent }
     return await request("action", body: data, success: "Reminder scheduled")
+  }
+  func delivery(
+    _ item: Reminder, important: Bool, escalate: Bool, phone: PhoneSelection, keep: Bool
+  ) async -> Bool {
+    guard keep || phone.valid(controls, important: important) else {
+      warning = "Your phone settings changed. Choose delivery again."
+      return false
+    }
+    var body: [String: Any] = [
+      "action": "delivery", "id": item.id, "version": item.version,
+      "important": important, "escalate": escalate,
+    ]
+    if keep {
+      body["delivery"] = "unchanged"
+    } else if let consent = phone.consent {
+      body["delivery"] = consent
+    } else {
+      body["delivery"] = false
+    }
+    return await request("action", body: body, success: "Delivery updated")
   }
   @discardableResult
   func update(_ item: Reminder, _ action: String, minutes: Int? = nil) async -> Bool {

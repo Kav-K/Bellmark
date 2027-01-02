@@ -19,6 +19,7 @@ function services(store, measurement = () => ({ checked: false })) {
     consent: (data) => store.consent(data.ref, data),
     texts: (data) => store.texts(data),
     format: (data) => store.format(data),
+    zone: (data) => store.zone(data),
     textPermission: (data) => ({ grant: store.textPermission(data) }),
     delivery: (data) => store.delivery(data),
     remove: ({ ref, revision }) => store.remove(ref, revision),

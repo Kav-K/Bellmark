@@ -14,14 +14,30 @@ const feeds = require('./subscription')
 const { companionApi } = require('../companion/api')
 const { keypad } = require('./keypad')
 const { calendarAction } = require('./calendar')
-const { phoneAction } = require('./phone')
+const { phoneAction, agreementState } = require('./phone')
 const { createThrottle } = require('./throttle')
 
 function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth, sendTest, key }) {
   const file = createAssets()
   const calendarFeed = feeds.calendarService(planner)
   const { network, rate } = createThrottle(planner, key)
-  const companion = companionApi(planner, key, auth, rate)
+  const companion = companionApi(planner, key, auth, rate, {
+    tel: phoneClient,
+    network,
+    publicPolicy,
+    sendTest,
+    forget,
+  })
+  async function forget(uid) {
+    planner.purge(uid)
+    auth.revoke(uid)
+    try {
+      await phoneClient.remove(planner.phoneRef(uid))
+      planner.run('DELETE FROM erase_phone WHERE uid=?', uid)
+    } catch {
+      planner.inc('phone_purge_error')
+    }
+  }
   function state(session) {
     return {
       authenticated: true,
@@ -145,12 +161,16 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
       check(session && auth.session(req) === session, 'Sign in again.', 401)
       return json(res, 200, value)
     }
-    if (route === '/api/me' && method === 'GET') {
+    if ((route === '/api/me' || route === '/api/phone/agreement') && method === 'GET') {
       if (!session) return json(res, 200, { authenticated: false })
       if (planner.access.read(session.uid)?.suspended)
         return privateResult({ authenticated: true, suspended: true, csrf: session.csrf })
       const phone = await phoneProfile(session)
       check(auth.session(req) === session, 'Sign in again.', 401)
+      if (planner.access.read(session.uid)?.suspended)
+        return privateResult({ authenticated: true, suspended: true, csrf: session.csrf })
+      if (route === '/api/phone/agreement')
+        return privateResult(agreementState(planner, session, phone, publicPolicy()))
       return json(res, 200, { ...state(session), phone })
     }
     check(session, 'Sign in with Discord.', 401)
@@ -172,15 +192,8 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
     }
     if (route === '/api/delete') {
       check(body.confirm === true)
-      planner.purge(uid)
-      auth.revoke(uid)
+      await forget(uid)
       auth.logout(req, res)
-      try {
-        await phoneClient.remove(planner.phoneRef(uid))
-        planner.run('DELETE FROM erase_phone WHERE uid=?', uid)
-      } catch {
-        planner.inc('phone_purge_error')
-      }
       return json(res, 200, { authenticated: false })
     }
     if (route !== '/api/phone/remove') planner.access.guard(uid)

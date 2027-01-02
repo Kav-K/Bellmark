@@ -47,6 +47,29 @@ function deviceAccess(p, key) {
     }
   }
   const byID = (id) => p.one('SELECT * FROM devices WHERE id=?', id)
+  // Step up destructive changes with a fresh, verifier-bound Discord
+  // authorization for this same account. It cannot link another device.
+  function confirm(device, input) {
+    dict(input, ['code', 'verifier'])
+    check(tokenish(input.code) && tokenish(input.verifier), 'Confirm with Discord again.')
+    const digest = hash(input.code)
+    const proof = p.one(
+      'SELECT * FROM device_grants WHERE digest=? AND expires>?',
+      digest,
+      p.clock(),
+    )
+    check(
+      proof &&
+        same(proof.challenge, hash(input.verifier)) &&
+        proof.uid === device.uid &&
+        proof.platform === device.platform &&
+        same(proof.access, device.access) &&
+        same(proof.access, p.access.sessionVersion(device.uid)),
+      'Use the same Discord account to confirm this change.',
+      403,
+    )
+    p.run('DELETE FROM device_grants WHERE digest=?', digest)
+  }
   function exchange(input) {
     dict(input, ['code', 'verifier'])
     check(tokenish(input.code) && tokenish(input.verifier), refresh, 401)
@@ -196,6 +219,7 @@ function deviceAccess(p, key) {
   const address = (device) => v.open('device/' + device.id, device.address)
   return {
     authorize,
+    confirm,
     exchange,
     session,
     devices,

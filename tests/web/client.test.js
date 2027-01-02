@@ -23,6 +23,7 @@ function ui(script, fetch) {
         children: [],
         replaceChildren(...nodes) {
           this.children = nodes
+          this.textContent = nodes.map((n) => (typeof n === 'string' ? n : n.textContent)).join('')
         },
         append(...nodes) {
           this.children.push(...nodes)
@@ -52,6 +53,15 @@ function ui(script, fetch) {
   const context = vm.createContext({
     document: {
       createElement: () => get(Symbol()),
+      createDocumentFragment: () => ({
+        children: [],
+        append(...nodes) {
+          this.children.push(...nodes)
+        },
+        cloneNode() {
+          return { children: [...this.children] }
+        },
+      }),
       getElementById: get,
       querySelectorAll: () => [],
       addEventListener() {},
@@ -64,7 +74,11 @@ function ui(script, fetch) {
     URL,
     AbortSignal,
     fetch,
-    location: { href: 'https://remind.kaveenk.com/app', hash: '' },
+    location: {
+      origin: 'https://remind.kaveenk.com',
+      href: 'https://remind.kaveenk.com/app',
+      hash: '',
+    },
     Option: class {},
   })
   vm.runInContext(fs.readFileSync(path.join(webRoot, script), 'utf8'), context, {
@@ -578,6 +592,42 @@ test('new reminder link survives sign-in once and never opens the editor for sus
   await run('start()')
   assert.equal(run('launches'), 2)
   assert.equal(run('location.hash'), '')
+})
+
+test('the iPhone text agreement survives sign-in without requesting the agenda or preselecting consent', async () => {
+  const { get, run } = ui('calendar.js', () => new Promise(() => {}))
+  run(`
+let pending=null, signedIn=false
+const requested=[]
+const sessionStorage={setItem(k,v){pending=v},getItem(){return pending},removeItem(){pending=null}}
+const history={replaceState(a,b,dest){location.hash=dest.slice(4)}}
+document.querySelector=()=>({})
+location.hash='#settings/texts/app'
+api=async path=>{
+ requested.push(path)
+ return signedIn ? {authenticated:true, name:'Test user',preferences:{zone:'America/Toronto',enabled:true,installed:true},limits:{phone:true,sms:30},phone:{verified:true,last:'0100',revision:'1234567890abcdefghijkl',notesAvailable:true,smsAvailable:true}}:{authenticated:false}
+}
+`)
+  await run('start()')
+  assert.equal(get('login').hidden, false)
+  assert.equal(run('JSON.parse(pending).dest'), '#settings/texts/app')
+  run("location.hash='';signedIn=true")
+  await run('start()')
+  assert.equal(run('pending'), null)
+  assert.equal(get('dashboard').hidden, true)
+  assert.equal(get('sms-sheet').hidden, false)
+  assert.match(get('sms-account').textContent, /Test user.*0100/)
+  assert.equal(get('text-form').hidden, false)
+  assert.equal(get('text-agree').checked, false)
+  assert.equal(get('text-detail').checked, false)
+  assert.equal(get('sms-agreement').children[0], get('text-choices'))
+  run('data.phone.sms=true;drawPrefs()')
+  assert.equal(get('text-choices').hidden, true)
+  assert.match(get('sms-next').textContent, /subscribed/)
+  run('login()')
+  assert.equal(get('sms-sheet').hidden, true)
+  assert.equal(get('sms-account').textContent, '')
+  assert.deepEqual(Array.from(run('requested')), ['phone/agreement', 'phone/agreement'])
 })
 
 test('same-tab shortcuts preserve edits, require consent to discard, and accept only known routes', () => {

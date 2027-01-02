@@ -36,10 +36,17 @@
           follow: 2,
           callDelay: 5, timeHelp: true, chat: false),
         previous: "fixture", items: blank ? [] : rows, now: now)
+      snapshot.settings = ControlPanel.fixture(
+        snapshot, unverified: blank || ProcessInfo.processInfo.arguments.contains("-Unverified"))
     }
     func currentState() -> Dashboard { snapshot }
     func request(_ route: String, _ body: [String: Any]) throws -> Dashboard {
       snapshot.undo = nil
+      snapshot.settings?.newLink = nil
+      if let panel = body["panel"] as? String, let input = body["input"] as? [String: Any] {
+        let at = snapshot.now
+        try snapshot.settings?.applyFixture(panel, input, at: at)
+      }
       if route == "action", let action = body["action"] as? String {
         if action == "undo", let before {
           snapshot.items = before
@@ -54,13 +61,24 @@
               important: body["important"] as? Bool ?? false,
               persistent: body["persistent"] as? Int ?? 0, recurring: rule != "once",
               repeatTitle: Choices.labels[Choices.rules.firstIndex(of: rule) ?? 0], next: nil,
-              zone: "America/Toronto"))
+              zone: "America/Toronto", phone: body["delivery"] != nil,
+              escalate: body["escalate"] as? Bool))
         } else if let key = body["id"] as? String,
           let index = snapshot.items.firstIndex(where: { $0.id == key })
         {
           let item = snapshot.items[index]
           before = snapshot.items
-          if action == "snooze" {
+          if action == "delivery" {
+            snapshot.items[index].important = body["important"] as? Bool ?? false
+            snapshot.items[index].escalate = body["escalate"] as? Bool
+            if body["delivery"] as? String != "unchanged" {
+              snapshot.items[index].phone = body["delivery"] is [String: Any]
+            }
+            snapshot.items[index].version += 1
+            snapshot.undo = UndoReceipt(
+              id: key, version: item.version + 1, undoUntil: snapshot.now.addingTimeInterval(300),
+              undoKind: "edit")
+          } else if action == "snooze" {
             let minutes = body["minutes"] as? Int ?? 10
             snapshot.items[index].due = snapshot.now.addingTimeInterval(Double(minutes * 60))
           } else {

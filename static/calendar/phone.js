@@ -287,6 +287,40 @@ submit('choices', async () => {
 })
 // A saved notes permission never grants links. If the available format changes
 // while someone is filling in the form, clear their unsaved selection.
+// In the iPhone sheet mount the same unchecked agreement as on the web.
+// Existing subscribers can manage delivery and formatting in the app.
+function drawAgreement() {
+  const { phone: p, preferences: m } = data
+  const masked = p.verified && /^\d{4}$/.test(p.last)
+  const identified = masked && !!p.revision && !p.unavailable
+  const enrolled = p.sms || p.smsPaused || p.smsPending
+  const ready = identified && m.zone && m.installed && m.enabled
+  visible('sms-sheet', true)
+  $('sms-account').replaceChildren(data.name, masked ? ' · ••• ••• ' : '', masked ? p.last : '')
+  if ($('text-choices').parentNode !== $('sms-agreement'))
+    $('sms-agreement').append($('text-choices'))
+  drawTexts()
+  visible('text-choices', !!ready && !enrolled)
+  txt(
+    'sms-next',
+    p.unavailable
+      ? 'Phone settings are unavailable. Please refresh in a moment.'
+      : !p.verified
+        ? 'Verify your number in Bellmark first. Wrong account? Sign out here and try again.'
+        : !identified
+          ? 'Refresh to confirm your phone before continuing.'
+          : p.smsPending
+            ? 'Confirmation is pending. Refresh to check again or return to Bellmark.'
+            : p.smsPaused
+              ? 'Texts are paused. Close this page to resume them in the app.'
+              : p.sms
+                ? 'You’re subscribed. Close this page to return to Bellmark.'
+                : !ready
+                  ? 'Add Bellmark, set a time zone and resume delivery in the app first.'
+                  : 'Wrong account? Sign out above and try again.',
+  )
+}
+on('sms-check', (e) => run(e.currentTarget, () => refresh(true)))
 function availableFormat(p) {
   if (!p) return false
   if (p.notesRequested || (!p.detailsAvailable && (p.sms || p.notesAvailable)))
@@ -316,15 +350,16 @@ function drawTexts(keepInput = false) {
     'text-mode-title',
     notesOnly ? 'Include my typed reminder and time' : 'Include details in my texts',
   )
-  txt(
-    'text-disclosure',
-    (notesOnly
-      ? (p.notesAvailable
-          ? 'Send my note and local due time, including for reminders already set. '
-          : 'Pending carrier review. Until approved, you’ll keep getting generic alerts. Once approved, send my note and local due time for upcoming reminders. ') +
-        'Saved messages and notes with possible links or phone numbers get generic alerts. '
-      : 'Send a Discord link for saved messages, or my note and schedule for other reminders. This includes alerts I’ve already set. ') +
-      'Twilio and my carrier can see these details. They may appear on my lock screen. Long texts may use several SMS segments.',
+  $('text-disclosure').replaceChildren(
+    notesOnly
+      ? p.notesAvailable
+        ? 'Send my note and local due time, including for reminders already set. '
+        : 'Pending carrier review. Until approved, you’ll keep getting generic alerts. Once approved, send my note and local due time for upcoming reminders. '
+      : 'Send a Discord link for saved messages, or my note and schedule for other reminders. This includes alerts I’ve already set. ',
+    notesOnly
+      ? 'Saved messages and notes with possible links or phone numbers get generic alerts. '
+      : '',
+    'Twilio and my carrier can see these details. They may appear on my lock screen. Long texts may use several SMS segments.',
   )
   visible('text-mode', canChoose)
   visible('save-format', canChoose && subscribed)
@@ -357,19 +392,19 @@ function drawTexts(keepInput = false) {
             : 'Get a text when a reminder is due.'
   txt('text-status', status)
   const zone = subscribed ? p.smsZone || p.zone || tz() : tz()
-  txt(
-    'text-hours',
-    (subscribed ? 'Reply STOP to unsubscribe or HELP for help. ' : '') +
-      (l.sms
-        ? 'Up to ' +
-          l.sms +
-          ' text' +
-          (l.sms === 1 ? '' : 's') +
-          ' per 24 hours, including signup. '
-        : '') +
-      'Reminder texts run from 8 AM to 9 PM in ' +
-      zone +
-      ', at least two minutes apart. Nearby texts can queue for up to 12 minutes. Shared limits apply.',
+  $('text-hours').replaceChildren(
+    subscribed ? 'Reply STOP to unsubscribe or HELP for help. ' : '',
+    ...(l.sms
+      ? [
+          'Up to ',
+          String(l.sms),
+          l.sms === 1 ? ' text' : ' texts',
+          ' per 24 hours, including signup. ',
+        ]
+      : []),
+    'Reminder texts run from 8 AM to 9 PM in ',
+    zone,
+    ', at least two minutes apart. Nearby texts can queue for up to 12 minutes. Shared limits apply.',
   )
 }
 function textFormatChanged() {
@@ -409,12 +444,16 @@ submit('text-form', async () => {
     enabled: true,
     confirm: $('text-agree').checked,
     policy: 'bellmark-sms-v1',
+    revision: data.phone.revision,
     details: textFormat(),
   })
   data.phone = result
   drawPrefs()
-  showReceipt(result.recent?.[0])
-  updateCallSlot()
+  if (!smsSheet) {
+    showReceipt(result.recent?.[0])
+    updateCallSlot()
+  }
+  if (result.smsPending) return flash('Signup confirmation pending. Check again shortly.')
   flash(
     result.sms
       ? 'Text reminders are on. Check your phone for the confirmation.'
@@ -432,7 +471,7 @@ on('text-pause', (e) =>
 )
 on('text-off', (e) =>
   run(e.currentTarget, async () => {
-    data.phone = await api('phone/texts', { enabled: false })
+    data.phone = await api('phone/texts', { enabled: false, revision: data.phone.revision })
     drawPrefs()
     flash('Text reminders are off. Your call preferences are unchanged.')
   }),

@@ -19,21 +19,51 @@ function button(label, fn, cls = 'border-button') {
   b.addEventListener('click', fn)
   return b
 }
+const smsTarget = '#settings/texts/app'
+let smsSheet = false
 const local = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-const choices = [
-  ...new Set([
-    local,
-    'UTC',
-    'America/Toronto',
-    'America/Vancouver',
-    'America/New_York',
-    'Asia/Kolkata',
-    ...(Intl.supportedValuesOf?.('timeZone') || []),
-  ]),
-]
-for (const z of choices)
-  for (const field of ['tz', 'welcome-zone'])
-    $(field).add(new Option(z.replaceAll('_', ' ') + (z === local ? ' · This device' : ''), z))
+// The login screen doesn't need either time zone selector. Build the
+// options only after sign-in. Use ordinary DOM nodes because constructing
+// hundreds of Option objects here can close the iOS Safari sheet.
+function selectOption(value, label) {
+  const option = node('option', '', label)
+  option.value = value
+  return option
+}
+let zoneValues
+function selectZone(selected) {
+  const fields = [$('welcome-zone'), $('tz')]
+  if (!zoneValues) {
+    let supported = []
+    try {
+      supported = Intl.supportedValuesOf?.('timeZone') || []
+    } catch {
+      // The device zone, common choices and saved zone are still available.
+    }
+    zoneValues = new Set([
+      local,
+      'UTC',
+      'America/Toronto',
+      'America/Vancouver',
+      'America/New_York',
+      'Asia/Kolkata',
+      ...supported,
+    ])
+    const options = document.createDocumentFragment()
+    for (const zone of zoneValues) {
+      const option = selectOption(zone, zone.split('_').join(' '))
+      if (zone === local) option.append(' · This device')
+      options.append(option)
+    }
+    fields[0].replaceChildren(options.cloneNode(true))
+    fields[1].replaceChildren(options)
+  }
+  if (!zoneValues.has(selected)) {
+    for (const field of fields) field.append(selectOption(selected, selected.split('_').join(' ')))
+    zoneValues.add(selected)
+  }
+  for (const field of fields) field.value = selected
+}
 let data = null,
   currentMonth,
   chosen = '',
@@ -94,7 +124,10 @@ function flash(message, bad = false, edited) {
   )
 }
 async function api(route, body) {
-  const res = await fetch('/api/' + route, {
+  const endpoint = new URL(route, new URL('/api/', location.origin))
+  if (endpoint.origin !== location.origin || !endpoint.pathname.startsWith('/api/'))
+    throw Error('Invalid reminder request.')
+  const res = await fetch(endpoint, {
     method: body === undefined ? 'GET' : 'POST',
     cache: 'no-store',
     credentials: 'same-origin',

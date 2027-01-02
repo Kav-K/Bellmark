@@ -1,6 +1,6 @@
 // Resume a draft after sign-in and refresh only while the calendar is idle.
 const validReturn =
-  /^#(?:settings(?:\/(?:general|discord|texts|calls|devices|ai|account|calendar))?|phone|new|(?:draft|item)=[A-Za-z0-9_-]{22})$/
+  /^#(?:settings(?:\/(?:general|discord|texts(?:\/app)?|calls|devices|ai|account|calendar))?|phone|new|(?:draft|item)=[A-Za-z0-9_-]{22})$/
 function rememberReturn(dest) {
   if (validReturn.test(dest))
     try {
@@ -16,6 +16,10 @@ function isShortcut(dest) {
   )
 }
 function openShortcut(dest) {
+  if (dest === smsTarget) {
+    history.replaceState(null, '', '/app#settings/texts/app')
+    return location.reload()
+  }
   if (dest === '#new') {
     navigate('list', false)
     history.replaceState(null, '', '/app')
@@ -32,7 +36,9 @@ function openShortcut(dest) {
 // Keep an open reminder intact and let users cancel a settings change.
 function followShortcut() {
   const dest = location.hash
+  if (smsSheet && dest !== smsTarget) return location.reload()
   if (!isShortcut(dest)) return
+  if (!data && dest === smsTarget && !smsSheet) return location.reload()
   if (!data) return rememberReturn(dest)
   if (data.suspended) return
   const busy = document.querySelector('dialog[open]')
@@ -59,6 +65,20 @@ async function start() {
     invalid: 'Discord could not complete sign-in. Please retry.',
   }[result]
   let dest = location.hash
+  // Discord redirects to /app after sign-in. Restore the narrow enrollment
+  // view before making a request, so this sheet never fetches the agenda.
+  if (!dest) {
+    try {
+      const target = JSON.parse(sessionStorage.getItem('bellmark-return'))
+      if (target?.until > Date.now() && target.dest === smsTarget) dest = smsTarget
+    } catch {}
+  }
+  smsSheet = dest === smsTarget
+  if (smsSheet) {
+    document.title = 'Set up texts — Bellmark'
+    txt('loading', 'Opening text preferences…')
+    document.querySelector('#login h1').textContent = 'Set up texts'
+  }
   rememberReturn(dest)
   if (problem) history.replaceState(null, '', '/app')
   await refresh(true)
@@ -69,6 +89,10 @@ async function start() {
     sessionStorage.removeItem('bellmark-return')
   } catch {}
   if (data.suspended) return
+  if (smsSheet) {
+    history.replaceState(null, '', '/app#settings/texts/app')
+    return
+  }
   setupNext = !data.preferences.zone
   if (isShortcut(dest)) return openShortcut(dest)
   navigate('list', false)
