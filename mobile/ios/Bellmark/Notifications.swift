@@ -129,6 +129,14 @@ final class NotificationDelegate: NSObject, UIApplicationDelegate, UNUserNotific
   }
 }
 
+extension Dashboard.Device {
+  // Only a fresh device can ask on sign-in. Disabling alerts advances the
+  // device revision. Never infer consent from a different sign-in or local alerts.
+  func shouldOfferPush(_ status: UNAuthorizationStatus) -> Bool {
+    available && !enabled && revision == 1 && status == .notDetermined
+  }
+}
+
 enum Notifications {
   static var environment: String {
     #if PRODUCTION_APNS

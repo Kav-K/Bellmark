@@ -68,8 +68,10 @@ struct Welcome: View {
         Text("right on time.").foregroundStyle(Brand.gold)
       }
       .font(.system(size: 46, weight: .semibold, design: .serif)).minimumScaleFactor(0.72)
-      Text("See what’s due, snooze a reminder and get a quiet heads-up on your phone.")
-        .font(.title3).foregroundStyle(.white.opacity(0.86)).lineSpacing(3)
+      Text(
+        "See what’s due and snooze reminders. Allow notifications to get alerts with notes hidden."
+      )
+      .font(.title3).foregroundStyle(.white.opacity(0.86)).lineSpacing(3)
       Spacer(minLength: 24)
       if let message { Text(message).font(.callout).foregroundStyle(Brand.gold) }
       Button(action: signIn) {

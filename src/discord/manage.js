@@ -1,4 +1,5 @@
 'use strict'
+const { phoneDefaults } = require('./phone-defaults')
 // A model never receives a usable identifier or a mutation API. Translate
 // display indices against a versioned list, then recheck it when applying.
 const { check, text, dict, notice } = require('../shared/validation')
@@ -70,7 +71,7 @@ function needsScope(plan, state, request = '') {
     )
   return !(explicitTen || (range && +range[2] - +range[1] === 9))
 }
-function prepare(plan, state, now, request) {
+function prepare(plan, state, now, request, defaults = {}) {
   const { zone, items } = state
   const seen = new Set(),
     entries = []
@@ -158,7 +159,7 @@ function prepare(plan, state, now, request) {
         if (note && note !== item?.note) input.note = note
         if (item && due === item.due) delete input.when
         if (isNew) {
-          input.phone = false
+          input.phone = !!(defaults.sms || (important && defaults.calls))
           input.escalate = important
         }
         input.important = important
@@ -323,7 +324,14 @@ function manage(p, uid, payload, kind) {
         ? schedule(
             item,
             d.changes[0].input.action === 'done' ? 'Done  ·  Next occurrence' : '✓  Saved',
-            { zone: state.zone, footer: newReminder ? 'Discord only' : undefined },
+            {
+              zone: state.zone,
+              footer: newReminder
+                ? item.phone
+                  ? 'Saved phone alerts'
+                  : 'Discord only'
+                : undefined,
+            },
           )
         : card(
             receipt.replace(/[*\.]/g, ''),
@@ -411,11 +419,18 @@ function manage(p, uid, payload, kind) {
             ),
           )
         }
+        let defaults = {}
+        if (r.plan.actions?.some((a) => a.action === 'create')) {
+          defaults = await phoneDefaults(p, uid, turns.join(' '))
+          checked(p, uid, d)
+          if (!p.member(uid).enabled) defaults = {}
+        }
         const { changes, lines, showing, primary, hasCancel } = prepare(
           r.plan,
           current,
           p.clock(),
           turns.at(-1),
+          defaults,
         )
         const k = showing
           ? null

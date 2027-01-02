@@ -115,3 +115,27 @@ test('owner shortcuts stay out of customer pages without removing account links'
     if (page === '/') assert.match(html, /href="\/signin"/)
   }
 })
+
+test('both phone downloads appear on the homepage and in Linked phones', () => {
+  const { route, digest } = require('../../src/web/android')
+  for (const page of ['/', '/app']) {
+    const source = get(page).body.toString()
+    assert.ok(source.includes('href="https://testflight.apple.com/join/HmuqtTEK"'))
+    assert.ok(source.includes('href="' + route + '" download'))
+  }
+  assert.match(digest, /^[0-9a-f]{64}$/)
+})
+test('missing or altered Android packages never ship and other methods are rejected', () => {
+  const { installer } = require('../../src/web/android')
+  for (const read of [
+    () => {
+      throw new Error('unavailable')
+    },
+    () => Buffer.alloc(8917724, 1),
+  ]) {
+    const serve = installer(read)
+    for (const method of ['GET', 'HEAD'])
+      assert.throws(() => serve({ method }, {}), { status: 503 })
+    assert.throws(() => serve({ method: 'POST' }, {}), { status: 405 })
+  }
+})

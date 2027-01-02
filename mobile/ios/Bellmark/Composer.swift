@@ -8,7 +8,11 @@ struct Composer: View {
   @State private var rule = "once"
   @State private var important = false
   @State private var interval = 0
-  @State private var delivery = PhoneSelection()
+  @State private var phone = NewReminderPhone()
+  private var delivery: PhoneSelection {
+    phone.selection(
+      store.controls, important: important, enabled: store.home?.preferences.enabled == true)
+  }
   @State private var follow = false
   @State private var once: String?
   @FocusState private var typing: Bool
@@ -62,7 +66,7 @@ struct Composer: View {
           }
           ReminderChannels(
             important: important, persistent: interval, due: due,
-            phone: $delivery, follow: $follow)
+            phone: Binding(get: { delivery }, set: { phone.override = $0 }), follow: $follow)
           Section {
             Button(action: save) {
               HStack {
@@ -112,6 +116,9 @@ struct Composer: View {
             .padding(.horizontal, 18).background(.regularMaterial)
           }
         }
+        .onChange(of: store.controls?.phone?.revision, initial: true) { _, revision in
+          phone.load(revision)
+        }
         .onAppear {
           if once == nil {
             typing = true
@@ -127,7 +134,7 @@ struct Composer: View {
     guard valid, let once else { return }
     saving = true
     typing = false
-    Task { [trimmed, due, rule, interval, important] in
+    Task { [trimmed, due, rule, interval, important, delivery, follow] in
       if await store.create(
         note: trimmed, due: due, rule: rule, persistent: interval, important: important, once: once,
         escalate: follow && interval == 0, delivery: delivery)

@@ -189,12 +189,33 @@ public final class CompanionTest {
   }
 
   @Test
+  public void savedPhoneChannels() throws Exception {
+    var fixture = new Fixture(false);
+    var raw = fixture.call("sync", Service.object("settings", true));
+    JSONObject phone = raw.getJSONObject("settings").getJSONObject("phone");
+    assertEquals("test-phone", new Board(raw).phoneFor(false));
+    phone.put("smsPaused", true);
+    assertNull(new Board(raw).phoneFor(false));
+    assertEquals("test-phone", new Board(raw).phoneFor(true));
+    phone.put("verified", false);
+    assertNull(new Board(raw).phoneFor(true));
+    assertNull(new Board(fixture.call("sync", Service.object())).phoneFor(true));
+  }
+
+  @Test
   public void compose() {
     show(false);
     text("+   New reminder").click();
     var input = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 5000);
     assertNotNull(input);
     input.setText("Mail a letter");
+    device.waitForIdle();
+    if (device.hasObject(By.text("Use saved phone alerts"))) {
+      var choice = text("Use saved phone alerts");
+      assertTrue(choice.isChecked());
+      choice.click();
+      assertFalse(choice.isChecked());
+    }
     target.startActivity(
         new Intent(target, MainActivity.class)
             .setAction(Messages.REFRESH)

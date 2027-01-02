@@ -124,7 +124,6 @@ import UserNotifications
     guard !working, !connected else { return }
     working = true
     warning = nil
-    defer { working = false }
     do {
       let exchange = try await browser.authorize()
       let payload = try await API.call("exchange", body: exchange)
@@ -137,7 +136,13 @@ import UserNotifications
         _ = try? await API.call("signout", token: grant.token)
         throw error
       }
-    } catch { fail(error) }
+    } catch {
+      working = false
+      fail(error)
+      return
+    }
+    working = false
+    await checkPermission()
   }
   func signOut() async {
     guard !working else { return }
@@ -357,9 +362,17 @@ import UserNotifications
     #if DEBUG && targetEnvironment(simulator)
       if preview != nil { return }
     #endif
+    guard let device = home?.device else { return }
     let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    guard home?.device.id == device.id, home?.device.revision == device.revision else { return }
     denied = status == .denied
-    guard home?.device.enabled == true else { return }
+    if device.shouldOfferPush(status), home?.preferences.enabled == true,
+      UIApplication.shared.applicationState == .active
+    {
+      await enable()
+      return
+    }
+    guard device.enabled else { return }
     if !Notifications.allowed(status) {
       await disable()
     } else if home?.device.available == true && registeredAddress == nil && !registering {

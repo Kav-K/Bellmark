@@ -9,6 +9,7 @@ const { json, read } = require('../shared/rpc')
 const { proof } = require('../shared/runtime')
 const { Problem, check } = require('../shared/validation')
 const { createAssets } = require('./assets')
+const android = require('./android')
 const { enabled: timeEnabled } = require('../assistant/policy')
 const feeds = require('./subscription')
 const { companionApi } = require('../companion/api')
@@ -19,6 +20,7 @@ const { createThrottle } = require('./throttle')
 
 function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth, sendTest, key }) {
   const file = createAssets()
+  const download = android.installer()
   const calendarFeed = feeds.calendarService(planner)
   const { network, rate } = createThrottle(planner, key)
   const companion = companionApi(planner, key, auth, rate, {
@@ -74,6 +76,10 @@ function createRouter({ p: planner, gw: discord, tel: phoneClient, config, auth,
   async function action(req, res, url) {
     const route = url.pathname,
       method = req.method
+    if (route === android.route && !url.search) {
+      rate(req, 'android', 12)
+      return download(req, res)
+    }
     if (route.startsWith('/companion/')) return companion.handle(req, res, url)
     const feed = feeds.calendarPath.exec(route)
     if (feed && !url.search) {

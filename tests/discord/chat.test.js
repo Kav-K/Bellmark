@@ -554,3 +554,69 @@ test('a previously opted-in account can cancel every reminder and undo during AI
   assert.equal(p.list(uid).length, 2)
   assert.equal(model.length, 0)
 })
+
+function savedPhone(p, profile) {
+  const { rev, limits } = p.policy()
+  p.setLimits({ rev, limits: { ...limits, phone: 1, sms: 30, allSms: 250 } }, 'monitor')
+  p.phoneProfile = async () => ({ verified: true, smsAvailable: true, ...profile })
+}
+
+test('new DM reminders inherit active texts, respect opt-outs and never change older items', async (t) => {
+  const { p, uid, msg, model } = rig(t)
+  const active = { sms: true, calls: true }
+  savedPhone(p, active)
+  const receipt = await msg('Remind me in 15 minutes to return the book')
+  assert.equal(p.list(uid)[0].phone, true)
+  assert.match(JSON.stringify(receipt), /Text if enabled/)
+  await msg('Remind me to buy tea in 25 minutes, Discord only')
+  assert.equal(p.list(uid)[1].phone, false)
+  assert.equal(p.list(uid)[1].note, 'buy tea')
+  await msg('Remind me to return another book')
+  await msg('in 40 minutes, no texts')
+  assert.equal(p.list(uid)[2].phone, false)
+  active.sms = false
+  active.smsPaused = true
+  await msg('Remind me to catch the bus in 50 minutes')
+  assert.deepEqual(
+    p.list(uid).map((m) => m.phone),
+    [true, false, false, false],
+  )
+  assert.equal(model.length, 0)
+})
+test('failed or suspended phone enrollment cannot turn on paid delivery', async (t) => {
+  const { p, uid, msg } = rig(t)
+  savedPhone(p, { sms: true, verified: false })
+  await msg('Remind me to read in 10 minutes')
+  p.phoneProfile = async () => {
+    throw Error('offline')
+  }
+  await msg('Remind me to stretch in 20 minutes')
+  assert.deepEqual(
+    p.list(uid).map((m) => m.phone),
+    [false, false],
+  )
+})
+test('AI creation uses only the saved channel for the proposed priority and excludes contact data', async (t) => {
+  const { p, uid, msg, model, press } = rig(
+    t,
+    action('create', 0, { note: 'Paint', priority: 'important', at: '2027-01-03T12:00' }),
+  )
+  savedPhone(p, { calls: true, last: '8765', revision: 'private-consent-revision' })
+  p.preferences(uid, { chat: true })
+  const preview = await msg('Add an important reminder to paint Sunday at noon')
+  assert.match(JSON.stringify(preview), /Saved phone alerts/)
+  assert.doesNotMatch(JSON.stringify([model, preview]), /private-consent-revision|8765/)
+  assert.equal(p.list(uid).length, 0)
+  press(option(preview, 'mgrapply'))
+  assert.equal(p.list(uid)[0].phone, true)
+})
+test('delivery opt-out survives AI clarification and cannot be overridden by a model', async (t) => {
+  const { p, uid, msg, press } = rig(t, { question: 'What time?', actions: [] }, proposal())
+  savedPhone(p, { sms: true, calls: true })
+  p.preferences(uid, { chat: true })
+  await msg('Remember Riverside return, no phone alerts')
+  const preview = await msg('Saturday at 1pm')
+  assert.match(JSON.stringify(preview), /Discord only/)
+  press(option(preview, 'mgrapply'))
+  assert.equal(p.list(uid)[0].phone, false)
+})

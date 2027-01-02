@@ -351,7 +351,7 @@ test('Time pairs keep distinct UTC offsets and include a new year at the boundar
   assert.match(crossing, /2026.*\n→ .*2027/)
 })
 
-test('A single AI addition has a direct path to opt into phone alerts, without enabling them by default', async (t) => {
+test('A single AI addition without saved consent keeps phone alerts off and offers delivery editing', async (t) => {
   const d = demo(t, packet([op('create', 0, { note: base.note, at: base.when })]))
   const [, preview] = await d.press(option(await d.start('Add blue notebook'), 'mgrrun'))
   const [saved] = await d.press(option({ data: preview }, 'mgrapply'))

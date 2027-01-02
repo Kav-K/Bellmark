@@ -29,7 +29,7 @@ final class Composer {
   private LocalDateTime due;
   private Button date, time, save;
   private EditText input;
-  private CheckBox important;
+  private CheckBox important, phone;
   private Spinner repeat, interval;
   private TextView problem;
   private AlertDialog dialog;
@@ -78,10 +78,24 @@ final class Composer {
     important.setTextSize(16);
     important.setMinHeight(ui.dp(48));
     ui.add(box, important, 2);
+    phone = new CheckBox(owner);
+    phone.setText("Use saved phone alerts");
+    phone.setTextSize(16);
+    phone.setMinHeight(ui.dp(48));
+    phone.setChecked(true);
+    phone.setVisibility(
+        board.phoneFor(false) == null ? android.view.View.GONE : android.view.View.VISIBLE);
+    important.setOnCheckedChangeListener(
+        (button, value) ->
+            phone.setVisibility(
+                board.phoneFor(value) == null
+                    ? android.view.View.GONE
+                    : android.view.View.VISIBLE));
+    ui.add(box, phone, 0);
     String hint =
         board.preferences.optBoolean("enabled")
-            ? "Uses Discord and linked phones with push on. For SMS, calls or custom schedules, use"
-                + " Discord or the website."
+            ? "Discord and enabled push alerts are included. Calls are for important reminders"
+                  + " only."
             : "Delivery is paused. Resume it in Settings to receive alerts.";
     if (board.preferences.optInt("follow") == 0) hint += " Turn on follow-ups for nudges.";
     ui.add(box, ui.text(hint, 14, ui.secondary, false), 8);
@@ -174,7 +188,7 @@ final class Composer {
       problem.setText(R.string.too_soon);
       return;
     }
-    owner.state.create(
+    var payload =
         object(
             "action",
             "create",
@@ -189,7 +203,18 @@ final class Composer {
             "persistent",
             Board.INTERVALS[interval.getSelectedItemPosition()],
             "important",
-            important.isChecked()),
+            important.isChecked());
+    String revision = board.phoneFor(important.isChecked());
+    if (revision != null && phone.isChecked()) {
+      try {
+        payload.put("delivery", object("confirm", true, "revision", revision));
+      } catch (org.json.JSONException invalid) {
+        problem.setText("Choose delivery again.");
+        return;
+      }
+    }
+    owner.state.create(
+        payload,
         () -> {
           if (dialog.isShowing()) dialog.dismiss();
         });

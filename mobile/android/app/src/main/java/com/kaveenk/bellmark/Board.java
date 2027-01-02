@@ -12,6 +12,8 @@ import org.json.JSONObject;
 
 final class Board {
   final JSONObject preferences, device, undo;
+  private final String phoneRevision;
+  private final boolean texts, calls;
   final String previous;
   final ZoneId zone;
   final boolean configured;
@@ -45,6 +47,25 @@ final class Board {
   Board(JSONObject json) throws JSONException {
     device = json.getJSONObject("device");
     preferences = json.getJSONObject("preferences");
+    // Keep only eligibility and the consent version in the draft, never a phone number.
+    JSONObject panel = json.optJSONObject("settings");
+    JSONObject phone = panel == null ? null : panel.optJSONObject("phone");
+    JSONObject limits = panel == null ? null : panel.optJSONObject("limits");
+    boolean active =
+        preferences.optBoolean("enabled")
+            && phone != null
+            && limits != null
+            && phone.optBoolean("verified")
+            && !phone.optString("revision").isEmpty();
+    phoneRevision = active ? phone.optString("revision") : null;
+    texts =
+        active
+            && limits.optInt("sms") > 0
+            && phone.optBoolean("sms")
+            && phone.optBoolean("smsAvailable")
+            && !phone.optBoolean("smsPaused")
+            && !phone.optBoolean("smsStopped");
+    calls = active && limits.optInt("call") > 0 && phone.optBoolean("calls");
     previous = json.getString("previous");
     undo = json.optJSONObject("undo");
     offset = json.getLong("now") - System.currentTimeMillis();
@@ -53,6 +74,10 @@ final class Board {
     JSONArray rows = json.getJSONArray("items");
     for (int i = 0; i < rows.length(); i++) items.add(new Item(rows.getJSONObject(i)));
     items.sort(Comparator.comparingLong(item -> item.due));
+  }
+
+  String phoneFor(boolean important) {
+    return texts || (important && calls) ? phoneRevision : null;
   }
 
   long now() {

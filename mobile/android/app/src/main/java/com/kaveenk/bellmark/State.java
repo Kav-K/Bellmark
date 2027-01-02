@@ -206,6 +206,21 @@ final class State {
     request("sync", object(), null, null);
   }
 
+  void prepareReminder(Runnable ready) {
+    if (linked && !working) request("sync", object("settings", true), null, ready);
+  }
+
+  boolean shouldOfferPush() {
+    return fixture == null
+        && linked
+        && !working
+        && board != null
+        && hasPush()
+        && board.preferences.optBoolean("enabled")
+        && board.device.optInt("revision") == 1
+        && !board.device.optBoolean("enabled");
+  }
+
   void signOut() {
     request("signout", object(), null, null);
   }

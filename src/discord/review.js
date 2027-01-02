@@ -75,7 +75,7 @@ function reviewLine(change, timing, multiple) {
   }
   if (input.escalate !== undefined && !!item?.escalate !== input.escalate)
     details.push(input.escalate ? 'Follow-up DMs if enabled' : 'Follow-up DMs off')
-  if (action === 'create') details.push('Discord only')
+  if (action === 'create') details.push(input.phone ? 'Saved phone alerts' : 'Discord only')
   if (duplicate) details.push('⚠ Possible duplicate')
   const name = multiple && action !== 'show' ? labels[kind] + ' · ' + title : title
   const value = details.join('\n')

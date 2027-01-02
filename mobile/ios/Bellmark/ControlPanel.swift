@@ -130,6 +130,23 @@ struct PhoneContact: Decodable {
   }
 }
 
+// Follow saved delivery until the first explicit choice, including switching off.
+// A changed number or consent revision must never be picked up mid-draft.
+struct NewReminderPhone {
+  private var initialRevision: String?
+  var override: PhoneSelection?
+  mutating func load(_ revision: String?) {
+    if initialRevision == nil { initialRevision = revision }
+  }
+  func selection(_ panel: ControlPanel?, important: Bool, enabled: Bool) -> PhoneSelection {
+    if let override { return override }
+    guard enabled, let initialRevision, initialRevision == panel?.phone?.revision,
+      panel?.eligible(important) == true
+    else { return PhoneSelection() }
+    return PhoneSelection(revision: initialRevision)
+  }
+}
+
 struct PhoneSelection {
   var revision: String?
   var enabled: Bool { revision != nil }

@@ -40,6 +40,7 @@ async function boot() {
   const discord = gateway(reminders, credential('discord').toString('utf8').trim(), key)
   const phone = phoneClient(),
     ownerControls = admin(reminders, discord, phone)
+  reminders.phoneProfile = (ref) => phone.profile(ref)
   reminders.phoneControls = createPhoneControls(reminders, phone, key)
   const owner = ownerGate()
   const { server, auth, stopWaiting, countRefusals } = site({

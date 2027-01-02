@@ -17,7 +17,7 @@ Check [My reminders](https://remind.kaveenk.com/app) before trying again. Copy a
 
 You can skip the command menu. Send “Remind me to return the books Saturday at noon” in your Bellmark DM. Try “move it to Sunday at 2pm”, “what’s due today?” or “cancel the books reminder”. A partial match lets you choose the right item. Send the single word `remind` for the private form.
 
-Clear DM requests can take effect immediately, with no AI setup. “Cancel all pending reminders” covers the whole open list, including recurring series. Use **Undo all** or reply `undo` within five minutes. Date-specific cancellation affects matching open occurrences. Phone alerts start off for DM creations. Use **Edit details** to include them. Send `refresh` for the instructions. Both shortcuts work with AI chat off. If you added Bellmark a while ago and never used it, run `/setup` once to confirm the installation. You can also [open the web form](https://remind.kaveenk.com/app#new).
+Clear DM requests can take effect immediately, with no AI setup. “Cancel all pending reminders” covers the whole open list, including recurring series. Use **Undo all** or reply `undo` within five minutes. Date-specific cancellation affects matching open occurrences. New reminders use the phone alerts you already enabled. Add “Discord only” to skip texts and calls, or use **Edit details** to change delivery. Send `refresh` for the instructions. Both shortcuts work with AI chat off. If you added Bellmark a while ago and never used it, run `/setup` once to confirm the installation. You can also [open the web form](https://remind.kaveenk.com/app#new).
 
 ### Commands
 
@@ -35,7 +35,7 @@ Clear DM requests can take effect immediately, with no AI setup. “Cancel all p
 
 **Manual controls.** In `/reminders` or `/manage`, select a reminder. **Edit details** changes the note, repeat, priority, follow-ups or phone permission without moving it. **Reschedule** moves it. **Snooze** moves only this occurrence. No web login is required. The phone switch uses only existing consent.
 
-**Changing several reminders.** Start with `/manage request:` and describe the changes. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. The private card updates in place. Check the changed dates or settings, then choose the named action or discard it. Larger requests may need smaller groups. Create, edit, snooze, complete, cancel or find reminders. New reminders from this command use Discord only. For a single new reminder, **Edit details** on the receipt lets you allow phone alerts under your existing settings. A changed list invalidates the proposal.
+**Changing several reminders.** Start with `/manage request:` and describe the changes. Choose **Continue with AI** to share your request and active reminder notes, times, repeats and priorities with OpenAI. Answer a question if more than one reminder matches. The private card updates in place. Check the changed dates or settings, then choose the named action or discard it. Larger requests may need smaller groups. Create, edit, snooze, complete, cancel or find reminders. New reminders follow your existing phone preferences. Add “Discord only” to skip phone alerts. The review shows the choice before you save. A changed list invalidates the proposal.
 
 **Upcoming and due reminders.** Upcoming reminders offer editing and rescheduling. **Skip this one** moves a repeating reminder to its next occurrence. When it’s due, **Done this time** completes just that occurrence. **Cancel series** stops the entire schedule.
 
@@ -70,6 +70,8 @@ To subscribe to SMS, open [Phone settings](https://remind.kaveenk.com/app#phone)
 - Open [Calendar subscriptions](https://remind.kaveenk.com/app#settings/calendar) to create a read-only private link for Google Calendar or Apple Calendar. Hidden titles are the default. Revoke the link if you share it accidentally. Calendar providers cache events, so use Bellmark for time-sensitive alerts.
 
 ## On your phone
+
+[iPhone beta on TestFlight](https://testflight.apple.com/join/HmuqtTEK) · [Android APK](https://remind.kaveenk.com/downloads/bellmark-1.0-2.apk) · [Verify the Android download](mobile#verify-the-android-download)
 
 The [iPhone and Android companions](mobile) show due reminders first. On iPhone, **Use on this iPhone** saves one-time reminders locally without signing in. Choose **Continue with Discord** to see your synced reminders. Open **Settings → Push notifications** to enable alerts for one phone. Use **Send a test notification** to check delivery. Notes stay hidden unless you enable previews for that device. A lost phone can be disconnected in [Linked phones](https://remind.kaveenk.com/app#settings/devices).
 

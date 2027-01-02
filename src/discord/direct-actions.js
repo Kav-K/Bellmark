@@ -1,4 +1,5 @@
 'use strict'
+const { discordOnly, stripChannel } = require('./phone-defaults')
 
 // Ordinary instructions use the same schedule, deduplication and Undo logic
 // as the private controls. No language model decides what gets committed here.
@@ -399,7 +400,7 @@ function directActions(p) {
       return perform(uid, d.operation, target)
     })
   }
-  function run(uid, message, seen, at) {
+  function run(uid, message, seen, at, defaults = {}) {
     const request = requestText(message)
     const scope = cancelScope(request)
     const member = p.member(uid)
@@ -453,12 +454,14 @@ function directActions(p) {
       return response(last?.key ? 'Draft discarded.' : 'No changes made.', [row(manageButton())])
     }
 
-    const create = createRequest(request)
+    const create = createRequest(stripChannel(request))
     if (create) {
       checkState()
       const note = create.note ? text(create.note, 240) : undefined
       forget(uid)
-      return save(uid, { input: { ...create, note, phone: false, rule: 'once' } })
+      return save(uid, {
+        input: { ...create, note, phone: !!(defaults.sms && member.enabled), rule: 'once' },
+      })
     }
     // When we have just asked for the task, a reply like “cancel gym”
     // supplies the new note. Never use it to remove a different reminder.
@@ -466,6 +469,7 @@ function directActions(p) {
       checkState()
       check(last.revision === seen, changed)
       const draft = p.readDraft(uid, last.key)
+      if (!draft.edit && !draft.nap && discordOnly(message)) draft.input.phone = false
       if (last.mode === 'note') {
         draft.input.note = text(message, 240)
       } else if (last.mode === 'zone') {
@@ -474,7 +478,7 @@ function directActions(p) {
         check(!member.zone, changed)
         p.preferences(uid, { zone: z })
       } else {
-        draft.input.when = text(request, 100)
+        draft.input.when = text(stripChannel(request), 100)
       }
       forget(uid)
       return save(uid, draft)

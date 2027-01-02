@@ -1687,6 +1687,39 @@ dialog h2 {
   flex-wrap: wrap;
   row-gap: 14px;
 }
+.app-downloads {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 14px;
+}
+.app-downloads a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 7px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 13px;
+  color: var(--green);
+  font-size: 0.9rem;
+  line-height: 1.25;
+  font-weight: 600;
+  text-decoration: none;
+}
+.app-downloads a:hover,
+.app-downloads a:focus-visible {
+  border-color: currentColor;
+  background: #21634f09;
+}
+@media (max-width: 400px) {
+  .app-downloads a {
+    font-size: 0.83rem;
+    padding: 8px;
+    gap: 5px;
+  }
+}
 .pitch .proof-pitch {
   margin-top: 12px;
   font-size: 0.94rem;

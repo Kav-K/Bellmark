@@ -1,3 +1,4 @@
+import UserNotifications
 import XCTest
 
 @testable import Bellmark
@@ -42,6 +43,44 @@ final class SettingsTests: XCTestCase {
     XCTAssertFalse(choice.valid(nil, important: true))
     s.phone?.verified = false
     XCTAssertFalse(s.eligible(true))
+  }
+  func testFirstPushOfferRespectsDeviceChoice() {
+    var d = Dashboard.Device(
+      id: "device", enabled: false, previews: false, available: true, revision: 1)
+    XCTAssertTrue(d.shouldOfferPush(.notDetermined))
+    XCTAssertFalse(d.shouldOfferPush(.denied))
+    XCTAssertFalse(d.shouldOfferPush(.authorized))
+    d.available = false
+    XCTAssertFalse(d.shouldOfferPush(.notDetermined))
+    d.available = true
+    d.revision = 3
+    XCTAssertFalse(d.shouldOfferPush(.notDetermined))
+  }
+  func testSavedPhoneDefaultRespectsPriorityAndExplicitOff() throws {
+    var panel = try settings()
+    var draft = NewReminderPhone()
+    func active(_ important: Bool = false) -> Bool {
+      draft.selection(panel, important: important, enabled: true).enabled
+    }
+    draft.load(nil)
+    XCTAssertFalse(active())
+    draft.load(panel.phone?.revision)
+    XCTAssertTrue(active())
+    XCTAssertFalse(draft.selection(panel, important: true, enabled: false).enabled)
+    panel.phone?.sms = false
+    XCTAssertFalse(active())
+    XCTAssertTrue(active(true))
+    panel.phone?.verified = false
+    XCTAssertFalse(active(true))
+    panel.phone?.verified = true
+    panel.phone?.revision = "changed"
+    draft.load(panel.phone?.revision)
+    XCTAssertFalse(active(true))
+    panel.phone?.revision = "abc"
+    draft.override = PhoneSelection()
+    panel.phone?.sms = true
+    XCTAssertFalse(active())
+    XCTAssertFalse(active(true))
   }
   func testOnlyExactFeedMayBeOpenedOrCopied() {
     let path = "/calendar/" + String(repeating: "A", count: 43) + ".ics"

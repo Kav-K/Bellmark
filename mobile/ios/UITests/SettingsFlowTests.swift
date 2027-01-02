@@ -249,6 +249,8 @@ final class SettingsFlowTests: XCTestCase {
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 6))
     let choice = app.switches["item-phone"]
     show(choice)
+    XCTAssertEqual(choice.value as? String, "1")
+    toggle("item-phone")
     XCTAssertEqual(choice.value as? String, "0")
     toggle("item-phone")
     XCTAssertEqual(choice.value as? String, "1")

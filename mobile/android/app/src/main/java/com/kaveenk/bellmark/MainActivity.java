@@ -193,6 +193,23 @@ public final class MainActivity extends ComponentActivity implements State.Obser
     }
   }
 
+  private void offerPush() {
+    if (!active
+        || isFinishing()
+        || isDestroyed()
+        || state.observer != this
+        || !state.shouldOfferPush()) return;
+    var first = getSharedPreferences("notifications", MODE_PRIVATE);
+    if (first.getBoolean("offered", false)) return;
+    first.edit().putBoolean("offered", true).apply();
+    if (Build.VERSION.SDK_INT >= 33) {
+      if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+              != PackageManager.PERMISSION_GRANTED
+          && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+        enable();
+    } else if (state.permitted()) state.permissionGranted();
+  }
+
   void enable() {
     if (state.permitted()) {
       state.permissionGranted();
@@ -278,6 +295,7 @@ public final class MainActivity extends ComponentActivity implements State.Obser
   public void changed() {
     if (isDestroyed() || isFinishing()) return;
     boolean welcome = !state.linked;
+    if (active && state.shouldOfferPush()) handler.post(this::offerPush);
     if (welcome) {
       settings = false;
       showAll = false;
@@ -332,7 +350,15 @@ public final class MainActivity extends ComponentActivity implements State.Obser
           ui.primary(
               ready ? "+   New reminder" : "Set time zone",
               () -> {
-                if (ready) new Composer(this).show();
+                if (ready)
+                  state.prepareReminder(
+                      () -> {
+                        if (active
+                            && !isFinishing()
+                            && !isDestroyed()
+                            && state.observer == this
+                            && state.board.configured) new Composer(this).show();
+                      });
                 else preferences(true);
               });
       create.setEnabled(!state.working);
@@ -352,7 +378,7 @@ public final class MainActivity extends ComponentActivity implements State.Obser
     ui.add(
         col,
         ui.text(
-            "See what’s due, snooze a reminder and get a quiet heads-up on your phone.",
+            "Get reminders on this phone with notes hidden. Manage notifications in Settings.",
             19,
             0xffd7e5df,
             false),

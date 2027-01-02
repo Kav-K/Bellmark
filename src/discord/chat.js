@@ -16,7 +16,8 @@ const {
 } = require('./components')
 const { colors, card, present } = require('./embeds')
 const { conversation, manage } = require('./manage')
-const { listRequest, requestText } = require('./direct-language')
+const { phoneDefaults, stripChannel } = require('./phone-defaults')
+const { listRequest, requestText, createRequest } = require('./direct-language')
 const { directActions, revision, scopedList, help } = require('./direct-actions')
 const { available } = require('../assistant/access')
 const { today } = require('../reminders/briefing')
@@ -199,7 +200,12 @@ function directChat(p, { open, reply, typing }) {
             'Leave codes, phone numbers, mentions and Discord links out of chat. For a message, choose Apps → Remind me.',
           ),
         )
-      const handled = local.run(uid, message, m.revision, m.at)
+      let defaults = {}
+      if (!enabled && createRequest(stripChannel(requestText(message)))) {
+        defaults = await phoneDefaults(p, uid, message)
+        if (!valid() || p.member(uid).chat !== m.ai) return
+      }
+      const handled = local.run(uid, message, m.revision, m.at, defaults)
       if (handled) return send(handled)
       if (!enabled) {
         // Preserve an uncommon instruction for one scoped review, never turn

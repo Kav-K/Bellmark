@@ -98,6 +98,26 @@ final class Fixture implements State.Transport {
 
   public JSONObject call(String route, JSONObject payload) throws Exception {
     state.remove("undo");
+    state.remove("settings");
+    if (route.equals("sync") && payload.optBoolean("settings")) {
+      state.put(
+          "settings",
+          object(
+              "phone",
+              object(
+                  "revision",
+                  "test-phone",
+                  "verified",
+                  true,
+                  "sms",
+                  true,
+                  "smsAvailable",
+                  true,
+                  "calls",
+                  true),
+              "limits",
+              object("sms", 3, "call", 1)));
+    }
     if (route.equals("alerts")) {
       device.put("enabled", payload.getBoolean("enabled"));
       device.put("previews", payload.optBoolean("previews"));
